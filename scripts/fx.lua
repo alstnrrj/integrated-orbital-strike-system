@@ -555,11 +555,9 @@ end
 -- o'clock, then the core flashes. More coils go faster. A sweep that is still running is not restarted.
 local SWEEP_TIME = 45
 local RING_GAP = 3 -- tiles; coils farther apart than this from the next one in are a new ring
-function FX.core_discharge(c, kind)
+-- The core's linked coils in sweep order ({ e, a, d, ring }), and the ticks between two of them.
+local function sweep_order(c)
   local entity = c.entity
-  if not (entity and entity.valid) then return end
-  local tick = game.tick
-  if c.sweep_until and tick < c.sweep_until then return end
   local list = {}
   for _, coil in pairs((R.linked_coils(c))) do
     local dx, dy = coil.position.x - entity.position.x, coil.position.y - entity.position.y
@@ -567,7 +565,7 @@ function FX.core_discharge(c, kind)
     if ang < 0 then ang = ang + 2 * math.pi end
     list[#list + 1] = { e = coil, a = ang, d = math.sqrt(dx * dx + dy * dy) }
   end
-  if #list == 0 then core_flash(entity, kind); return end
+  if #list == 0 then return list, 0 end
   -- rings: sorted by distance, a gap of more than RING_GAP starts the next ring in
   table.sort(list, function(p, q) return p.d > q.d end)
   local ring = 1
@@ -579,7 +577,16 @@ function FX.core_discharge(c, kind)
     if p.ring ~= q.ring then return p.ring < q.ring end
     return p.a < q.a
   end)
-  local step = math.min(3, SWEEP_TIME / #list)
+  return list, math.min(3, SWEEP_TIME / #list)
+end
+
+function FX.core_discharge(c, kind)
+  local entity = c.entity
+  if not (entity and entity.valid) then return end
+  local tick = game.tick
+  if c.sweep_until and tick < c.sweep_until then return end
+  local list, step = sweep_order(c)
+  if #list == 0 then core_flash(entity, kind); return end
   storage.fx_sweep = storage.fx_sweep or {}
   local color = U.thunder_color(nil, kind)
   for i, item in pairs(list) do
@@ -590,12 +597,35 @@ function FX.core_discharge(c, kind)
   c.sweep_until = done
 end
 
+-- A coil linked to a core when it was built: one arc (the thunderstrike's bounce) from it to the core.
+function FX.coil_linked(coil, c)
+  local core = c.entity
+  if not (coil.valid and core and core.valid) then return end
+  strand(coil.surface, coil.position, core.position, nil, S.THUNDER.chain_beam_ticks)
+end
+
+-- A core built where coils were: an arc from it to each coil it took, in the order of its discharge.
+function FX.core_linked(c)
+  local entity = c.entity
+  if not (entity and entity.valid) then return end
+  local list, step = sweep_order(c)
+  storage.fx_sweep = storage.fx_sweep or {}
+  local tick = game.tick
+  for i, item in pairs(list) do
+    storage.fx_sweep[#storage.fx_sweep + 1] = { tick = tick + math.floor((i - 1) * step), entity = item.e, arc_from = entity }
+  end
+end
+
 local function run_sweeps(tick)
   if not (storage.fx_sweep and storage.fx_sweep[1]) then return end
   U.keep_if(storage.fx_sweep, function(s)
     if tick >= s.tick then
       if s.entity.valid then
-        if s.core then
+        if s.arc_from then
+          if s.arc_from.valid then
+            strand(s.entity.surface, s.arc_from.position, s.entity.position, nil, S.THUNDER.chain_beam_ticks)
+          end
+        elseif s.core then
           core_flash(s.entity, s.kind)
         else
           -- drawn twice for a stronger glow, plus a coloured light

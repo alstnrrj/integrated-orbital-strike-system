@@ -13,6 +13,8 @@ Date: 2026-12-02
     - New preview and warning marks for single shots of K.O.M.E.T. and the thunderstrike inductor.
     - Impact rod shockwaves are now round, closer to their radius and coloured for each planet.
     - Thunderstrike inductor core and C.H.E.L.I.O.S. photon cannon now show with their strikes in Factoriopedia and the bonus window.
+    - Thunderstrike inductor cores are no longer limited to one per platform; each coil links to only one core.
+    - Thunderstrike inductor coils and cores show what they are linked to.
     - C.H.E.L.I.O.S. hunt renamed to selective strike; it now warns when a demolisher heals faster than the beam.
     - Demolishers glow as C.H.E.L.I.O.S. beams heat them.
     - C.H.E.L.I.O.S. photon cannon merging is kept for each planet.

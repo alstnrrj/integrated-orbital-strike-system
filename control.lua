@@ -109,6 +109,9 @@ CI.core_top_line = ST.alt_line
 local thunder_on = prototypes.entity[S.CORE] ~= nil
 O.on_fired = AC.order_fired
 R.on_coils_counted = AC.coils_counted
+-- a coil or core built: arcs to what it linked to
+R.on_coil_linked = FX.coil_linked
+R.on_core_linked = FX.core_linked
 
 local function init_storage()
   R.init()

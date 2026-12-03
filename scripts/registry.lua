@@ -60,16 +60,23 @@ function R.coils_in_range(core_entity)
   return list
 end
 
--- The coils that count for the core: the best ones in range, up to its limit.
+-- The coils that count for the core (c.linked, written by R.recount_coils: each coil links to one
+-- core only, the first built of those in range that still has room, best coils first).
 function R.linked_coils(c)
   local e = c.entity
   if not (e and e.valid) then return {} end
-  local list = R.coils_in_range(e)
-  table.sort(list, function(a, b) return U.quality_mult(a) > U.quality_mult(b) end)
-  local limit = math.min(#list, R.max_coils(e))
   local out = {}
-  for i = 1, limit do out[i] = list[i] end
-  return out, #list, list
+  for _, coil in pairs(c.linked or {}) do
+    if coil.valid then out[#out + 1] = coil end
+  end
+  return out
+end
+
+-- The core record a coil is linked to, or nil.
+function R.core_of_coil(coil)
+  local rec = coil and coil.valid and coil.unit_number and storage.coils[coil.unit_number]
+  local c = rec and rec.core and storage.cores[rec.core]
+  if c and c.entity.valid then return c end
 end
 
 -- Each coil's status line in its tooltip: linked to a core, in a core's range past its limit, or
@@ -96,24 +103,57 @@ end
 -- player: who built something just now, if anyone (passed on to R.on_coils_counted).
 function R.recount_coils(surface, player)
   local state = {}
-  for _, c in pairs(storage.cores) do
-    local e = c.entity
-    if e.valid and e.surface == surface and c.infinite then
-      -- the test core counts as having all its coils (or the number set in its window), of normal quality
+  -- the cores of the surface in the order they were built (unit numbers grow)
+  local cores = {}
+  for unit, c in pairs(storage.cores) do
+    if c.entity.valid and c.entity.surface == surface then cores[#cores + 1] = { unit = unit, c = c } end
+  end
+  table.sort(cores, function(a, b) return a.unit < b.unit end)
+  for _, rec in pairs(storage.coils) do
+    if rec.entity.valid and rec.entity.surface == surface then rec.core = nil end
+  end
+  local taken = {} -- coil unit number -> true once a core has it
+  for _, item in ipairs(cores) do
+    local c, e = item.c, item.c.entity
+    -- the coils in range no earlier core has, best first
+    local free = {}
+    for _, coil in pairs(R.coils_in_range(e)) do
+      local u = coil.unit_number
+      if u and not taken[u] then free[#free + 1] = coil end
+    end
+    table.sort(free, function(a, b)
+      local qa, qb = U.quality_mult(a), U.quality_mult(b)
+      if qa ~= qb then return qa > qb end
+      return a.unit_number < b.unit_number
+    end)
+    local linked = {}
+    if c.infinite then
+      -- the test core takes the coils in range, but counts as having all its coils (or the number set
+      -- in its window), of normal quality
+      for _, coil in pairs(free) do linked[#linked + 1] = coil end
+    else
+      for i = 1, math.min(#free, R.max_coils(e)) do linked[i] = free[i] end
+    end
+    for _, coil in pairs(free) do
+      local u = coil.unit_number
+      state[u] = state[u] or "over"
+    end
+    for _, coil in pairs(linked) do
+      local u = coil.unit_number
+      taken[u] = true
+      state[u] = "linked"
+      if storage.coils[u] then storage.coils[u].core = item.unit end
+    end
+    c.linked = linked
+    if c.infinite then
       local set = R.core_test(c).coils
       c.coils = set > 0 and math.min(set, R.max_coils(e)) or R.max_coils(e)
       c.coils_in_range = c.coils
       c.coil_rate = c.coils
       c.coil_bolts = S.coil_bolts(0) * c.coils
       c.coil_energy = S.coil_energy(0) * c.coils
-      for _, coil in pairs(R.coils_in_range(e)) do if coil.unit_number then state[coil.unit_number] = "linked" end end
-    elseif e.valid and e.surface == surface then
-      local linked, in_range, all = R.linked_coils(c)
-      for _, coil in pairs(all or {}) do
-        local u = coil.unit_number
-        if u then state[u] = state[u] or "over" end
-      end
-      for _, coil in pairs(linked) do if coil.unit_number then state[coil.unit_number] = "linked" end end
+    else
+      local in_range = #free
       local rate, bolts, energy = 0, 0, 0
       for _, coil in pairs(linked) do
         local level = coil.quality.level
@@ -205,18 +245,13 @@ local function core_record(entity)
   return c
 end
 
+-- (any number of cores on a platform: each coil links to one of them only, R.recount_coils)
 function R.on_core_built(entity, player)
-  for unit, c in pairs(storage.cores) do
-    if c.entity.valid and c.entity.surface == entity.surface and c.entity ~= entity then
-      local msg = { "iosys-msg.core-limit" }
-      if player then player.create_local_flying_text({ text = msg, create_at_cursor = true }) else entity.force.print(msg) end
-      return_item(entity, player)
-      return
-    end
-  end
   local c = core_record(entity)
   R.recount_coils(entity.surface, player)
   if R.on_core_created then R.on_core_created(c) end
+  -- the coils it took light up with arcs from it, in the order of its discharge
+  if R.on_core_linked and (c.linked or {})[1] then R.on_core_linked(c) end
   -- (at the cursor, only while no coil is linked to it)
   if player and not c.infinite and (c.coils or 0) == 0 then
     player.create_local_flying_text({ text = { "iosys-msg.core-needs-coils", R.coil_range(entity) }, create_at_cursor = true })
@@ -226,6 +261,9 @@ end
 function R.on_coil_built(entity, player)
   storage.coils[entity.unit_number] = { entity = entity }
   R.recount_coils(entity.surface, player)
+  -- an arc to the core it linked to
+  local c = R.core_of_coil(entity)
+  if c and R.on_coil_linked then R.on_coil_linked(entity, c) end
 end
 
 -- The gazer's hidden consumer (its power draw), made again if it went missing.

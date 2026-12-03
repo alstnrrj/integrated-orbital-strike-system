@@ -2312,6 +2312,25 @@ function GUI.update_coil_ranges(player)
   elseif sel and sel.valid and sel.name == S.CORE then
     draw_core_area(list, sel, player)
   end
+  -- what the building under the mouse is linked to: a core's coils, or a coil's core (the game's
+  -- light blue box of electric connections, for this player only)
+  if sel and sel.valid then
+    local linked
+    if S.is_core(sel.name) then
+      local c = storage.cores[sel.unit_number]
+      linked = c and R.linked_coils(c)
+    elseif sel.name == S.COIL then
+      local c = R.core_of_coil(sel)
+      linked = c and { c.entity }
+    end
+    for _, e in pairs(linked or {}) do
+      local box = e.surface.create_entity({
+        name = "highlight-box", position = e.position, bounding_box = e.selection_box,
+        box_type = "electricity", render_player_index = player.index, blink_interval = 0,
+      })
+      if box then list[#list + 1] = box end
+    end
+  end
   st.coil_ranges = list[1] and list or nil
 end
 
