@@ -473,6 +473,22 @@ function FX.camera_sound(surface, paths)
   end
 end
 
+-- The arcs between the coils of a discharging core, heard through the HUD camera: at most once in
+-- ARC_SOUND_GAP ticks for each player (counted apart from FX.camera_sound, so the core's own sound
+-- at the end still plays).
+local ARC_SOUND_GAP = 6
+local function camera_arc_sound(surface)
+  if not storage.players then return end
+  for _, p in pairs(game.connected_players) do
+    local st = storage.players[p.index]
+    if st and st.cam_surface == surface.index and not st.cam_closed and p.surface ~= surface
+      and p.gui.screen.iosys_hud and (game.tick - (st.cam_arc_tick or -100)) >= ARC_SOUND_GAP then
+      st.cam_arc_tick = game.tick
+      p.play_sound({ path = "iosys-coil-arc", volume_modifier = 0.4 })
+    end
+  end
+end
+
 -- quiet: without its sound for the HUD camera (played with something else: scripts/kinetic.lua).
 local function core_flash(entity, kind, quiet)
   local color = U.thunder_color(nil, kind)
@@ -626,6 +642,7 @@ local function run_sweeps(tick)
       if s.entity.valid then
         if s.arc and s.arc.valid then
           strand(s.entity.surface, s.arc.position, s.entity.position, s.kind, S.THUNDER.chain_beam_ticks)
+          camera_arc_sound(s.entity.surface)
         end
         if s.arc_from then
           if s.arc_from.valid then
