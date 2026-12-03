@@ -1,0 +1,41 @@
+-- Tips and tricks: each page shown after its research. Pages with a picture (1408x704, the game's
+-- picture box; placeholders for now: tools/make_tip_placeholders.ps1) have room for five lines of text
+-- below it before a scroll bar; the integrated / automatic strikes page is text only.
+-- prototypes/disable.lua removes the pages of a weapon that is turned off.
+local S = require("shared")
+local T = S.TIPS
+local G = "__integrated-orbital-strike-system__/graphics/tips/"
+
+local function research(tech) return { type = "research", technology = tech } end
+
+local function tip(key, order, tag, tech, indent, title, image)
+  return {
+    type = "tips-and-tricks-item",
+    name = T[key],
+    category = T.category,
+    order = order,
+    tag = tag,
+    indent = indent,
+    is_title = title,
+    trigger = research(tech),
+    image = image and (G .. image .. ".jpg") or nil,
+  }
+end
+
+data:extend({
+  { type = "tips-and-tricks-item-category", name = T.category, order = "z-[iosys]" },
+  tip("system", "a", "[technology=" .. S.TECH_BASE .. "]", S.TECH_BASE, nil, true, "system"),
+  tip("status", "a-a", "[virtual-signal=signal-info]", S.TECH_BASE, 1, nil, "status"),
+  tip("designator", "b", "[item=" .. S.DESIGNATOR .. "]", S.TECH_BASE, 1, nil, "designator"),
+  tip("kinetic", "c", "[item=" .. S.BOMBARDER .. "]", S.TECH_KINETIC, 1, nil, "kinetic"),
+  tip("thunder", "d", "[item=" .. S.CORE .. "]", S.TECH_THUNDER, 1, nil, "thunder"),
+  tip("chelios", "d-a", "[item=" .. S.CONDENSER .. "]", S.TECH_CHELIOS, 1, nil, "chelios"),
+  tip("chelios_build", "d-a-a", "[item=" .. S.CHELIOPHYLL .. "]", S.TECH_CHELIOS, 2, nil, "chelios-build"),
+  tip("chelios_leaf", "d-b", "[entity=solar-panel]", S.TECH_CHELIOS, 2, nil, "chelios-leaf"),
+  tip("chelios_beam", "d-c", "[fluid=" .. S.PHOTONS .. "]", S.TECH_CHELIOS, 2, nil, "chelios-beam"),
+  tip("gazer", "e", "[item=" .. S.GAZER .. "]", S.TECH_GAZER, 1, nil, "gazer"),
+  tip("explore", "e-a", S.GAZER_MODE_ICON.explore, S.TECH_GAZER, 2, nil, "explore"),
+  tip("watch", "e-b", S.GAZER_MODE_ICON.watch, S.TECH_GAZER, 2, nil, "watch"),
+  tip("auto", "f", "[technology=" .. S.TECH_AUTO .. "]", S.TECH_AUTO, 1),
+  tip("predict", "f-a", "[technology=" .. S.TECH_PREDICT .. "]", S.TECH_PREDICT, 2, nil, "predict"),
+})

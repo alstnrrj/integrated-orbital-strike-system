@@ -1,0 +1,14 @@
+{
+  "name": "integrated-orbital-strike-system",
+  "version": "2.2.0",
+  "title": "Orbital Integrated Strike System",
+  "author": "alstnrrj12",
+  "factorio_version": "2.1",
+  "dependencies": [
+    "base >= 2.1.0",
+    "space-age >= 2.1.0",
+    "flib >= 0.17.0"
+  ],
+  "space_travel_required": true,
+  "description": "Build orbital weapons on your space platforms and strike anything on the planet below: impact rods, thunderstrikes, beams of light, and automatic strikes on what L.U.M.E.N. sees."
+}

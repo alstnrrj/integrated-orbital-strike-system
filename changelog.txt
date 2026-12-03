@@ -1,0 +1,270 @@
+---------------------------------------------------------------------------------------------------
+Version: 2.2.0
+Date: 2026-12-02
+  Major Features:
+    - Added Impact rod induced acceleration research: thunderstrike inductor cores can accelerate a K.O.M.E.T. single shot to fall faster and hit much harder.
+  Warning:
+    - Thunderstrike inductor cores are now turrets: updating resets their charge, thunderstorm induction settings and circuit wires.
+  Changes:
+    - Clearer and more concise tooltips, research descriptions and tips.
+    - New technology pictures for most orbital weapon researches.
+    - New sounds for orbital targeting designator buttons and the thunderstrike inductor core.
+    - New preview and warning marks for single shots of K.O.M.E.T. and the thunderstrike inductor.
+    - Impact rod shockwaves are now round, closer to their radius and coloured for each planet.
+    - Thunderstrike inductor core and C.H.E.L.I.O.S. photon cannon now show with their strikes in Factoriopedia and the bonus window.
+    - C.H.E.L.I.O.S. hunt renamed to selective strike; it now warns when a demolisher heals faster than the beam.
+    - Demolishers glow as C.H.E.L.I.O.S. beams heat them.
+    - C.H.E.L.I.O.S. photon cannon merging is kept for each planet.
+    - C.H.E.L.I.O.S. photon condenser also shows the water it needs at full cheliophyll activity.
+  Balancing:
+    - Damage research bonuses are now the same for every orbital weapon (+30% from finite levels, +15% per infinite level).
+    - Tungsten impact rod radius increased (19 → 20).
+    - Impact rods now hit anything their area touches, not only things whose centre is inside.
+    - C.H.E.L.I.O.S. beams hit demolishers much harder.
+  Bugfixes:
+    - Fixed a thin golden line under wide C.H.E.L.I.O.S. beams.
+---------------------------------------------------------------------------------------------------
+Version: 2.1.2
+Date: 2026-12-02
+  Changes:
+    - The Space Empire on Which the Sun Never Sets achievement now needs each sun kept up for a whole day.
+    - Copy and paste (Shift + right/left click), blueprints, quality upgrades and ghosts of destroyed buildings now keep the mod's own building settings.
+    - C.H.E.L.I.O.S. auto strikes no longer spend spare photon cannons on a target.
+    - C.H.E.L.I.O.S. photon condenser shows green particles along its ring and through its hoses.
+  Bugfixes:
+    - Fixed a crash when a strike landed on a part of the map that was not generated yet.
+    - Fixed the same achievement being unreachable with planets that are always day.
+    - Fixed The Planet on Which the Sun Never Sets counting other forces' suns in multiplayer.
+    - Fixed C.H.E.L.I.O.S. hunts letting a nearly dead demolisher heal back.
+    - Fixed the C.H.E.L.I.O.S. photon condenser not moving.
+---------------------------------------------------------------------------------------------------
+Version: 2.1.1
+Date: 2026-11-28
+  Changes:
+    - Circuit panels show the signal values they receive and send.
+    - Orbital ammo has its own row; thunderstrikes renamed to induced thunderstrikes and induced red sprites.
+    - Clearer orbital ammo tooltips; test buildings no longer show in Factoriopedia lists.
+    - K.O.M.E.T. dropper automated ammo limit lowered (6 → 2).
+  Bugfixes:
+    - Fixed L.U.M.E.N. putting radars with circuit wires on standby, which cut their signals.
+    - Fixed induced storm lightning showing as locked in Factoriopedia after research.
+---------------------------------------------------------------------------------------------------
+Version: 2.1.0
+Date: 2026-11-28
+  Major Features:
+    - Added the Thunderstorm induction research: thunderstrike inductor cores in orbit call a planet's lightning down by day as well, after the new Red sprite capture research.
+  Changes:
+    - Circuit wires now connect to the thunderstrike inductor core itself.
+    - Second sun lights up its platform, with a setting for its brightness.
+    - Second sun also speeds up the growth of other mods' plants, with a setting for plants to exclude.
+    - Panels show their line names in bold.
+    - New icons for thunderstrikes, red sprites and induced lightning; lightning rods glow red when they take a red sprite.
+    - Improved compatibility with Castra and Rampant.
+    - Artificial leaves of Solar Matrix, Krastorio 2 and Apia solar panels look closer to their panels.
+    - Artificial leaves of Apia bio solar panels give twice the output.
+    - Photon cannon tooltip shows its power use.
+    - C.H.E.L.I.O.S. beam has its own icon.
+  Balancing:
+    - Red sprites pierce part of electric resistance (19.89%).
+  Optimizations:
+    - Lower UPS cost of strikes in flight, predictive strikes and C.H.E.L.I.O.S. beams.
+  Bugfixes:
+    - Fixed automatic and integrated strikes wasting shots on enemies the chosen weapon cannot hurt.
+    - Fixed enemy turrets of other kinds (such as artillery) not being targeted by strikes.
+    - Fixed C.H.E.L.I.O.S. automatic strikes burning own buildings near enemies.
+---------------------------------------------------------------------------------------------------
+Version: 2.0.1
+Date: 2026-11-26
+  Features:
+    - Added a setting for countdown decimal places (0 to 0.000).
+  Changes:
+    - Removed the lightning rod quality setting: rods and collectors of any quality attract thunderstrikes.
+    - Stabilized cheliophyll tooltip shows what wakes it.
+  Optimizations:
+    - Lower UPS cost of falling impact rod shadows.
+  Bugfixes:
+    - Fixed thunderstrikes ignoring lightning collector quality for the energy taken (legendary collector 40% → 100%).
+---------------------------------------------------------------------------------------------------
+Version: 2.0.0
+Date: 2026-11-26
+  Major Features:
+    - Added C.H.E.L.I.O.S., an orbital photonic weapon that fires beams of light from photon cannons, powered by the photon condenser and its artificial leaves.
+    - Added the Second sun research, which keeps a planet in daylight.
+    - Added L.U.M.E.N., which lights up the planet below from orbit.
+    - Added the Orbital auto strike research: automatic strikes on nests and worms in sight.
+    - Added predictive strikes at moving enemies and demolishers.
+    - Added the L.U.M.E.N. prediction center, an upgrade of the L.U.M.E.N. observatory.
+    - Added Tips and tricks pages.
+  Balancing:
+    - Orbital target analysis research is cheaper and needs fewer science packs.
+    - Impact rods deal more damage, part of it impact damage, and penetrate part of the target's resistances.
+    - Larger impact rod blast (tungsten core 5 → 10, area 15 → 19; carbon steel core 2 → 5, area 8 → 10) and shorter K.O.M.E.T. dropper cooldown (120 s → 90 s).
+    - More impact rods per rocket (tungsten 1 → 2, carbon steel 3 → 5).
+    - Impact rod fall time changed (10 s at normal quality to 5 s at legendary).
+    - K.O.M.E.T. dropper can no longer be crafted by hand.
+    - Thunderstrike inductor: energy per bolt increased (48 MJ → 120 MJ), stored bolts reduced (60 → 36).
+  Changes:
+    - Status window reorganized into Weapons, Recon, Auto strike and Queue tabs; automatic strike targets are chosen in the tab.
+    - Automatic strikes can keep part of each weapon's ammo.
+    - Option to let automatic strikes ignore own buildings nearby.
+    - Enemy-only area strikes renamed to selective strikes.
+    - L.U.M.E.N. observatory and predictor, thunderstrike inductor core stack size changed (5 → 1).
+    - One lighting option for all weapons in the Recon tab, and the ground where impact rods and bolts land is lit.
+    - Added 8 achievements.
+    - Ice dropped into space counts for the Lightning formation experiment only after Orbital electromagnetic weapons is researched.
+    - Added a pause button for your own strike orders in the queue tab.
+    - Waiting strike orders are now shown with dashed outlines on the ground and map.
+    - Strike density is now remembered for each weapon.
+    - One fire setting for all weapons, and the impact rod fall sound is now part of the impact sound setting.
+    - Removed the area strike grid limit, hub rod count and thunderstrike bounce settings (always on).
+    - The K.O.M.E.T. dropper's ready signal goes out only on the wires chosen beside its window (off for new droppers).
+    - Added a startup setting to prepare a save for removing the mod.
+    - Added a startup setting to turn special-condition research into science pack research.
+    - New icon for the Orbital weapons research.
+    - New graphics for the thunderstrike inductor core.
+    - The incoming warning in chat is now a choice (all / my orders / others' orders / none), others' orders by default.
+    - The coil hint for a new thunderstrike inductor core now shows at the cursor, only when no coil is connected.
+    - The designator window now shows each weapon's controls (? button) and no longer shows the planet name.
+    - Orbital targeting designator sounds changed.
+    - Renamed the K.O.M.E.T. building to K.O.M.E.T. dropper.
+    - Impact rod area damage now travels with the shockwave.
+    - Impact rods landing in liquids now throw up a mist in the liquid's colour, and always on Maraxsis.
+    - Added the Resource patch removal research: the beam can burn away ore patches.
+    - Impact rods can crack ore patches deep down, letting the beam evaporate them faster.
+    - Thunderstrike chains run along a demolisher's body.
+    - Thunderstrike countdown is now off by default.
+  Optimizations:
+    - Dragging the designator over a very large area no longer lowers UPS.
+    - Lower UPS cost of many orbital weapon buildings and of automatic strikes.
+  Bugfixes:
+    - Fixed impact rods and bolts ignoring demolisher resistances.
+    - Fixed impact rods turning landfill and foundations back into water or lava.
+    - Fixed thunderstrike chain fork chance ignoring the core's quality.
+    - Fixed lightning rods taking thunderstrikes from a smaller range than shown.
+---------------------------------------------------------------------------------------------------
+Version: 1.4.0
+Date: 2026-11-18
+  Major Features:
+    - Added 7 achievements.
+    - Greatly improved frame rates in large area strikes.
+  Changes:
+    - Mod title changed to Orbital Integrated Strike System.
+    - More impact effects for carbon steel impact rods.
+    - Renamed the impact rod sound options (Impact / Explosive).
+    - The area strike size limit now depends on the weapon's spacing, and can be turned off in map settings.
+    - Enemy-only area strikes only target enemies in areas currently visible.
+    - Faster enemy-only area strike planning over large bases.
+    - Auxiliary resonant induction coil quality now also increases available bolts and lowers energy used per bolt.
+    - Thunderstrike inductor core now shows its real power consumption, and its max consumption matches its charging limit (240 → 75 MW).
+  Bugfixes:
+    - Fixed large area strikes being silently cut down to 512×512 tiles.
+---------------------------------------------------------------------------------------------------
+Version: 1.3.5
+Date: 2026-11-18
+  Changes:
+    - The lightning formation experiment shows its progress in the research window, and its research text is clearer.
+  Bugfixes:
+    - Fixed the lightning formation experiment not counting ice thrown before the orbital electromagnetic weapons research.
+---------------------------------------------------------------------------------------------------
+Version: 1.3.4
+Date: 2026-11-17
+  Changes:
+    - Renamed the orbital kinetic bombarder to K.O.M.E.T. and renamed the orbital weapon researches.
+    - Changed the K.O.M.E.T. interaction sounds.
+    - More K.O.M.E.T.s fit in a rocket (1 → 5).
+    - Separate setting for the impact rod fall sound.
+    - Improved impact rod sounds.
+---------------------------------------------------------------------------------------------------
+Version: 1.3.3
+Date: 2026-11-17
+  Major Features:
+    - Kill records: enemies killed by orbital strikes are counted for each ammo, by planet and by platform. Hover over a planet or platform name in the orbital weapons window, or right-click the By planet / By platform tab for the full table. Bombarders and inductor cores also show their own kills and damage dealt.
+  Balancing:
+    - The thunderstrike inductor core's quality no longer changes its charging speed. The coils' quality still does.
+  Changes:
+    - Clearer thunderstrike inductor info window and alt-mode texts with status lights. The bombarder info window is removed.
+    - Small tweaks to the core and impact rod tooltips, the bombarder's circuit connector, research effect icons, strike queue buttons and screen flash options (None / Weak / Strong).
+  Bugfixes:
+    - Fixed infinite test bombarders showing an out-of-ammo alert.
+---------------------------------------------------------------------------------------------------
+Version: 1.3.2
+Date: 2026-11-16
+  Features:
+    - Impact rod effect optimization map setting: lighter effects inside large area strikes or when many rods land at once.
+  Optimizations:
+    - Better performance during large strikes, with many platforms and with a long strike queue.
+  Balancing:
+    - Thunderstrikes take 1.5 times as much power. Cores charge and store 1.5 times as much, so they fire just as often.
+  Changes:
+    - Most startup settings are now map settings that can be changed during a game.
+    - Strike queue buttons are easier to see.
+---------------------------------------------------------------------------------------------------
+Version: 1.3.1
+Date: 2026-11-16
+  Major Features:
+    - New impact rod landings: an orange flash, sparks and an artillery blast. Carbon steel rods leave a small crater.
+    - Clearer area strikes: the preview and warnings show the outer edge, landing spots show on the map, and large previews are much lighter.
+  Features:
+    - Infinite test bombarders and core in the map editor.
+    - Per-player area strike target limit (0 for no limit).
+  Changes:
+    - Sounds when changing weapon, ammo or density, denser carbon steel area strikes, lighter dust ring and red-hot falling rods.
+  Bugfixes:
+    - Fixed the inductor's charging sounds not playing.
+---------------------------------------------------------------------------------------------------
+Version: 1.3.0
+Date: 2026-11-16
+  Major Features:
+    - New Orbital weapons research (unlocks the designator and the window; every orbital weapon research follows it) and Orbital strike queue research.
+    - Impact rod carpet strike: area strikes come down row by row (new research).
+    - New impact rod sounds.
+    - Stronger red sprites behind new researches. Thunderstrikes bounce and fork like a tesla turret.
+  Features:
+    - New thumbnail and technology pictures.
+    - The strike queue shows when each order will land, the window can be moved freely, and the area preview shows on the map.
+    - Demolisher armor analysis research.
+    - Impact rods break placed floor, clear leftovers (setting) and only splash in liquids.
+    - Thunderstrikes turn Nauvis trees into ashland trees (setting), land on lightning rods and charge lightning collectors.
+    - Charging sounds, thunderstrike warning countdowns and more tooltip info.
+  Changes:
+    - Settings grouped by weapon, with separate warning settings for each.
+    - Clearer orbital weapons window.
+    - Research costs and prerequisites rebalanced.
+    - Impact rods: 8 s fall (shorter with quality), carbon steel has half the cooldown and breaks rocks and trees, cliffs break only after Cliff explosives, bigger tungsten shockwave.
+    - Damage research: impact rods get half of the bullet bonus, thunderstrikes +30% at Electric weapons damage 3, then +15% per level.
+    - Startup setting for the screen flash, and a per-player option for the 1.2.0 impact sound.
+  Bugfixes:
+    - Fixed "1 tiles", impact flashes as bright as a nuke and a cut-off bolt icon.
+---------------------------------------------------------------------------------------------------
+Version: 1.2.0
+Date: 2026-11-15
+  Major Features:
+    - Startup settings to turn each weapon off.
+    - New coil layout: coils link inside a square around the core (bigger with quality), 12 to 36 coils per core, and each coil adds bolts and damage.
+  Features:
+    - Thunderstrike damage bonus in the bonus window and core info. Hovering a core or holding a coil shows its coil range.
+  Changes:
+    - Left click fires; left drag no longer does. The preview shows targets left out to avoid own buildings.
+    - Tighter thunderstrike area spacing, bolts hit anything whose body is inside, and chains start from the enemy hit.
+    - New core firing effects and redder red sprites.
+    - The core and coil are made in an electromagnetic plant.
+  Bugfixes:
+    - Fixed the window closing when opening a planet, the HUD camera being cut off and the rod glow.
+---------------------------------------------------------------------------------------------------
+Version: 1.1.0
+Date: 2026-11-14
+  Major Features:
+    - The targeting HUD shows a camera of the platform that will fire.
+    - Orbital thunderstrike chain research.
+    - Blue or red sprite thunderstrikes (Ctrl + Shift + Wheel).
+  Features:
+    - Area strike density (Ctrl + Alt + Wheel), window tabs, thunderstrike fire, coil light-up and a discharge sound.
+  Changes:
+    - Area strikes spread a little, weapons fire from the camera's platform first, new keys (Ctrl + O, Ctrl + Shift + O), ammo quality selection removed.
+  Bugfixes:
+    - Repeated identical orders are no longer skipped in chat.
+---------------------------------------------------------------------------------------------------
+Version: 1.0.0
+Date: 2026-11-13
+  Info:
+    - Initial release.

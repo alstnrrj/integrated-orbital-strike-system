@@ -1,0 +1,12 @@
+{
+  "entity": [
+    ["iosys-chelios-photon-condenser-shell", "iosys-chelios-photon-condenser-body"]
+  ],
+  "item": [
+    ["iosys-chelios-photon-condenser-shell", "iosys-chelios-photon-condenser-body"]
+  ],
+  "recipe": [
+    ["iosys-chelios-photon-condenser-shell", "iosys-chelios-photon-condenser-body"],
+    ["iosys-condenser-shell-replacement", "iosys-condenser-body-replacement"]
+  ]
+}

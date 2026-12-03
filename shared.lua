@@ -1,0 +1,1044 @@
+-- Values shared by the data stage and the control stage.
+--
+-- Names in the code and what the player sees (the internal names stay as they are, so saves and
+-- blueprints keep working when a shown name changes):
+--   kinetic   = the orbital kinetic weapons (research "Orbital kinetic weapons")
+--   bombarder = the K.O.M.E.T. building (Kinetic Orbital Mass-Entry Terminal)
+--   thunder   = the orbital electromagnetic weapons (research "Orbital electromagnetic weapons")
+--   core/coil = the thunderstrike inductor core and its resonant induction coils
+local S = {}
+
+S.PREFIX = "iosys-"
+S.UNINSTALL = "iosys-uninstall-prepare" -- the startup setting turned on before the mod is removed (scripts/uninstall.lua)
+
+S.BOMBARDER = "iosys-orbital-kinetic-bombarder"
+S.BOMBARDER_SIGNAL = "iosys-bombarder-signal"
+S.CORE = "iosys-thunderstrike-inductor-core"
+S.CORE_PORT = "iosys-core-signal-port"
+S.COIL = "iosys-resonant-induction-coil"
+-- Test buildings for the map editor only (no item, recipe or research)
+-- One test bombarder: its rod and the rod's quality are chosen in its window (click it). The value
+-- is the rod a new one starts with. (There used to be one building per rod; a migration turns the
+-- tungsten one into this one, which keeps the rod it had.)
+S.INF_BOMBARDERS = {
+  ["iosys-infinite-bombarder-carbon-steel"] = "iosys-carbon-steel-impact-rod",
+}
+-- What a new test bombarder / test core works with, changed in its window.
+S.BOMBARDER_TEST = {
+  quality = "normal", -- quality of its rods
+  shots = 0,          -- rods it can drop at once (0 = any number)
+  cooldown = 0,       -- seconds before it can drop again
+}
+S.CORE_TEST = {
+  bolts = 0,    -- bolts it holds (0 = endless)
+  coils = 0,    -- coils it counts as having (0 = as many as a core of its quality can have)
+  recharge = 0, -- seconds after its last bolt until it is full again
+}
+S.INF_CORE = "iosys-infinite-inductor-core"
+S.INF_SHOTS = 100000 -- what the test buildings count as holding (shown as "∞")
+function S.count_text(n) return n >= S.INF_SHOTS and "∞" or tostring(n) end
+function S.is_bombarder(name) return name == S.BOMBARDER or S.INF_BOMBARDERS[name] ~= nil end
+function S.is_core(name) return name == S.CORE or name == S.INF_CORE end
+-- The test gazer needs no radars or power; what it does is set in its own window (click it).
+S.INF_GAZER = "iosys-infinite-planet-gazer"
+S.GAZER_TEST = {
+  cap = 100,        -- most gaze power
+  infinite = true,  -- the gaze power never goes down
+  recover = 1,      -- gaze power back per second (when it does go down)
+  seconds = 20,     -- how long its exploration coverage lasts
+  predictor = false, -- works as a L.U.M.E.N. predictor too (predicted strikes on its planet)
+}
+-- (the predictor is a gazer that does more; its construction site is not one: S.PREDICTOR_SITE)
+function S.is_gazer(name) return name == S.GAZER or name == S.INF_GAZER or name == S.PREDICTOR end
+S.DESIGNATOR = "iosys-orbital-targeting-designator"
+S.SHORTCUT = "iosys-give-designator"
+S.SHORTCUT_STATUS = "iosys-toggle-status"
+S.BOLT = "iosys-thunderstrike-bolt"
+S.BOLT_RED = "iosys-thunderstrike-bolt-red"   -- red sprite colour variant, same heights
+S.CHAIN_BEAM = "iosys-thunder-chain-beam"
+S.CHAIN_BEAM_RED = "iosys-thunder-chain-beam-red"
+-- (the strands of an accelerated rod's shockwave: those twice as thick, drawn over its dust -- S.ACCEL)
+S.ACCEL_BEAM = "iosys-accel-arc"
+S.ACCEL_BEAM_RED = "iosys-accel-arc-red"
+S.THUNDER_FIRE = "iosys-impact-fire-thunder"
+S.THUNDER_DISPLAY = "iosys-orbital-thunderstrike"  -- display-only ammo item for the bonus window
+S.RED_DISPLAY = "iosys-orbital-red-sprite"         -- the same for red sprites
+S.NO_TARGET = "iosys-no-target"   -- trigger target type no entity has; keeps the bombarder from aiming on its own
+
+S.TECH_BASE = "iosys-orbital-weapons"
+S.TECH_KINETIC = "iosys-orbital-kinetic-bombarder"
+S.TECH_TUNGSTEN = "iosys-tungsten-impact-rod"
+S.TECH_THUNDER = "iosys-orbital-thunderstrike-inductor"
+S.TECH_AREA = "iosys-orbital-target-analysis"
+S.TECH_CARPET = "iosys-impact-rod-carpet-strike"
+S.TECH_CHAIN = "iosys-orbital-thunderstrike-chain"
+S.TECH_DEMOLISHER = "iosys-demolisher-armor-analysis"
+S.TECH_QUEUE = "iosys-orbital-strike-queue"
+S.TECH_EXPERIMENT = "iosys-lightning-experiment"
+S.TECH_RED = "iosys-red-sprite"
+-- Red sprite capture (2.1): completes when lightning rods have taken our red sprites S.CAPTURE_COUNT times.
+-- Each one taken counts as one hidden item made (S.RED_CAUGHT), like the ice of the lightning experiment.
+S.TECH_CAPTURE = "iosys-red-sprite-capture"
+S.RED_CAUGHT = "iosys-red-sprite-caught"
+S.CAPTURE_COUNT = 5
+-- The red charge animation drawn over a rod that takes a red sprite: this prefix and the rod's name.
+S.RED_CHARGE = "iosys-red-charge-"
+-- Thunderstorm induction (2.1, scripts/storm.lua): cores in a lightning planet's orbit call down its
+-- lightning by day as well, up to a strength set on each core (percent of the planet's midnight).
+S.TECH_STORM = "iosys-thunderstorm-induction"
+S.STORM_BOLT = "iosys-induced-lightning"  -- the planet's lightning in red sprite colours
+S.SIGNAL_STORM = "iosys-thunderstorm"     -- circuit signal: the core's share in percent (on the wires chosen)
+S.STORM = {
+  base_share = 10,      -- the most a normal core adds (percent of midnight's lightning)
+  share_per_level = 3,  -- ... and each quality level more (legendary, level 5: 25)
+  test_share = 100,     -- the test core's (it pays nothing)
+  step = 1,             -- the slider's step
+  startup = 2e9,        -- J of the core's charge it takes to start
+  per_percent = 10e6,   -- W of the core's charge each percent it adds takes (what it actually adds now)
+  fx_every = 300,       -- ticks between the coils' red glow while it adds
+}
+-- The most a core adds by its quality level (percent of midnight; its tooltip and the script).
+function S.storm_max(level)
+  return math.min(100, S.STORM.base_share + S.STORM.share_per_level * (level or 0))
+end
+S.TECH_GAZER = "iosys-orbital-planet-surveillance"
+S.TECH_AUTO = "iosys-orbital-auto-strike"
+-- Predicted strikes at moving enemies. "Broadening perspectives" (shown name; the internal name is
+-- older) completes once the force released fish (Z with raw fish over water or other liquid)
+-- FISH_RELEASES times on planets other than Nauvis (any, other mods' too): each release counts as
+-- one hidden item made (FISH_RELEASED), like the ice of the lightning experiment (scripts/fish.lua).
+S.TECH_MOVEMENT = "iosys-enemy-movement-prediction"
+S.TECH_PREDICT = "iosys-orbital-predictive-strike"
+S.FISH_RELEASED = "iosys-alien-fish-released"
+S.FISH_RELEASES = 5
+S.FISH_RADIUS = 20 -- tiles around the player where a released fish is looked for
+
+-- Tips and tricks pages (prototypes/tips.lua) and their category
+S.TIPS = {
+  category = "iosys",
+  system = "iosys-tips-system", designator = "iosys-tips-designator",
+  kinetic = "iosys-tips-kinetic", thunder = "iosys-tips-thunder",
+  gazer = "iosys-tips-gazer", explore = "iosys-tips-explore", watch = "iosys-tips-watch",
+  auto = "iosys-tips-auto", predict = "iosys-tips-predict",
+  chelios = "iosys-tips-chelios",
+  status = "iosys-tips-status", chelios_leaf = "iosys-tips-chelios-leaf", chelios_beam = "iosys-tips-chelios-beam",
+  chelios_build = "iosys-tips-chelios-build",
+}
+
+-- Automatic strikes of the gazer (scripts/gazer_auto.lua): like the vanilla artillery, it fires
+-- at enemy nests and worms where the force keeps the ground in sight.
+S.GAZER_AUTO = {
+  -- what it fires at by itself: enemies that stay where they are (nests, and turrets of every kind:
+  -- "turret" is the worms'; the others are for enemy forces that build their own)
+  types = { "unit-spawner", "turret", "ammo-turret", "electric-turret", "fluid-turret", "artillery-turret" },
+  interval = 6,         -- ticks between passes
+  per_pass = 1,         -- shots fired in one pass at most (one after the other, not all at once)
+  volley_ticks = 1,     -- the one-off strike of an area: how often its lines are looked at (each fires at the pace
+                        -- of the automatic strikes at the same kind of enemy: interval, GAZER_PREDICT.fire_ticks,
+                        -- or GAZER_PREDICT.salvo_ticks at a demolisher with a predictor at work)
+  far_ticks = 600,      -- a chunk a radar scanned far away is looked at within these ticks, or dropped
+  far_max = 200,        -- most such chunks kept waiting for a planet
+  -- The static enemies in sight are kept on a roll (as the vanilla artillery keeps its targets):
+  -- a chunk is looked at once when it comes into sight, a nest the enemy builds is added as the
+  -- game tells of it, and firing takes the next one off the roll. Looking over everything again
+  -- is only the safety net for what came without being told of (other mods).
+  look_per_tick = 40,   -- chunks that came into sight looked at in one tick at most
+  roll_tries = 30,      -- entries of the roll looked through in one pass for the next target
+  chunks_per_pass = 1,  -- the safety net: chunks looked at again in one pass at least ...
+  sweep = 1800,         -- ... and as many more as it takes to see everything in sight within these ticks
+  rebuild = 600,        -- ticks after which the list of chunks in sight is made again (radars built or gone)
+  mark_ticks = 1200,    -- a target fired at is left alone this long (the rod falls for 10 s at most)
+  own_margin = 8,       -- tiles kept between a blast and our own entities
+  demolisher_shots = 20, -- shots of one integrated strike at a demolisher when what a shot does to it is not known
+                         -- (otherwise as many as its health takes, with no limit)
+  static_shots = 5,     -- shots of one integrated strike at one nest or worm at most
+  kill_margin = 1.05,   -- the integrated strike counts its shots against this much of the health (it heals meanwhile)
+}
+
+-- Predicted strikes (scripts/gazer_predict.lua, research: orbital predictive strike): automatic
+-- strikes at moving enemies and at demolishers, aimed at where they will be when the shot lands.
+-- A predictor has to work in that planet's orbit. (The numbers are a first guess, to be tuned in play.)
+S.GAZER_PREDICT = {
+  safe_ticks = 30,      -- ticks between two looks for our own buildings near the enemy a shot in flight follows (its safe place)
+  interval = 30,        -- ticks between the passes that look for enemies not followed yet
+  sweep = 120,          -- what is looked through for new enemies is gone through within these ticks: the chunks
+                        -- around the nests on the roll of static enemies (all in sight where there is no roll)
+                        -- (the bands the game makes are told of at once: on_unit_group_created)
+  sweep_all = 3600,     -- ... and with a roll, everything in sight within these ticks (the safety net)
+  near_keep = 3600,     -- a chunk whose last nest died is still looked through that often for this long (what lived there)
+  lost = 300,           -- a band not seen for this long is forgotten
+  fire_ticks = 9,       -- every band followed gets one shot this often (and the demolishers are looked at)
+  salvo_ticks = 3,      -- a demolisher gets all the shots it takes in one go, this many ticks apart ...
+  wave_shots = 10,      -- ... in waves of this many shots (each wave from its head to its tail) ...
+  wave_pause = 15,      -- ... with this many ticks more between two waves (what it heals then is counted)
+  follow_light_ticks = 180, -- (an earlier version: a chunk lit for a shot's enemy without gaze power; only cleared now)
+  -- What the automatic strikes were at lately (chase_recent ticks since its last shot) and that left
+  -- where they look is struck on while L.U.M.E.N. can light it (a gaze power a chunk): a demolisher
+  -- with no limit, moving enemies for chase_ticks out there at the most. (The beam's hunt too.)
+  chase_recent = 900,
+  chase_ticks = 900,
+  max_shots = 8,        -- shots in flight at one band at most
+  worm_max_shots = 100, -- shots of the automatic strikes at one demolisher in one go at most (one that takes
+                        -- more is left alone; the integrated strike has no such limit)
+  worm_list_ticks = 600, -- the demolishers of the surface are asked for again this often (those the game did not tell of)
+  repeat_max = 3,       -- shots in flight that follow the same enemy at most (one shot may not kill it)
+  band_cell = 16,       -- enemies on their own found in the same square of this many tiles are one band
+  ring_ticks = 3,       -- the large ring on a band closes in this often
+  ring_spread_max = 30, -- the ring is never wider around a band than this many tiles
+  ring_idle = 60,       -- the ring leaves a band no shot was fired at for this long
+  static_ticks = 30,    -- the static enemies around a band (whose shot it waits for) are looked up this often
+  alert_ticks = 120,    -- a predictor without power is told of this often
+  spark_ticks = 6,      -- a ready predictor sends up a glowing dot this often
+}
+
+-- Orbital planet gazer (2.0.0): lights up the map of the planet below. Every gazer in an orbit adds
+-- the gaze power of its own platform's radars (see S.gazer_platform_power); one gaze power is one
+-- chunk it can keep in sight.
+S.GAZER = "iosys-orbital-planet-gazer"
+S.GAZER_MARKER = "iosys-gazer-marker"  -- hidden radar that gives sight of one chunk
+S.GAZER_POWER = "iosys-gazer-power"    -- hidden consumer: the gazer's power draw
+-- L.U.M.E.N. predictor: what an observatory is upgraded to, in its place (research: orbital
+-- predictive strike). It does all an observatory does, as one two quality levels higher, and the
+-- predicted strikes need it. The upgrade is a construction site (an assembler whose recipe the
+-- script sets and locks) that takes the materials in two steps (scripts/predictor.lua); a built
+-- predictor is raised one quality level the same way.
+S.PREDICTOR = "iosys-lumen-predictor"
+S.PREDICTOR_POWER = "iosys-predictor-power"   -- hidden consumer: the predictor's power draw
+S.PREDICTOR_SITE = "iosys-lumen-predictor-site"
+S.PREDICTOR_RAISE_SITE = "iosys-lumen-predictor-raise-site" -- the same work, raising a predictor's quality
+function S.is_predictor_site(name) return name == S.PREDICTOR_SITE or name == S.PREDICTOR_RAISE_SITE end
+S.PREDICTOR_SPARK = "iosys-predictor-spark"   -- a glowing dot rising from the antenna (while predicted strikes are ready)
+S.PREDICTOR_CFG = {
+  levels = 2,               -- it works as an observatory this many quality levels higher
+  usage = 3e6,              -- W it draws all the time, whatever its quality
+  site_usage = 1e6,         -- W the construction site draws while it works
+  category = "iosys-predictor-site",
+  done = "iosys-predictor-step-done", -- hidden item a step's recipe makes: the script takes it as "step finished"
+  -- the two steps: recipe name, crafting time, ingredients
+  steps = {
+    { recipe = "iosys-predictor-brain", seconds = 60, ingredients = { { "speed-module-3", 10 } } },
+    { recipe = "iosys-predictor-training", seconds = 30, ingredients = { { "biter-egg", 20 }, { "pentapod-egg", 20 } } },
+  },
+  -- raising a built predictor's quality: the same two steps at half the cost
+  raise_steps = {
+    { recipe = "iosys-predictor-brain-raise", seconds = 30, ingredients = { { "speed-module-3", 5 } } },
+    { recipe = "iosys-predictor-training-raise", seconds = 15, ingredients = { { "biter-egg", 10 }, { "pentapod-egg", 10 } } },
+  },
+}
+-- Icons of the gazer's two modes in texts (the game's own sprites: a magnifier, a white arrow
+-- going round). Both asked of the game with tools/repro/iosys-repro-sprites: a path that does not
+-- exist shows as its own text.
+S.GAZER_MODE_ICON = { explore = "[img=utility/search]", watch = "[img=utility/reset_white]" }
+-- The colour each choice of a weapon is named in (the rods, the bolt kinds, the gazer's modes)
+S.SHOT_COLOR = {
+  -- the rods: after their icons (a neutral grey, a grey with some violet), made lighter to read
+  ["iosys-carbon-steel-impact-rod"] = "205,205,205", ["iosys-tungsten-impact-rod"] = "195,175,230",
+  blue = "120,175,255", red = "255,95,85",
+  explore = "115,215,255", watch = "95,255,145",
+}
+-- A caption in the colour of that choice.
+function S.shot_text(shot, caption)
+  local c = S.SHOT_COLOR[shot]
+  if not c then return caption end
+  return { "", "[color=" .. c .. "]", caption, "[/color]" }
+end
+S.GAZER_CFG = {
+  half = 2.5,               -- half size in tiles (5x5)
+  usage = 1e6,              -- W it draws all the time (it takes no modules)
+  effectivity = 1.5,        -- like the vanilla beacon's distribution effectivity ...
+  effectivity_per_level = 0.2, -- ... and its rise with quality (1.5 / 1.7 / 1.9 / 2.1 / 2.5)
+  base = 10,                -- gaze power of one vanilla radar at effectivity 1
+  recover = 1,              -- gaze power a gazer gets back per second ...
+  recover_per_level = 0.2,  -- ... plus this for each quality level of it (1 / 1.2 / 1.4 / 1.6 / 2)
+  flash_seconds = 20,       -- exploration coverage lasts this long for each gazer in the orbit ...
+  flash_seconds_per_level = 2, -- ... plus this for each quality level of it (20 / 22 / 24 / 26 / 30)
+  flash_max_seconds = 120,  -- ... up to this
+  flash_min = 3,            -- a click or a drag lights at least this many chunks each way
+  radar_radius = 3,         -- a vanilla radar's live sight radius in chunks: counts as 1
+  interval = 10,            -- ticks between passes over the lit chunks
+  generate_per_pass = 8,    -- chunks not made yet asked for per pass, nearest to the centre first
+}
+
+-- What a platform's radars add together (their live sight radii in chunks): each adds radius / 3
+-- (a vanilla radar 1), and like beacons the total is divided by the square root of how many there are.
+function S.gazer_power(radii)
+  local n, sum = 0, 0
+  for _, r in ipairs(radii) do
+    n = n + 1
+    sum = sum + r / S.GAZER_CFG.radar_radius
+  end
+  if n == 0 then return 0 end
+  return sum / math.sqrt(n)
+end
+
+function S.gazer_effectivity(level)
+  return S.GAZER_CFG.effectivity + S.GAZER_CFG.effectivity_per_level * (level or 0)
+end
+
+-- Gaze power of one platform: the vanilla beacon formula (effectivity x sum / sqrt(n)), times 10.
+-- The graph in the gazer's tooltip shows the same curve (10% there is 1 gaze power).
+-- Only the best radars count, as many as give the most: a weak radar next to strong ones would
+-- lower the total (it adds little and still divides), so it is left out instead.
+-- Returns the gaze power and how many radars (the best ones) give it.
+function S.gazer_platform_power(radii, level)
+  local sorted = {}
+  for i, r in ipairs(radii) do sorted[i] = r end
+  table.sort(sorted, function(a, b) return a > b end)
+  local k = S.GAZER_CFG.base * S.gazer_effectivity(level) / S.GAZER_CFG.radar_radius
+  local best, count, sum = 0, 0, 0
+  for n, r in ipairs(sorted) do
+    sum = sum + r
+    local p = k * sum / math.sqrt(n)
+    if p > best then best, count = p, n end
+  end
+  return best, count
+end
+
+-- How many of the radars (best first) it takes to give this much gaze power.
+function S.gazer_radars_for(radii, level, power)
+  if power <= 0 then return 0 end
+  local sorted = {}
+  for i, r in ipairs(radii) do sorted[i] = r end
+  table.sort(sorted, function(a, b) return a > b end)
+  local k = S.GAZER_CFG.base * S.gazer_effectivity(level) / S.GAZER_CFG.radar_radius
+  local sum = 0
+  for n, r in ipairs(sorted) do
+    sum = sum + r
+    if k * sum / math.sqrt(n) >= power - 1e-6 then return n end
+  end
+  return #sorted
+end
+
+-- Gaze power a gazer gets back per second.
+function S.gazer_recover(level)
+  return S.GAZER_CFG.recover + S.GAZER_CFG.recover_per_level * (level or 0)
+end
+
+-- Ticks one gazer adds to a brief lighting.
+function S.gazer_flash_ticks(level)
+  return (S.GAZER_CFG.flash_seconds + S.GAZER_CFG.flash_seconds_per_level * (level or 0)) * 60
+end
+-- Achievement names (prototypes/achievements.lua, scripts/achievements.lua)
+S.ACHIEVEMENTS = {
+  water = "iosys-primal-instinct",           -- a K.O.M.E.T. rod lands in water (or any liquid)
+  comet = "iosys-artificial-comet",          -- a tungsten rod kills a big demolisher
+  carpet = "iosys-carpet-bombing",           -- one rod area strike fires 50 rods
+  self = "iosys-self-strike",                -- a player's own order hits their character (shown as Shot Yourself in the Foot)
+  thunder_kill = "iosys-divine-punishment",  -- a thunderstrike kills an enemy
+  resonance = "iosys-perfect-resonance",     -- legendary core with all its coils legendary
+  zapper = "iosys-bug-zapper",               -- thunderstrikes kill 30 pentapods within 10 seconds (shown as Arachnophobia)
+  first_light = "iosys-first-light",         -- a player lights chunks or paints a zone with L.U.M.E.N. for the first time
+  fish = "iosys-fish-in-the-loop",           -- the first automatic strike fires (the fish aboard L.U.M.E.N. decides)
+  precrime = "iosys-precrime",               -- a predicted strike (one that follows its enemy) kills a moving enemy or a demolisher
+  panopticon = "iosys-panopticon",           -- the continuous coverage zones that are on hold S.PANOPTICON_CHUNKS chunks over one planet
+  three_body = "iosys-three-body-problem",   -- a third sun is up over one planet (two second suns)
+  never_sets = "iosys-sun-never-sets",       -- a second sun stays up over one planet for one whole day of it
+  lava = "iosys-even-lava-melts",            -- a big demolisher killed by C.H.E.L.I.O.S. beams alone (no other damage ever got through)
+  empire = "iosys-sun-never-sets-empire",    -- a second sun of the force is up over every planet at once (SU.empire_planets)
+}
+S.PANOPTICON_CHUNKS = 555
+S.EXPERIMENT_ICE = 200   -- ice thrown into space by inserters to finish the lightning experiment
+-- Hidden item counted as "made" (production statistics) for each ice thrown into space: the
+-- experiment's research trigger crafts it, so the research window shows the progress.
+S.ICE_THROWN = "iosys-ice-thrown"
+-- Ore evaporation experiment (C.H.E.L.I.O.S., scripts/evaporate.lua): completes when beams fired by
+-- hand have stood on resources for S.EVAPORATE_SECONDS seconds in all; each second counts as one
+-- hidden item made (S.ORE_HEATED), like the ice.
+S.TECH_EVAPORATE = "iosys-ore-evaporation-experiment"
+S.ORE_HEATED = "iosys-ore-heated"
+S.EVAPORATE_SECONDS = 10
+-- Second sun (C.H.E.L.I.O.S., scripts/sun.lua): a condenser in a planet's orbit spreads its photons
+-- over the planet's night side; while one is up the planet is always day (LuaSurface.always_day).
+S.TECH_SUN = "iosys-second-sun"
+-- Afraid of the dark (C.H.E.L.I.O.S., scripts/dark.lua): someone of the force spent a whole night on
+-- Aquilo (dusk to dawn) without night vision equipment in their armor; it leads to the second sun.
+-- A night spent before its prerequisite is kept and completes it when that is done.
+S.TECH_DARK = "iosys-afraid-of-the-dark"
+S.DARK_PLANET = "aquilo"
+-- Startup setting: the researches finished by a condition become science pack researches
+-- (prototypes/technologies.lua, S.TRIGGER_AS_PACKS); the scripts then stop counting their conditions.
+S.SETTING_TRIGGER_PACKS = "iosys-trigger-research-packs"
+S.SIGNAL_SUN = "iosys-second-sun"            -- circuit signal: above 0 turns it on (on the wires chosen)
+S.SIGNAL_PLANT = "iosys-plant-growth"        -- circuit signal: the plant growth's strength, 0-100 (on the wires chosen)
+S.SETTING_SUN_EXCLUDED = "iosys-second-sun-excluded" -- map setting: planets it is never raised over
+S.SETTING_SUN_PLANTS_EXCLUDED = "iosys-second-sun-plants-excluded" -- map setting: plants its plant growth leaves out
+S.SETTING_SUN_LIGHT = "iosys-second-sun-light"      -- player setting: the halos over a platform (none / weak / normal)
+S.SUN = {
+  photons = 50,            -- photons a second a planet takes at midnight (none by day; the suns over it share them)
+  ignite = 1000,           -- photons a condenser's sun takes to come up
+  plant_cost = 0.1,        -- photons a second for each percent of plant growth
+  plant_default = 50,      -- the plant growth's strength at first (percent)
+  plant_step = 10,         -- its slider's step
+  plant_max = 100,         -- the most (each condenser's; the planet's adds them up)
+  plant_every = 600,       -- ticks between a plant's being brought on (the list spread over them)
+  flash_ticks = 40,        -- the white flash when it comes up (fading from flash_alpha)
+  flash_alpha = 0.8,
+  dark_ticks = 50,         -- the short darkening when it goes down
+  dark_alpha = 0.55,
+  glow_speed = 2,          -- times as fast the condenser's light turns while its sun is up
+  -- its light over the platform while it is up: two halos (diameters in tiles, tints), breathing
+  halo_inner = 15, halo_inner_tint = { 1, 0.97, 0.88 },
+  halo_outer = 80, halo_outer_tint = { 0.55, 0.34, 0.14 },
+  halo_breath_ticks = 240, -- one breath
+  halo_breath_size = 0.12, -- the halos grow and shrink by this much ...
+  halo_breath_light = 0.15, -- ... and brighten and dim by this much
+  halo_every = 6,          -- ticks between the halos' changes
+  platform_tint = 0.08,    -- the white over a platform's screen while a sun of it is up
+  -- (other mods' prototypes in these mods are not reported)
+  vanilla = { core = true, base = true, ["space-age"] = true, quality = true, ["elevated-rails"] = true },
+}
+
+S.AMMO_CATEGORY_KINETIC = "iosys-kinetic-rod"
+S.AMMO_CATEGORY_THUNDER = "iosys-thunderstrike"
+-- The photon cannon's (no flamethrower research bonus). The whole beam takes the laser weapons damage
+-- research through it, as a cannon shell's explosion takes its shell's research.
+S.AMMO_CATEGORY_PHOTONS = "iosys-photons"
+S.PHOTONS_DISPLAY = "iosys-chelios-photons"    -- display-only ammo item for the bonus window
+S.BEAM_LOOK = "iosys-beam-"                    -- name prefix of the beam's pictures and sounds
+S.BEAM_ANCHOR = "iosys-beam-anchor"            -- hidden thing the beam's pictures are fastened to
+
+-- Kinetic bombarder
+S.KINETIC = {
+  cooldown = 90 * 60,       -- ticks, divided by the building's quality multiplier
+  flight = 10 * 60,         -- ticks from firing to impact at the longest (a bombarder of normal quality)
+  -- seconds from firing to impact by the bombarder's quality level (a level not here takes the
+  -- nearest below; above the highest, that one)
+  flight_seconds = { [0] = 10, [1] = 9, [2] = 8, [3] = 7, [5] = 5 },
+  carpet_step = 6,          -- ticks between rows of a carpet strike
+  energy_per_shot = 500e3,  -- J
+  power_buffer = 500e3,     -- J
+  power_input = 50e3,       -- W (the game raises it with quality)
+  -- The shockwave carries the area damage: outside the core it hits in this many rings, each as the
+  -- wave goes by (of what was there when the rod landed). The wave's dust goes at the atomic bomb's
+  -- (shock_speed tiles a tick) times the rod's shock_speed.
+  shock_rings = 4,
+  shock_speed = 0.5 * 0.65,
+}
+
+-- The shockwave dust of a rod (its S.AMMO effect) on land: its own explosion, made by the script where
+-- the rod lands, in the colour of the planet's ground (prototypes/shock_dust.lua). planet nil: the
+-- default (Nauvis's sand), also where a planet has none. lite: a third of the dust.
+function S.shock_name(effect, lite, planet)
+  return effect .. (lite and "-shock-lite" or "-shock") .. (planet and ("-on-" .. planet) or "")
+end
+
+-- What a rod (a = its entry in S.AMMO below) does at distance d from where it lands, before
+-- quality and research: the core damage and the area damage in its core; outside the core the
+-- area damage, falling to a quarter at the edge; nothing beyond. One place for the impact itself
+-- and for everything that asks what a rod will kill (automatic and predicted strikes).
+-- (All kinds of damage together, before any resistance; for what it does to something see S.rod_parts.)
+function S.rod_damage(a, d)
+  if d <= a.core_radius then return a.core_damage + (a.core_impact or 0) + a.edge_damage end
+  if d > a.outer_radius then return 0 end
+  local t = (d - a.core_radius) / (a.outer_radius - a.core_radius)
+  return a.edge_damage * (1 - 0.75 * t)
+end
+
+-- The same as its parts, one for each kind of damage: { type, amount, pierce, pierce_flat }.
+-- In the core the physical damage (core and area) and the impact damage; outside it the area
+-- damage, physical. pierce is the share of a target's percentage resistance the rod goes through,
+-- pierce_flat the share of its flat reduction (scripts/util.lua: U.through). mult: quality and
+-- research.
+function S.rod_parts(a, d, mult)
+  mult = mult or 1
+  if d > a.outer_radius then return {} end
+  if d <= a.core_radius then
+    local parts = { { type = "physical", amount = (a.core_damage + a.edge_damage) * mult, pierce = a.pierce, pierce_flat = a.pierce_flat } }
+    if (a.core_impact or 0) > 0 then
+      parts[2] = { type = "impact", amount = a.core_impact * mult, pierce = a.pierce, pierce_flat = a.pierce_flat }
+    end
+    return parts
+  end
+  local t = (d - a.core_radius) / (a.outer_radius - a.core_radius)
+  return { { type = "physical", amount = a.edge_damage * (1 - 0.75 * t) * mult, pierce = a.pierce, pierce_flat = a.pierce_flat } }
+end
+
+-- Fall whoosh of a rod: played so that it ends as the rod lands.
+S.ROD_WHISTLE = 29                -- ticks, length of the whoosh at normal speed
+
+-- Impact rods. The numbers here also build the item tooltips.
+S.AMMO = {
+  ["iosys-tungsten-impact-rod"] = {
+    core_radius = 10, outer_radius = 20,
+    crack_ticks = 10 * 3600, -- how long the ore under its core stays cracked (S.CHELIOS.crack_mult)
+    -- in the core: physical and impact damage; the area damage (edge_damage) is physical
+    core_damage = 30000, core_impact = 20000, edge_damage = 1000,
+    -- the share of a target's resistance it goes through: of the percentage, and of the flat reduction
+    pierce = 0.5, pierce_flat = 1,
+    spacing = 21,
+    spacings = { low = 28, normal = 21, high = 11 },  -- strike density (Ctrl + Alt + Wheel)
+    fire_radius = 10,
+    -- extra explosions scattered over the area after the impact, in ticks
+    scatter = { count = 12, spread = 56 },
+    shock_speed = 2,   -- times the atomic bomb's shockwave (S.KINETIC.shock_speed)
+    shock_dust = 312,  -- dust puffs of its shockwave ring
+    crater_scale = 3.75, sparks_radius = 7.5,
+    break_rocks = true,
+    effect = "iosys-impact-tungsten", fire_effect = "iosys-impact-fire-tungsten",
+    sound_fall = "iosys-rod-fall-tungsten", sound_impact = "iosys-rod-impact-tungsten",
+    sound_echo = { "iosys-rod-echo-tungsten", "iosys-impact-aftershock-sound" }, big = true,
+    sound_water = "iosys-rod-water-tungsten",
+    splash = "iosys-splash-tungsten",  -- landing in a liquid: <splash>-<liquid>[-lite] (prototypes/effects.lua)
+    sound_legacy = { "iosys-rod-legacy-tungsten", "iosys-rod-legacy-aftershock" },  -- 1.2.0 sounds
+    fall_sprite = "iosys-tungsten-rod-fall",
+    streak_tint = { 0.8, 0.55, 1, 1 },  -- purple re-entry streak so it reads as tungsten
+    flash_radius = 20, -- tiles lit by the orange flash where it lands
+    glow_color = { 0.85, 0.5, 1 },
+    order = 2,
+  },
+  ["iosys-carbon-steel-impact-rod"] = {
+    core_radius = 5, outer_radius = 10,
+    crack_ticks = 5 * 3600,
+    core_damage = 7500, core_impact = 5000, edge_damage = 300,
+    pierce = 0.25, pierce_flat = 0.5,
+    spacing = 11,
+    spacings = { low = 15, normal = 11, high = 6 },
+    fire_radius = 5,
+    -- a few smaller explosions only (the big ones would look wider than the blast)
+    scatter = { count = 5, spread = 31, names = { "iosys-quiet-medium-explosion" } },
+    shock_speed = 1,   -- half tungsten's: both waves take as long to reach their radius (user, 2026-12-02)
+    shock_dust = 219,
+    crater_scale = 1.875, sparks_radius = 5,
+    break_rocks = true,
+    cooldown_mult = 0.5,     -- shorter wait after firing one
+    effect = "iosys-impact-carbon-steel", fire_effect = "iosys-impact-fire-carbon-steel",
+    sound_fall = "iosys-rod-fall-carbon-steel", sound_impact = "iosys-rod-impact-carbon-steel",
+    sound_echo = { "iosys-rod-echo-carbon-steel" },
+    sound_water = "iosys-rod-water-carbon-steel",
+    splash = "iosys-splash-carbon-steel",
+    sound_legacy = { "iosys-rod-legacy-carbon-steel" },
+    fall_sprite = "iosys-carbon-steel-rod-fall",
+    flash_radius = 15, -- tiles lit by the orange flash where it lands
+    order = 1,
+  },
+}
+-- Screen flash of a rod landing (startup setting "iosys-impact-screen-flash"): camera effect
+-- strength and length in ticks, for tungsten (big) and carbon steel.
+S.SCREEN_FLASH = {
+  weak = { big = { strength = 0.5, ticks = 18 }, small = { strength = 0.2, ticks = 12 } },
+  normal = { big = { strength = 1.5, ticks = 30 }, small = { strength = 0.5, ticks = 18 } },
+}
+
+S.AMMO_ORDER = { "iosys-carbon-steel-impact-rod", "iosys-tungsten-impact-rod" }
+
+------------------------------------------------------------------------------------------------
+-- Impact rod induced acceleration (2.2.0; docs/field-acceleration.md): the induction field of the
+-- thunderstrike inductor cores in the same orbit accelerates one rod a player drops with a single
+-- shot of the designator (its button on the HUD; off again once it has fired). It takes a fixed
+-- charge out of those cores, the fullest first, and is not fired without it. The rod falls in half
+-- the time and does twice the damage over twice the radius, pierces half as much again, and
+-- electricity runs out along its shockwave. Carbon steel goes with the thunderstrike, tungsten with
+-- the red sprite (and needs its research).
+--   iosys-fall-trajectory-anomaly: completes when thunderstrikes have landed ANOMALY_COUNT times
+--     where a rod still falling will land; each counts as one hidden item made (S.ROD_DEFLECTED).
+--   iosys-impact-rod-induced-acceleration: the science pack research that unlocks it.
+------------------------------------------------------------------------------------------------
+S.TECH_ANOMALY = "iosys-fall-trajectory-anomaly"
+S.TECH_ACCEL = "iosys-impact-rod-induced-acceleration"
+S.ROD_DEFLECTED = "iosys-rod-fall-deflected"
+S.ANOMALY_COUNT = 3
+S.ANOMALY_MARGIN = 0.5 -- tiles: where the rod lands counts as a spot this far around its point
+S.ACCEL = {
+  flight = 0.5,       -- times the fall
+  damage = 2,         -- times the damage (core, impact and area)
+  radius = 2,         -- times the radii (core and area), and with them the crater, fire, flash and shockwave
+  pierce = 1.5,       -- times what it pierces (of the percentage and of the flat reduction; all of it at the most)
+  fall_ticks = 12,    -- ticks of visible fall (18 for a rod not accelerated: half as fast again)
+  whistle = 19,       -- ticks its faster whoosh lasts (S.ROD_WHISTLE / 1.5)
+  band = 1.2,         -- the shockwave's dust goes on to this many times the radius: electric damage only out there
+  arc = 6,            -- tiles a strand from the wave to an enemy is long
+  arc_ticks = 24,     -- ticks a strand shows
+  arc_scale = 2,      -- times as thick as the thunderstrike's bounce (prototypes/effects.lua)
+  wave_volume = 0.3,  -- the crackle of its shockwave, once a rod (its blast and echo are at full volume)
+  crack_mult = 8,     -- the beams take this many times as much on the ore it cracked (S.CHELIOS.crack_mult otherwise)
+  crack_time = 2,     -- times as long as the rod's crack_ticks
+  rods = {
+    ["iosys-tungsten-impact-rod"] = {
+      item = "iosys-accelerated-tungsten-impact-rod", -- display-only ammo item (tooltip, bonus window, the HUD's icon)
+      energy = 8e9,   -- J taken out of the cores
+      kind = "red",   -- the lightning it goes with (its colour, and the red sprite's piercing of electric resistance)
+      tech = "iosys-red-sprite", -- (S.TECH_RED) needed for it
+      -- electric damage: in the core at once; in the area with the shockwave, falling to a quarter at
+      -- the edge as the physical damage; in the band beyond it, where only the dust goes
+      electric = { core = 10000, edge = 1000, band = 1000 },
+      arcs = 10,      -- strands drawn each time the wave goes by a ring (the damage is dealt to everything)
+      streak_tint = { 1, 0.3, 0.35, 1 }, glow_color = { 1, 0.25, 0.3 },
+    },
+    ["iosys-carbon-steel-impact-rod"] = {
+      item = "iosys-accelerated-carbon-steel-impact-rod",
+      energy = 4e9,
+      kind = "blue",
+      electric = { core = 2500, edge = 300, band = 500 },
+      arcs = 5,
+      streak_tint = { 0.45, 0.7, 1, 1 }, glow_color = { 0.35, 0.65, 1 },
+    },
+  },
+}
+
+-- A rod's numbers when it is accelerated: its S.AMMO entry with the radii, damage and piercing
+-- raised and its own effects (their names end in "-accel"), made once. accel: its S.ACCEL.rods entry.
+local accel_cache = {}
+function S.accel_ammo(name)
+  local c = accel_cache[name]
+  if c then return c end
+  local a, x, A = S.AMMO[name], S.ACCEL.rods[name], S.ACCEL
+  if not (a and x) then return nil end
+  c = {}
+  for k, v in pairs(a) do c[k] = v end
+  c.accel = x
+  c.core_radius, c.outer_radius = a.core_radius * A.radius, a.outer_radius * A.radius
+  c.band_radius = c.outer_radius * A.band
+  c.core_damage, c.core_impact, c.edge_damage = a.core_damage * A.damage, (a.core_impact or 0) * A.damage, a.edge_damage * A.damage
+  c.pierce, c.pierce_flat = math.min(1, a.pierce * A.pierce), math.min(1, a.pierce_flat * A.pierce)
+  c.fire_radius = a.fire_radius * A.radius
+  c.crater_scale, c.sparks_radius = a.crater_scale * A.radius, a.sparks_radius * A.radius
+  c.flash_radius = (a.flash_radius or 8) * A.radius
+  -- (the wave takes as long to reach twice the radius; twice the dust on twice the ring)
+  c.shock_speed, c.shock_dust = a.shock_speed * A.radius, a.shock_dust * A.radius
+  c.scatter = { count = a.scatter.count * 2, spread = a.scatter.spread, names = a.scatter.names }
+  c.effect, c.fire_effect, c.splash = a.effect .. "-accel", a.fire_effect .. "-accel", a.splash .. "-accel"
+  c.fall_sprite, c.sound_fall = a.fall_sprite .. "-accel", a.sound_fall .. "-accel"
+  c.streak_tint, c.glow_color = x.streak_tint, x.glow_color
+  accel_cache[name] = c
+  return c
+end
+
+-- The numbers of a rod on its way down (a strike, or a ring of its shockwave): accelerated or not.
+function S.strike_ammo(s)
+  return s.accel and S.accel_ammo(s.ammo) or S.AMMO[s.ammo]
+end
+
+-- The electric part of an accelerated rod's hit at distance d from where it lands (a = S.accel_ammo;
+-- nil where there is none), see S.rod_parts. mult: the rod's quality and the electric weapons research.
+function S.accel_electric(a, d, mult)
+  local e = a.accel.electric
+  local amount
+  if d <= a.core_radius then amount = e.core
+  elseif d <= a.outer_radius then
+    amount = e.edge * (1 - 0.75 * (d - a.core_radius) / (a.outer_radius - a.core_radius))
+  elseif d <= a.band_radius then amount = e.band
+  else return nil end
+  return { type = "electric", amount = amount * (mult or 1), pierce = a.accel.kind == "red" and S.RED.pierce or nil }
+end
+
+-- Thunderstrike inductor
+S.THUNDER = {
+  -- Coils link to the core inside a square around it, counted in tiles from the core's edge
+  -- (like a beacon). A coil links when its whole body is inside the square and it keeps at
+  -- least min_gap tiles from the core.
+  core_half = 3, coil_half = 2,                      -- half sizes in tiles (core 6x6, coil 4x4)
+  base_range = 10, range_per_quality_level = 2,      -- 10, 12, 14, 16, ... legendary (level 5) = 20
+  min_gap = 1,
+  -- most coils per quality level: 12, 17, 22, 26, ... legendary (level 5) = 36
+  base_coils = 12, coils_per_quality_level = 4.8,    -- rounded to the nearest whole coil
+  -- bolts each coil adds, by the coil's quality level (normal core with normal coils: 36,
+  -- legendary core with legendary coils: 180)
+  base_bolts = 0, coil_bolts = { [0] = 3, 3, 4, 4, [5] = 5 },
+  base_damage = 300, damage_per_coil = 10,
+  -- J per bolt: the core's base plus what each coil adds, by the coil's quality level
+  -- (normal core with normal coils: 120 MJ, one bolt every 2.5 s at 48 MW)
+  base_energy = 75e6, coil_energy = { [0] = 3.75e6, 3.5e6, 3.25e6, 3e6, [5] = 2.5e6 },
+  base_rate = 30e6, rate_per_coil = 1.5e6,            -- W; each coil's rate is multiplied by its own quality multiplier
+  bolt_radius = 5,
+  spacing = 6,
+  spacings = { low = 8, normal = 6, high = 4 },
+  strike_delay = 180,    -- ticks from firing to the first bolt
+  salvo_spread = 300,    -- longest time an area salvo is spread over, in ticks
+  salvo_step = 5,        -- ticks between bolts in a salvo, until salvo_spread is reached
+  source_height = 60,     -- longest start height of a bolt (it is created this far north of the target)
+  min_source_height = 3,  -- shortest start height
+  -- The game does not draw a bolt whose start point (the cloud) is too far outside the screen.
+  -- 25 tiles above the top edge was tested to always show, so the cloud is kept within that.
+  view_margin = 25,
+  -- One bolt prototype per start height ("iosys-thunderstrike-bolt-<h>"); the script picks the
+  -- highest one that will still be drawn. The plain S.BOLT is the tallest.
+  bolt_heights = { 3, 5, 8, 12, 16, 20, 25, 30, 40, 50, 60 },
+  sound_range = 160,     -- tiles from the viewed position within which strike sounds are heard
+  charge_interval = 10,  -- ticks between updates of a core's charging numbers (the charge itself moves every tick)
+  -- W, the most a normal core charges with; a core of a quality, this times its quality multiplier
+  -- (legendary 187.5 MW). Each quality covers its most coils, all legendary (normal 75 MW, legendary
+  -- core with 36 legendary coils 165 MW). The core's input limit is that of the best quality for every
+  -- core (prototypes/entities.lua: the game does not multiply a turret's input by its quality).
+  max_input = 75e6,
+  -- Bounce to nearby enemies after a bolt lands (after its research), like a tesla turret:
+  -- up to chain_targets enemies, each bounce may fork in two (chance by core quality level).
+  chain_targets = 6,
+  chain_range = 8,        -- tiles per bounce
+  chain_first = 0.5,      -- first bounce deals this part of the bolt damage
+  chain_falloff = 0.5,    -- each later bounce deals this part of the one before
+  chain_fork = { [0] = 0.05, 0.10, 0.15, 0.20, 0.25, 0.30 },  -- by quality level (tesla turret)
+  ash_burning = 0.3,      -- Nauvis trees hit by a bolt turn into ashland trees; this part of them burning
+  chain_beam_ticks = 20,
+  -- Impact fire (setting "iosys-strike-fire")
+  fire_lifetimes = { 240, 540, 900 },  -- ticks; one picked at random
+  fire_chance = 0.5,      -- area salvos; single shots always burn
+  fire_scatter = 3,       -- tiles from the impact point
+}
+
+-- Red sprite (after its research): stronger and wider, more bounces, twice the power per bolt.
+-- pierce: the share of a target's percentage resistance to electric damage it goes through, also
+-- of one that takes none at all (Rampant's nests and worms by its default setting) -- 19.89 %:
+-- red sprites were first photographed in 1989.
+S.RED = { damage = 1.5, radius = 1.5, energy = 2, chain_targets = 10, chain_range = 12, pierce = 0.1989 }
+
+-- The parts of a bolt's hit (see U.through): electric, a red sprite's with its piercing.
+function S.bolt_parts(amount, red)
+  return { { type = "electric", amount = amount, pierce = red and S.RED.pierce or nil } }
+end
+-- A thunderstrike taken by a lightning collector gives this part of a Fulgora lightning bolt's
+-- energy (times the collector's efficiency).
+S.TAKEN_ENERGY = { blue = 0.25, red = 0.5 }
+
+-- Bounce fork chance for a core quality level.
+function S.fork_chance(level)
+  local t = S.THUNDER.chain_fork
+  level = math.max(0, math.floor(level or 0))
+  return t[math.min(level, #t)]
+end
+
+-- Coil link range (tiles from the core's edge) and most coils, by quality level.
+function S.coil_range(level)
+  return S.THUNDER.base_range + S.THUNDER.range_per_quality_level * (level or 0)
+end
+
+function S.max_coils(level)
+  return math.floor(S.THUNDER.base_coils + S.THUNDER.coils_per_quality_level * (level or 0) + 0.5)
+end
+
+-- A value from a table by quality level; a level not in the table (other mods' qualities) takes the
+-- nearest level below it, and levels above the table take its highest entry.
+local function by_level(t, level)
+  level = math.max(0, math.floor(level or 0))
+  for l = level, 0, -1 do
+    if t[l] then return t[l] end
+  end
+  return t[0]
+end
+-- The fall of a rod from a bombarder of this quality level, in ticks (S.KINETIC.flight_seconds).
+function S.rod_flight(level) return by_level(S.KINETIC.flight_seconds, level) * 60 end
+-- Bolts a coil of this quality level adds to its core.
+function S.coil_bolts(level) return by_level(S.THUNDER.coil_bolts, level) end
+-- Energy per bolt (J) a coil of this quality level adds to its core.
+function S.coil_energy(level) return by_level(S.THUNDER.coil_energy, level) end
+-- Photon cannons a platform may have with a condenser of this quality level.
+function S.max_cannons(level) return by_level(S.CHELIOS.max_cannons, level) end
+
+------------------------------------------------------------------------------------------------
+-- C.H.E.L.I.O.S. (orbital photonic weapons; docs/sunlight-plan.md). Step 1: test buildings.
+--   condenser = the photon condenser: an assembling machine whose fixed recipe turns gathered light
+--     (a hidden fluid the script puts in a box with no pipe) and water into superfluid photons; its
+--     photon box is its store, open both ways to pipes. A living light-harvesting complex inside
+--     needs water: without it the complex dries and dies (its activity goes down to 0).
+--   cannon = the photon cannon: a fluid turret (the flamethrower turret's kind) that never aims by
+--     itself; photons come in by pipe, the script takes out what a beam uses. A fluid turret has no
+--     power of its own: a hidden consumer on it draws the beam's power.
+------------------------------------------------------------------------------------------------
+S.CONDENSER = "iosys-chelios-photon-condenser"
+S.INF_CONDENSER = "iosys-infinite-photon-condenser" -- test: always full, no water or power, never dies
+S.CANNON = "iosys-chelios-photon-cannon"
+S.CANNON_GLOW = "iosys-chelios-cannon-glow" -- its light (an animation the script draws)
+S.CANNON_BODY = "iosys-chelios-cannon-body" -- its moving body (drawn by the script while it has power)
+S.CANNON_COVER = "iosys-chelios-cannon-cover" -- its south cover, drawn by the script over that body
+S.CONDENSER_HUM = "iosys-condenser-hum"     -- hidden beam: the condenser's fusion sound while condensing
+S.CANNON_POWER = "iosys-chelios-cannon-power" -- hidden consumer on a cannon: its power draw
+S.PHOTONS = "iosys-superfluid-photons"
+S.LIGHT = "iosys-gathered-light"          -- hidden fluid: light the artificial leaves gathered
+S.CONDENSE_RECIPE = "iosys-photon-condensing"
+S.SIGNAL_ACTIVITY = "iosys-complex-activity" -- circuit signal: the complex's activity, 0-100
+function S.is_condenser(name) return name == S.CONDENSER or name == S.INF_CONDENSER end
+-- Step 5 (real production): research, cheliophyll, and the condenser's body.
+S.TECH_CHELIOS = "iosys-orbital-photonic-weapons"
+S.INERT_CHELIOPHYLL = "iosys-inert-cheliophyll" -- stabilized cheliophyll: made in a biochamber; woken by lightning
+S.CHELIOPHYLL = "iosys-cheliophyll"            -- unstable cheliophyll (spoils): the body burns it as its fuel
+S.INERT_RECIPE = "iosys-inert-cheliophyll"     -- cheliophyll extraction: now and then one stabilized
+S.INERT_CHANCE = 0.05
+S.CULTIVATION_RECIPE = "iosys-inert-cheliophyll-cultivation" -- one stabilized grows into many
+-- The body: the condenser with all its machinery but no cheliophyll, and its construction site (an assembler with
+-- a fixed recipe that takes the cheliophyll and water). A dead condenser becomes one again; a mined
+-- condenser's item spoils into one. The replacing site: a condenser whose body is being swapped for
+-- one of the next quality (scripts/condenser_site.lua).
+S.BODY = "iosys-chelios-photon-condenser-body"
+S.BODY_REPLACE = "iosys-chelios-photon-condenser-replacing"
+function S.is_condenser_site(name) return name == S.BODY or name == S.BODY_REPLACE end
+S.BODY_CFG = {
+  category = "iosys-condenser-site",
+  done = "iosys-condenser-step-done", -- hidden item the site's recipe makes: the script takes it as "done"
+  implant = "iosys-cheliophyll-implantation", -- the body's fixed recipe
+  implant_seconds = 60,
+  implant_cheliophyll = 10000, -- burned as the body's fuel (any quality: quality adds no fuel value)
+  implant_water = 1000,
+  -- the body draws this much less than burning all of it in implant_seconds would take, so what it
+  -- holds ahead for the next tick does not leave it one short at the end
+  implant_margin = 1.005,
+  fuel_category = "iosys-cheliophyll", -- only the body burns it
+  fuel_value = 600e3,      -- J in one unstable cheliophyll (the body draws implant_cheliophyll of them in implant_seconds)
+  fuel_slots = 10,         -- room for all of it at once
+  replace = "iosys-condenser-body-replacement", -- the replacing site's recipe (set by the script)
+  replace_seconds = 30,
+  usage = 1e6,             -- W the replacing site draws while it works
+  spoil_ticks = 30 * 3600, -- a mined condenser's item (into a body of its quality)
+  cheliophyll_spoil_ticks = 15 * 3600, -- unstable cheliophyll (into spoilage)
+}
+-- Lightning wakes stabilized cheliophyll in chests near where it strikes, bound with carbon fiber in
+-- the same chest (scripts/condenser_site.lua).
+S.WAKE = {
+  effect_id = "iosys-lightning-wake", -- script effect added to every lightning's strike
+  radius = 3,              -- tiles from where it strikes
+  amount = 1000,           -- stabilized cheliophyll woken in each chest at the most ...
+  spread = 0.1,            -- ... give or take this part (at random)
+  -- what binds them, used in this order (any quality, lowest first), and how many one binds
+  binders = { { name = "carbon", per = 20 }, { name = "carbon-fiber", per = 100 } },
+  -- an accumulator destroyed wakes them too, within radius of its sides: by the charge it held (a full
+  -- normal one, 5 MJ, as many as a lightning)
+  per_joule = 1000 / 5e6,
+}
+S.CHELIOS = {
+  storage = 10000,         -- photons the condenser holds (its photon box)
+  max_rate = 100,          -- photons per second the cannons of a platform may use at most (normal condenser)
+  usage = 5e6,             -- W the condenser draws all the time (keeping the photons in)
+  outage_loss = 0.01,      -- part of the condenser's photons scattered per second without power
+  tank_loss = 0.01,        -- part of a storage tank's photons scattered per second
+  idle_water = 0.1,        -- water per second the complex takes while nothing is made
+  water_box = 10,
+  dry_seconds = 600,       -- seconds without water until the complex dies (and as long to recover)
+  -- A cannon's power does not go by its photons (the thunderstrike inductor is the weapon that runs
+  -- on power): a little all the time, twice that while it fires; without any stored it does not fire.
+  cannon_standby = 100e3,  -- W a cannon draws all the time
+  cannon_firing = 200e3,   -- W while a beam takes photons from it
+  cannon_buffer = 5,       -- seconds of that a cannon stores
+  cannon_input = 400e3,    -- W a cannon charges with at the most
+  -- Beam strength a cannon makes of one photon, by its quality level (a beam takes fewer photons
+  -- from better cannons; its strength and damage stay those its condenser gives).
+  cannon_efficiency = { [0] = 1, [1] = 1.1, [2] = 1.2, [3] = 1.3, [5] = 1.5 },
+  cannon_box = 100,        -- photons in a cannon's pipe box, and as many in its turret buffer
+  -- A box with no pipe holds 4 times its recipe amount whatever volume is given.
+  condense_batch = 10,     -- light per craft (and photons made)
+  condense_water = 1,      -- water per craft (a tenth of a photon's worth)
+  condense_ticks = 1,      -- one craft: up to 600 photons per second
+  max_cannons = { [0] = 3, [1] = 3, [2] = 4, [3] = 4, [5] = 5 }, -- by the condenser's quality level
+  condenser_half = 3.5,
+  cannon_half = 2.5,
+  interval = 60,           -- ticks between condenser updates
+  -- Artificial leaves: solar panels joined to the condenser side by side (an edge touching it or a
+  -- leaf joined to it; corners do not join) send it light instead of power, through the platform (no
+  -- pipe), all of them. The condenser condenses the light of leaves of this much power at the most
+  -- (MW, as panels on the ground; times its quality's multiplier, quality_mult).
+  leaf_cap = 10,
+  -- Panels whose leaves count as this many times their power (the cap stays): a bonus line in their tooltip.
+  leaf_bonus = { ["bio-solar-panel"] = 2 }, -- Apia's living panel
+  survey_delay = 30,       -- ticks after a panel is built or removed before the leaves are looked at again
+  gather_ticks = 4,        -- light is put in the condenser's light box this often (it holds 40)
+  swaps_per_tick = 8,      -- panels turned into leaves (or back) each tick
+  -- Photons a second = the leaves' power in that orbit (MW) x efficiency x activity; efficiency =
+  -- the orbit's sunlight / Nauvis's when it is stronger, else 1.
+  fx_sight = 90,           -- effects are made only within this many tiles of what a player looks at
+  sparkle_every = 3,       -- s: each leaf twinkles in sunlight about once in this time
+  sparkles_max = 200,      -- twinkles a second at most for one condenser's leaves
+  intake_every = 6,        -- ticks between the lights drawn into a condensing condenser (about 9 a second)
+  intake_life = 32,        -- ticks such a light takes from the floor around it into it
+  -- The condenser's store (storage) and its beam's strength (max_rate) by its quality level. Its
+  -- photon box is as large as the largest store (photon_box); the script keeps it at its own.
+  quality_mult = { [0] = 1, [1] = 1.3, [2] = 1.6, [3] = 1.9, [5] = 2.5 },
+  photon_box = 25000,
+  -- The beam (scripts/beam.lua): held down with the designator's left button, it comes down where
+  -- the cursor is and follows it.
+  beam_prepare = 45,       -- ticks from the press until it comes down (the aim circle brightens)
+  beam_speed = 12,         -- tiles a second it follows the cursor at the most
+  beam_pulse = 10,         -- ticks between its hits (the damage of those ticks at once)
+  beam_width = 10,         -- tiles of a beam's width for each cannon put into it (its damage radius is half)
+  beam_squash = 0.5,       -- what it hits is an oval as wide as it and this much as tall (north to south), as
+                           -- its foot looks from the game's angle (scripts/beam_look.lua draws it so)
+  -- A player puts as many cannons into one beam as they choose (the density keys; up to all there
+  -- are). Up to beam_wide_max of them make it wider; a beam takes as many times the photons as it is
+  -- wide in cannons (and its condenser gives that many times its strength), its damage staying that
+  -- of the cannons in it.
+  beam_merge_first = 1,    -- cannons in one beam until the player chooses
+  beam_wide_max = 5,       -- cannons a beam grows wider with
+  beam_wide_cost = 1,      -- photons more for each cannon it is wider by, in times those of its cannons
+                           -- (1: as many times as it is wide)
+  beam_max_ticks = 3600,   -- longest it fires at once (a safety: it stops when the photons run out)
+  -- Right drag (sweep: the beams comb the area once) and shift + right drag (hunt: the enemies in it
+  -- then); both go on by themselves as orders of the player (scripts/beam.lua).
+  task_max_ticks = 18000,  -- longest a sweep or a hunt fires
+  task_max_side = 512,     -- tiles a side of the area at the most
+  hunt_seconds = 3,        -- a hunt puts as many cannons on an enemy as kill it in this time
+  hunt_jump = 30,          -- tiles to its next enemy beyond which a hunt's beam goes out and comes down
+                           -- there (nearer, it goes there lit)
+  hunt_every = 60,         -- ticks between looking again at who hunts whom (after a kill, or when two
+                           -- beams come near enough for their columns to overlap)
+  beam_column = 120,       -- tiles a beam's column stands above its foot (scripts/beam_look.lua HEIGHT)
+  beam_reanchor = 100,     -- tiles from where the drag began before it begins again at the cursor
+                           -- (the game pays for the drag's whole rectangle every tick, for each mod)
+  beam_light_every = 30,   -- ticks between lighting the chunks around the beam (L.U.M.E.N.) or
+                           -- charting its own ground (without it)
+  photon_damage = 30,      -- damage of one photon (laser)
+  -- A demolisher is hit by the part of its body under the beam: each of its segments in the beam's
+  -- oval takes this share of the hit (1 / body_full of its segments: 42 for the game's), so a wider
+  -- beam that covers more of it does more, the whole hit once body_full of it is under the beam
+  -- (U.area_damage counts them, BM.worm_cover for the hunts' sums).
+  body_full = 0.2,
+  -- Part of a resistance to laser the beam goes through: 7.40 % at first (SOL 740), and
+  -- more the longer the beam stays on the same enemy -- what it is heated for, in seconds, squared:
+  -- pierce = beam_pierce x (1 + (seconds / heat_double) ^ 2), up to all of it (100 %, after about
+  -- 10.6 s: heat_max, worked out below). Out of the beam an enemy cools heat_cool times as fast as
+  -- it heats. So a beam kills a demolisher only when its photons' damage is more than that heals
+  -- (a second: 2400 small, 7800 medium, 24000 big; a normal condenser's beam does 3000, of which a
+  -- demolisher takes the part of its body under it).
+  beam_pierce = 0.074,
+  heat_double = 3,         -- seconds under the beam after which twice as much is pierced
+  heat_cool = 5,           -- seconds of heat lost for each second out of the beam
+  stall_seconds = 5,       -- seconds a demolisher all pierced keeps its health under a player's enemy
+                           -- selection strike before the player is told it heals faster (scripts/beam.lua)
+  -- A cannon turns up to this many photons a second into its beam (by a normal cannon's count: a
+  -- better one takes fewer for the same, cannon_efficiency); a platform's beam is as strong as its
+  -- cannons make it, up to its condenser's strength (max_rate by its quality).
+  cannon_rate = 50,
+  -- Evaporation (scripts/evaporate.lua): a beam fired by hand takes away the amount of the resources
+  -- under it by the photons it takes (its strength times its width in cannons: a wider beam loses nothing).
+  evap_ore = 250,          -- amount a photon takes from solid resources in all when the beam's oval is
+                           -- full of them (spread over the oval: a field of 1M = 4000 photons)
+  evap_fluid = 30,         -- amount a photon takes from each resource giving a fluid (an oil well of
+                           -- 100 % = 300000 = 10000 photons)
+  -- Cracked ore: a rod a player dropped with the ore cracking on (the designator HUD; after the
+  -- evaporation research) cracks the ore under its core deep down for a while (crack_ticks of the
+  -- rod, S.AMMO), and the beams of its force evaporate it crack_mult times as fast there.
+  crack_mult = 4,
+  -- the edge of the cracks (seen while holding the designator): a dark line crack_line pixels wide with
+  -- a light edge crack_edge pixels wide on each side
+  crack_color = { 0, 0, 0, 0.85 },
+  crack_edge_color = { 0.6, 0.6, 0.6, 0.6 },
+  crack_line = 5,
+  crack_edge = 1,
+  evap_speed = 3,          -- tiles a second a sweep goes over resources (to and fro until they are gone)
+  evap_look_every = 60,    -- ticks between looking at what is left of them
+  -- L.U.M.E.N.'s automatic strikes with the beam (scripts/beam_auto.lua): a hunt no player ordered,
+  -- of the enemies the automatic strikes know of, looked at again every second.
+  auto_targets = 30,       -- enemies it holds at a time at the most
+  auto_tries = 60,         -- entries of the roll of static enemies looked through for more, each second
+  -- Photons it leaves: it rests below this part of what the condensers over the planet hold
+  -- (chosen for each planet), and goes on when that much and auto_resume more is there again.
+  auto_reserve = 0.1,      -- until something is chosen (the same as the rods and bolts: S.AUTO_RESERVE)
+  auto_reserve_step = 5,   -- the slider's step, in percent (0..100)
+  auto_resume = 0.1,
+  auto_backoff = 600,      -- ticks it waits after its beams went out for want of power or photons in the cannons
+  -- A demolisher is hunted only when the photons there are (less those left) take it all the way:
+  -- what that takes is worked out second by second with all the cannons in one beam on it.
+  auto_worm_seconds = 60,  -- one that takes longer is left alone
+  auto_mark = 120,         -- ticks an enemy a hunt's beam is on stays marked for the other weapons' automatic
+                           -- strikes to leave alone (marked again every second while the beam is on it)
+}
+
+-- By the condenser's quality level: photons it holds, and photons a second its beam may use.
+function S.condenser_storage(level) return S.CHELIOS.storage * by_level(S.CHELIOS.quality_mult, level) end
+function S.condenser_rate(level) return S.CHELIOS.max_rate * by_level(S.CHELIOS.quality_mult, level) end
+-- By the cannon's quality level: beam strength it makes of one photon.
+function S.cannon_efficiency(level) return by_level(S.CHELIOS.cannon_efficiency, level) end
+
+-- The parts of one beam hit of n photons (see U.through): one, laser, piercing, with the
+-- research bonus (the force's ammo damage modifier of S.AMMO_CATEGORY_PHOTONS: the laser research).
+-- pierce (optional): what is pierced of an enemy heated by the beam (S.beam_pierce); else that of
+-- one not heated yet.
+function S.beam_parts(n, bonus, pierce)
+  local C = S.CHELIOS
+  local d = n * C.photon_damage * (1 + (bonus or 0))
+  pierce = pierce or C.beam_pierce
+  return { { type = "laser", amount = d, pierce = pierce } }
+end
+
+-- The seconds of heat at which all of a resistance is pierced (no more heat is kept than that).
+S.CHELIOS.heat_max = S.CHELIOS.heat_double * math.sqrt(1 / S.CHELIOS.beam_pierce - 1)
+
+-- What the beam pierces of an enemy it has heated for some seconds (all of it at the most).
+function S.beam_pierce(seconds)
+  local C = S.CHELIOS
+  seconds = seconds or 0
+  if seconds >= C.heat_max then return 1 end
+  local t = math.max(0, seconds) / C.heat_double
+  return math.min(1, C.beam_pierce * (1 + t * t))
+end
+S.LEAF_PREFIX = "iosys-artificial-leaf-" -- + the panel's name: its leaf twin (data-final-fixes)
+S.LEAF_BURST = "iosys-leaf-burst"         -- particles: the complex spreading over a new leaf
+S.LEAF_WITHER = "iosys-leaf-wither"       -- particles: the dried complex falling off
+S.LEAF_SPARKLE = "iosys-leaf-sparkle"     -- particle: sunlight twinkling on a leaf
+S.CONDENSER_INTAKE = "iosys-condenser-intake" -- particle: sunlight drawn into the condenser
+S.LEAF_MARK = "iosys-leaf-mark"           -- sprite: the leaf over an artificial leaf in alt mode
+function S.is_leaf(name) return name:sub(1, #S.LEAF_PREFIX) == S.LEAF_PREFIX end
+function S.leaf_panel(name) return name:sub(#S.LEAF_PREFIX + 1) end
+-- By the condenser's quality level: the leaves' power it condenses at the most (MW, as panels on the ground).
+function S.leaf_cap(level) return S.CHELIOS.leaf_cap * by_level(S.CHELIOS.quality_mult, level) end
+S.LEAF_PIPETTE = "iosys-leaf-pipette"     -- custom input tied to the game's pipette (Q on a leaf takes its panel)
+
+S.WEAPONS = { "kinetic", "thunder", "chelios", "gazer" }
+
+S.MAX_QUEUE = 40          -- orders per force and planet
+S.QUEUE_INTERVAL = 15     -- ticks
+S.MAX_AREA = 512          -- largest side of an area order from other mods (remote interface), in tiles
+S.MAX_GRID_CELLS = 10000  -- most grid cells of a player's area order
+S.MAX_TARGETS = 1000      -- default of the per-player "iosys-max-targets" setting (0 = no limit)
+-- Impact rod effect optimization (map setting): lighter effects for the rods inside area strikes of at
+-- least `area` targets, and for rods landing after `crowd` within a second nearby (0 = never).
+S.EFFECT_OPTIMIZATION = {
+  none = { area = 0, crowd = 0 },
+  balanced = { area = 50, crowd = 30 },
+  performance = { area = 20, crowd = 15 },
+}
+function S.effect_optimization(value) return S.EFFECT_OPTIMIZATION[value or "balanced"] or S.EFFECT_OPTIMIZATION.balanced end
+S.MAX_PREVIEW = 2000      -- most circles the area strike preview draws
+-- Large drags (scripts/targeting.lua): the game pays every tick for the drag's whole rectangle, so
+-- past big_side the mod keeps the corner and begins the drag again at the cursor whenever it grows
+-- past keep_side (drawing the whole edge itself); the left button begins again past point_side.
+-- wait_ticks: none begun again while one sent has not shown (multiplayer latency), this long at the
+-- most; sent_ticks: how long a spot sent is remembered (a drag from it after the button is let go is
+-- one begun again too late).
+S.DRAG = { big_side = 300, keep_side = 4, point_side = 100, wait_ticks = 60, sent_ticks = 120 }
+S.DENSITIES = { "low", "normal", "high" }
+S.THUNDER_KINDS = { "blue", "red" } -- picked like ammo; same strength for now
+S.JITTER = { kinetic = 0.10, thunder = 0.15 } -- area strike points are moved up to this part of the spacing
+
+-- Lightning attractor ranges, gathered in data-final-fixes for the control stage.
+S.MOD_DATA = "iosys-attractor-ranges"
+
+-- Enemies looked for by the enemy-only and integrated strikes and the beam's hunts: also the
+-- turrets of an enemy force that builds its own (Castra's), not only the worms ("turret").
+S.HOSTILE_TYPES = { "unit", "unit-spawner", "turret", "spider-unit", "segmented-unit", "segment",
+  "ammo-turret", "electric-turret", "fluid-turret", "artillery-turret" }
+
+-- What the player sees of each weapon (S.WEAPONS keeps their order), in one place: its icon (the
+-- building it fires from), its name and the kill record kinds that belong to it.
+-- The ammo the automatic strikes leave of each weapon, until the force chooses (and the settings
+-- view's default button): a part of the rods, the bolts and the photons.
+S.AUTO_RESERVE = 0.1
+
+S.WEAPON_INFO = {
+  kinetic = {
+    building = S.BOMBARDER,
+    name = { "iosys-gui.weapon-kinetic" },
+    kill_kinds = S.AMMO_ORDER,
+  },
+  thunder = {
+    building = S.CORE,
+    name = { "iosys-gui.weapon-thunder" },
+    kill_kinds = { "blue", "red" },
+  },
+  chelios = {
+    building = S.CONDENSER,
+    name = { "iosys-gui.weapon-chelios" },
+    kill_kinds = { "chelios" },
+  },
+  gazer = {
+    building = S.GAZER,
+    name = { "iosys-gui.weapon-gazer" },
+  },
+}
+
+-- "[img=item/<building>]" for a weapon.
+function S.weapon_icon(weapon)
+  return "[img=item/" .. S.WEAPON_INFO[weapon].building .. "]"
+end
+
+-- The weapon's name, as a localised string.
+function S.weapon_name(weapon)
+  return S.WEAPON_INFO[weapon].name
+end
+
+return S

@@ -1,0 +1,68 @@
+Building graphics by Hurricane046 (Factorio Modded Buildings), used under the CC BY license:
+  - graphics/entity/bombarder-*      from "Gravity Assembler"
+  - graphics/entity/core-*           from "Quantum Stabilizer" (drawn at 1.2x scale, modified: recoloured, stretched vertically)
+  - graphics/entity/coil-*           from "Research Center" (modified: resized to a 4x4 building)
+  - graphics/entity/condenser-*      from "Fusion Reactor" (an older version; modified: light recoloured white-gold, red parts recoloured green)
+  - graphics/entity/cannon-*         from "Photometric Lab" (modified: light recoloured white-gold)
+  - graphics/icons/bombarder.png, core.png, coil.png, condenser.png, cannon.png and the technology icons use these buildings' icons
+  https://www.figma.com/proto/y1IQG08ZG2jIeJ5sTyF4MP/Factorio-Buildings
+
+L.U.M.E.N. observatory graphics from the Classic Beacon mod by Kirazy (Factorio's old beacon), used under the MIT license:
+  - graphics/entity/gazer-*          the beacon and its antenna (modified: upscaled with Real-ESRGAN, recoloured, sharpened, resized to a 5x5 building)
+  - graphics/icons/gazer.png         the beacon's icon (recoloured)
+  - graphics/entity/predictor-*, graphics/icons/predictor.png   the same pictures, made lighter (the L.U.M.E.N. predictor)
+  - graphics/achievements/first-light.png, precrime.png   the building pictures above (precrime.png: the predictor's hologram), inside the achievement frame
+  https://mods.factorio.com/mod/classic-beacon
+  Copyright (c) 2020 Kirazy
+
+Sounds:
+  - sound/rod-whoosh.ogg (impact rod fall): generated with ElevenLabs (https://elevenlabs.io), edited for this mod
+  - sound/rod-water.ogg (impact rod in water): "Water Splash" from Pixabay, cut and mixed with the impact blast for this mod
+    https://pixabay.com/ko/sound-effects/%EC%98%81%ED%99%94-%EB%B0%8F-%ED%8A%B9%EC%88%98-%ED%9A%A8%EA%B3%BC-water-splash-199583/
+  - sound/rod-impact.ogg, sound/rod-echo.ogg (impact rod blast and echo): distant explosion by singularitysmarauder from Pixabay (199372), split, cleaned and made louder for this mod
+  Pixabay sounds are used under the Pixabay Content License.
+  - sound/gazer-scan.ogg (L.U.M.E.N. scan): cut from Factorio's radar sound by Wube Software
+  - sound/chelios-beam-impact.ogg (C.H.E.L.I.O.S. beam coming down): the first 1.2 s of Factorio's atomic bomb explosion sound by Wube Software, faded out
+
+Achievement icons (graphics/achievements/) use pictures from Factorio by Wube Software:
+  - the copper and gold gear frames, taken from Factorio's achievement pictures (the gold one recoloured)
+  - character-corpse.png: cut from Factorio's character corpse sprite
+  - primal-instinct.png: Factorio's water tile texture under this mod's impact rod
+  - perfect-resonance.png: Factorio's legendary quality icon
+  - arachnophobia.png: Factorio's "Arachnophilia" achievement picture with the spidertron recoloured red
+  - fish-in-the-loop.png: Factorio's raw fish icon
+  - panopticon.png: Factorio's Nauvis starmap picture, with the platform of the L.U.M.E.N. technology icon
+  - three-body-problem.png: the suns and their paths drawn for this mod (tools/three_body_icon.py)
+  - sun-never-sets.png: Factorio's Nauvis starmap picture, with a sun and its path drawn for this mod (tools/never_sets_icon.py)
+  - sun-never-sets-empire.png: Factorio's starmap pictures of Nauvis, Vulcanus, Gleba, Fulgora and Aquilo, in the gold frame, with suns and orbits drawn for this mod (tools/empire_icon.py)
+  - even-lava-melts.png: Factorio's Vulcanus hot cracked ground, heated, with a beam drawn for this mod, in the gold frame (tools/lava_melts_icon.py)
+  The pictures inside the other frames are this mod's icons (see above for the coil and technology icons).
+
+The L.U.M.E.N. technology icons (graphics/technology/orbital-planet-surveillance.png, orbital-auto-strike.png)
+show the planet surface taken from Factorio's orbit view of Nauvis by Wube Software; the platform and marks were drawn for this mod.
+The predictive strike technology icon (graphics/technology/orbital-predictive-strike.png)
+is built on those and adds Factorio's big biter icon by Wube Software.
+The broadening perspectives technology icon (graphics/technology/enemy-movement-prediction.png)
+shows Factorio's raw fish icon by Wube Software (mirrored) thinking of this mod's predictor hologram.
+The second sun technology icon (graphics/technology/second-sun.png) shows Factorio's Nauvis starmap picture
+by Wube Software, relit; the suns were drawn for this mod (tools/chelios_tech_icons.py).
+The resource patch removal technology icon (graphics/technology/resource-patch-removal.png) shows Factorio's
+iron ore sprites by Wube Software; the beam, heat and steam were drawn for this mod (tools/chelios_tech_icons.py).
+The orbital photonic weapons technology icon (graphics/technology/orbital-photonic-weapons.png) shows
+Factorio's orbit-view Nauvis surface by Wube Software, as on the thumbnail (tools/make_thumbnail.ps1);
+the beam and the heated ground were drawn for this mod (tools/chelios_tech_icons2.py).
+The afraid of the dark technology icon (graphics/technology/afraid-of-the-dark.png) shows Factorio's
+character icon and Aquilo snow by Wube Software, darkened (tools/chelios_tech_icons2.py).
+The superfluid photons icon (graphics/icons/superfluid-photons.png) is Factorio's fusion plasma icon
+by Wube Software, made grey and tinted gold for this mod.
+The artificial leaf glow (graphics/entity/leaf-glow.png) is made from Factorio's solar panel picture
+by Wube Software: green light on its glass only, drawn over the vanilla artificial leaf.
+The red sprite capture technology icon (graphics/technology/red-sprite-capture.png) shows Factorio's
+lightning collector technology picture by Wube Software, its lights turned red; the red sprite was drawn
+for this mod (tools/red_capture_icon.py).
+The induced lightning icon (graphics/icons/induced-lightning.png) and the red charge animations
+(graphics/entity/red-charge-lightning-rod.png, red-charge-lightning-collector.png) are Factorio's lightning
+icon and lightning rod and collector charge animations by Wube Software, recoloured red
+(tools/red_lightning_graphics.py).
+
+All other graphics and sounds were made for this mod and are covered by its MIT license.
