@@ -589,11 +589,14 @@ function FX.core_discharge(c, kind)
   if #list == 0 then core_flash(entity, kind); return end
   storage.fx_sweep = storage.fx_sweep or {}
   local color = U.thunder_color(nil, kind)
+  -- (each coil is reached by an arc from the one before it, across rings too, and the core by one
+  -- from the last coil)
   for i, item in pairs(list) do
-    storage.fx_sweep[#storage.fx_sweep + 1] = { tick = tick + math.floor((i - 1) * step), entity = item.e, color = color }
+    storage.fx_sweep[#storage.fx_sweep + 1] = { tick = tick + math.floor((i - 1) * step), entity = item.e, color = color,
+      arc = list[i - 1] and list[i - 1].e, kind = kind }
   end
   local done = tick + math.floor(#list * step) + 2
-  storage.fx_sweep[#storage.fx_sweep + 1] = { tick = done, entity = entity, core = true, kind = kind }
+  storage.fx_sweep[#storage.fx_sweep + 1] = { tick = done, entity = entity, core = true, kind = kind, arc = list[#list].e }
   c.sweep_until = done
 end
 
@@ -621,6 +624,9 @@ local function run_sweeps(tick)
   U.keep_if(storage.fx_sweep, function(s)
     if tick >= s.tick then
       if s.entity.valid then
+        if s.arc and s.arc.valid then
+          strand(s.entity.surface, s.arc.position, s.entity.position, s.kind, S.THUNDER.chain_beam_ticks)
+        end
         if s.arc_from then
           if s.arc_from.valid then
             strand(s.entity.surface, s.arc_from.position, s.entity.position, nil, S.THUNDER.chain_beam_ticks)
