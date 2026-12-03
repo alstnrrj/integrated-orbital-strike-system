@@ -126,9 +126,10 @@ end
 -- on the ground, mark = the leaf drawn over it in alt mode), rec.leaf_at = unit -> index, rec.leaf_power = their sum.
 -- rec.chain = { ["x,y"] = true }: where the panels joined to it are (CH.survey: when it is built, and a
 -- little after a solar panel on its platform is built or removed).
-local LIGHT_BOX = C.condense_batch * 4 -- the light box holds 4 times the recipe's amount (40)
-local SHORT_WINDOW = 5  -- seconds what a condenser made is summed over before it is held against its light
-local SHORT_SHOWN = 420 -- ticks the info panel says "not enough water" after it made too little (until the
+local LIGHT_BOX = C.condense_batch * 4 -- the light box holds 4 times the recipe's amount (80)
+local SHORT_WINDOW = 10 -- seconds what a condenser made is summed over before it is held against its light
+                        -- (it makes 20 photons at a time: over 5 s a weak light made too few crafts to tell)
+local SHORT_SHOWN = 720 -- ticks the info panel says "not enough water" after it made too little (until the
                         -- next sum, and a little more: no flicker)
 
 local function ensure(rec)
@@ -627,6 +628,20 @@ local function setup(rec)
       rec.alt_key = nil
     end
   end
+  -- its feeder: the hidden box over it that overgrown cheliophyll goes into (CH.feed)
+  if not rec.infinite and not (rec.feeder and rec.feeder.valid) and prototypes.entity[S.FEEDER] then
+    local box = e.surface.create_entity({ name = S.FEEDER, position = e.position, force = e.force, create_build_effect_smoke = false })
+    if box then
+      box.destructible = false
+      local inv = box.get_inventory(defines.inventory.chest)
+      -- (of any quality; a game that does not take the comparator: the plain name)
+      if inv and not pcall(function() inv.set_filter(1, { name = S.OVERGROWN, quality = "normal", comparator = ">=" }) end) then
+        pcall(function() inv.set_filter(1, S.OVERGROWN) end)
+      end
+      rec.feeder = box
+      rec.feeder_closed = nil
+    end
+  end
   if not (rec.signal and rec.signal.valid) and prototypes.entity[S.BOMBARDER_SIGNAL] then
     local cc = e.surface.create_entity({ name = S.BOMBARDER_SIGNAL, position = e.position, force = e.force })
     if cc then
@@ -706,7 +721,7 @@ end
 
 -- activity (optional): the cheliophyll's at the start (1: fresh).
 local function record_condenser(e, activity)
-  local rec = { entity = e, activity = activity or 1, infinite = e.name == S.INF_CONDENSER or nil }
+  local rec = { entity = e, activity = activity or 1, infinite = e.name == S.INF_CONDENSER or nil, born = game.tick }
   storage.condensers[e.unit_number] = rec
   setup(rec)
   CH.update_one(rec, C.interval / 60)
@@ -744,7 +759,7 @@ end
 -- A condenser record goes: its leaves turn back into panels (unless another condenser takes them).
 local function forget(unit, rec)
   destroy(rec.glow); destroy(rec.alt_text); destroy(rec.alt_text0); destroy(rec.alt_text2); destroy(rec.signal); destroy(rec.hum); destroy(rec.sun_light)
-  destroy(rec.body); destroy(rec.flow); destroy(rec.ring)
+  destroy(rec.body); destroy(rec.flow); destroy(rec.ring); destroy(rec.feeder)
   destroy(rec.sun_halo); destroy(rec.sun_halo2); destroy(rec.sun_halo_w); destroy(rec.sun_halo2_w)
   storage.condensers[unit] = nil
   queue_leaves(rec)
@@ -754,7 +769,7 @@ end
 -- Returns the leaves, to give back to the condenser that comes, or to turn back if none does.
 function CH.forget_keep_leaves(unit, rec)
   destroy(rec.glow); destroy(rec.alt_text); destroy(rec.alt_text0); destroy(rec.alt_text2); destroy(rec.signal); destroy(rec.hum); destroy(rec.sun_light)
-  destroy(rec.body); destroy(rec.flow); destroy(rec.ring)
+  destroy(rec.body); destroy(rec.flow); destroy(rec.ring); destroy(rec.feeder)
   destroy(rec.sun_halo); destroy(rec.sun_halo2); destroy(rec.sun_halo_w); destroy(rec.sun_halo2_w)
   storage.condensers[unit] = nil
   local list = {}
@@ -957,6 +972,37 @@ function CH.die(rec)
   if CH.become_body then CH.become_body(rec) end
 end
 
+-- Takes water out of its water box; returns how much it got.
+local function take_water(e, amount)
+  if amount <= 0 or e.get_fluid_count("water") <= 0 then return 0 end
+  local f = e.remove_fluid(BOX.water, amount)
+  return type(f) == "table" and (f.amount or 0) or (tonumber(f) or 0)
+end
+
+-- Eats the overgrown cheliophyll in its feeder: each adds C.over_step to its activity (below 100 % too),
+-- up to C.over_max; what comes in past that is eaten all the same (and anything else that got in or
+-- spoiled there is thrown out). The feeder is closed (its bar) only at the highest activity, and only
+-- touched when that changes.
+function CH.feed(rec)
+  local box = rec.feeder
+  if not (box and box.valid) then return end
+  local inv = box.get_inventory(defines.inventory.chest)
+  if not inv then return end
+  if not inv.is_empty() then
+    local n = 0
+    for _, it in pairs(inv.get_contents()) do
+      if it.name == S.OVERGROWN then n = n + it.count end
+    end
+    inv.clear()
+    if n > 0 and not rec.dead then rec.activity = math.min(C.over_max, rec.activity + n * C.over_step) end
+  end
+  local closed = rec.activity >= C.over_max - 1e-9
+  if (rec.feeder_closed == true) ~= closed then -- (a new feeder is open)
+    if closed then inv.set_bar(1) else inv.set_bar() end
+    rec.feeder_closed = closed
+  end
+end
+
 -- dt: seconds since the last update.
 function CH.update_one(rec, dt)
   local e = rec.entity
@@ -989,7 +1035,7 @@ function CH.update_one(rec, dt)
     local done = e.products_finished
     local made = rec.done and done and (done - rec.done) * C.condense_batch
     rec.done = done
-    local due = (rec.rate or 0) * dt
+    local due = math.min(rec.rate or 0, S.condense_cap()) * dt -- (the machine makes no more than that)
     if made and not rec.dead and not rec.no_power and due > 0
       and e.get_fluid_count(S.PHOTONS) < CH.capacity(rec) - due - LIGHT_BOX then
       rec.due_sum, rec.made_sum, rec.sum_time = (rec.due_sum or 0) + due, (rec.made_sum or 0) + made, (rec.sum_time or 0) + dt
@@ -1010,26 +1056,39 @@ function CH.update_one(rec, dt)
     -- photons pumped in past its store do not stay
     local over = e.get_fluid_count(S.PHOTONS) - CH.capacity(rec)
     if over > 0 then e.remove_fluid(BOX.photons, over) end
-    -- the complex drinks a little even while nothing is made (the recipe takes water when it is)
-    local watered = rec.making
-    if not watered then
-      local need = C.idle_water * dt
-      local got = 0
-      if e.get_fluid_count("water") > 0 then
-        local f = e.remove_fluid(BOX.water, need)
-        got = type(f) == "table" and (f.amount or 0) or (tonumber(f) or 0)
+    CH.feed(rec)
+    if rec.activity > 1 + 1e-9 then
+      -- Overgrown: all its water goes by its activity (S.condenser_water); the script takes what the
+      -- recipe does not. Getting less than that, what is above 100 % goes down (to where its water is
+      -- enough, as that needs less and less); with none at all it shows dry as well.
+      local a = rec.activity
+      local condensing = not rec.no_power and (rec.rate or 0) > 0 and e.get_fluid_count(S.PHOTONS) < CH.capacity(rec)
+      local by_recipe = condensing and math.min(rec.rate, S.condense_cap()) * C.condense_water / C.condense_batch or 0
+      local need = (S.condenser_water(rec.rate, a, condensing) - by_recipe) * dt
+      local got = take_water(e, need)
+      local enough = got >= need - 1e-6
+      rec.dry = got <= 1e-6 and not enough and not rec.making
+      if not enough and not (rec.born and game.tick - rec.born < C.over_grace) then
+        rec.activity = math.max(1, a - dt / C.over_dry_seconds)
+        if not rec.dry then rec.short_tick = game.tick end
       end
-      watered = got >= need - 1e-6
-    end
-    rec.dry = not watered
-    local step = dt / C.dry_seconds
-    if watered then
-      rec.activity = math.min(1, rec.activity + step)
     else
-      rec.activity = rec.activity - step
-      if rec.activity <= 1e-9 then
-        CH.die(rec)
-        if not e.valid then return end -- (it became its body)
+      -- the complex drinks a little even while nothing is made (the recipe takes water when it is)
+      local watered = rec.making
+      if not watered then
+        local need = C.idle_water * dt
+        watered = take_water(e, need) >= need - 1e-6
+      end
+      rec.dry = not watered
+      local step = dt / C.dry_seconds
+      if watered then
+        rec.activity = math.min(1, rec.activity + step)
+      else
+        rec.activity = rec.activity - step
+        if rec.activity <= 1e-9 then
+          CH.die(rec)
+          if not e.valid then return end -- (it became its body)
+        end
       end
     end
   end
@@ -1063,8 +1122,8 @@ function CH.info(rec)
   -- (the recipe), and the little the complex drinks between crafts and while nothing is made. And
   -- whether it got too little lately (CH.update_one: for SHORT_SHOWN ticks after) or has none (dry).
   local making = (rec.rate or 0) > 0 and (rec.photons or 0) < CH.capacity(rec) - 0.5
-  local water_use = (rec.infinite or rec.dead) and 0
-    or C.idle_water + (making and rec.rate * C.condense_water / C.condense_batch or 0)
+  -- (an overgrown complex: all of it by its activity, S.condenser_water)
+  local water_use = (rec.infinite or rec.dead) and 0 or S.condenser_water(rec.rate, rec.activity, making)
   -- And what it would need with its complex fully alive (what to supply for it to recover: it makes,
   -- and so drinks, less while its activity is down). The same number at full activity.
   local water_full = water_use
@@ -1082,6 +1141,8 @@ function CH.info(rec)
     leaves = #leaves, leaf_mw = gathered, condense_mw = rec.dead and 0 or math.min(gathered, most) * rec.activity, condense_max = most,
     sun = sun, efficiency = efficiency, activity = pct(rec.activity),
     water_use = water_use, water_full = water_full, water_short = water_short or false,
+    -- none at all (the panel says so instead of "not enough"); overgrown (its numbers in vermilion)
+    dry = water_short and rec.dry == true, over = not rec.dead and pct(rec.activity) > 100,
     cannons = cannons_on(e.surface), cannon_limit = S.max_cannons(e.quality.level), virtual = virtual,
   }
 end

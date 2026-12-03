@@ -1664,17 +1664,19 @@ local function fill_condenser(frame, rec)
   local i = CH.info(rec)
   label(frame, { "iosys-gui.info-status", { "", i.dot, " [color=255,230,192]", i.label, "[/color]" } })
   local store, light, keep = section(frame), section(frame), section(frame)
+  -- (an overgrown complex, its activity above 100 %: what it raises is written in vermilion)
+  local function hot(text) return i.over and { "", "[color=255,110,60]", text, "[/color]" } or text end
   -- "[now/most] +gathered/s" in one line (a test condenser's: never runs out)
   if i.infinite then
     label(store, { "iosys-gui.condenser-info-photons", "∞", "∞", "∞" })
   else
-    label(store, { "iosys-gui.condenser-info-photons", i.photons, i.storage, string.format("%.1f", i.rate) })
+    label(store, { "iosys-gui.condenser-info-photons", i.photons, i.storage, hot(string.format("%.1f", i.rate)) })
   end
   label(store, { "iosys-gui.condenser-info-beam", U.game_number(i.beam_rate), U.game_number(i.beam_dps) })
   -- its second sun when something stands in its way (while it is up: its own box below)
   local sun = rec.sun and rec.sun.state ~= "up" and SU.state_text(rec)
   if sun then label(store, { "iosys-gui.condenser-info-second-sun", sun }) end
-  label(light, { "iosys-gui.condenser-info-condense", U.game_number(i.condense_mw), U.game_number(i.condense_max) })
+  label(light, { "iosys-gui.condenser-info-condense", hot(U.game_number(i.condense_mw)), U.game_number(i.condense_max) })
   label(light, { "iosys-gui.condenser-info-leaves", U.game_number(i.leaf_mw), i.leaves })
   -- the rich light bonus only when there is one (x1.00 next to Nauvis's 300% looked wrong)
   if i.efficiency > 1.005 then
@@ -1682,14 +1684,17 @@ local function fill_condenser(frame, rec)
   else
     label(light, { "iosys-gui.condenser-info-sun", U.game_number(i.sun) })
   end
-  label(keep, { "iosys-gui.condenser-info-activity", i.activity })
+  label(keep, { "iosys-gui.condenser-info-activity", hot(tostring(i.activity)) })
   -- the water it needs a second (what to supply), and a red "not enough water" beside it while it gets less
   local water = { "iosys-gui.condenser-info-water", U.game_number(i.water_use) }
   -- (and, while its activity is down, what it needs when fully alive: only when the two numbers read differently)
   if i.water_full and U.game_number(i.water_full) ~= U.game_number(i.water_use) then
     water = { "", water, " ", { "iosys-gui.condenser-info-water-full", U.game_number(i.water_full) } }
   end
-  if i.water_short then water = { "", water, "  ", T.DOT.red, " ", { "iosys-gui.condenser-info-water-short" } } end
+  -- (with none at all: the state line's "no water", so the two say the same)
+  if i.water_short then
+    water = { "", water, "  ", T.DOT.red, " ", { i.dry and "iosys-gui.chelios-state-dry" or "iosys-gui.condenser-info-water-short" } }
+  end
   label(keep, water)
   local cannons = { "iosys-gui.condenser-info-cannons", i.cannons, i.cannon_limit }
   if (i.virtual or 0) > 0 then cannons = { "", cannons, " ", { "iosys-gui.condenser-info-virtual", i.virtual } } end

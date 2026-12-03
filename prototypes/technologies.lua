@@ -175,6 +175,20 @@ data:extend({
       time = 60,
     },
   },
+  -- Cheliophyll overgrowth (C.H.E.L.I.O.S.): overgrown cheliophyll, which raises a condenser's
+  -- cheliophyll's activity past 100 %. (Its picture: tools/overgrowth_tech_icon.py.)
+  {
+    type = "technology",
+    name = S.TECH_OVERGROWTH,
+    icon = G .. "cheliophyll-overgrowth.png",
+    icon_size = 256,
+    effects = {
+      unlock(S.OVERGROWN),
+      note(M .. "icons/overgrown-cheliophyll.png", 64, "iosys-cheliophyll-overgrowth"),
+    },
+    prerequisites = { S.TECH_CHELIOS, "cryogenic-science-pack", "overgrowth-soil" },
+    unit = { count = 3000, ingredients = packs({ "agricultural-science-pack", "cryogenic-science-pack" }), time = 60 },
+  },
   -- Red sprite: the inductor can call down red sprites.
   {
     type = "technology",

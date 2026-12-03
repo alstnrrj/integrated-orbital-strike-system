@@ -95,7 +95,8 @@ end
 if not chelios then
   drop({
     { "technology", S.TECH_CHELIOS }, { "technology", S.TECH_EVAPORATE }, { "technology", S.TECH_SUN },
-    { "technology", S.TECH_DARK },
+    { "technology", S.TECH_DARK }, { "technology", S.TECH_OVERGROWTH },
+    { "tips-and-tricks-item", S.TIPS.chelios_overclock },
     { "item", S.ORE_HEATED }, { "tips-and-tricks-item", S.TIPS.chelios },
     { "tips-and-tricks-item", S.TIPS.chelios_leaf }, { "tips-and-tricks-item", S.TIPS.chelios_beam },
     { "tips-and-tricks-item", S.TIPS.chelios_build }, { "achievement", S.ACHIEVEMENTS.three_body },
@@ -119,7 +120,7 @@ if not (kinetic or thunder or gazer or chelios) then
     { "tips-and-tricks-item", S.TIPS.system }, { "tips-and-tricks-item", S.TIPS.designator },
     { "tips-and-tricks-item", S.TIPS.chelios }, { "tips-and-tricks-item", S.TIPS.chelios_leaf },
     { "tips-and-tricks-item", S.TIPS.chelios_beam }, { "tips-and-tricks-item", S.TIPS.status },
-    { "tips-and-tricks-item", S.TIPS.chelios_build },
+    { "tips-and-tricks-item", S.TIPS.chelios_build }, { "tips-and-tricks-item", S.TIPS.chelios_overclock },
     { "tips-and-tricks-item-category", S.TIPS.category },
   })
   for _, name in pairs({ "iosys-ammo-next", "iosys-ammo-previous", "iosys-density-down", "iosys-density-up", "iosys-point-preview",

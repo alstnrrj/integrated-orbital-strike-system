@@ -30,9 +30,11 @@ data:extend({
   tip("kinetic", "c", "[item=" .. S.BOMBARDER .. "]", S.TECH_KINETIC, 1, nil, "kinetic"),
   tip("thunder", "d", "[item=" .. S.CORE .. "]", S.TECH_THUNDER, 1, nil, "thunder"),
   tip("chelios", "d-a", "[item=" .. S.CONDENSER .. "]", S.TECH_CHELIOS, 1, nil, "chelios"),
-  tip("chelios_build", "d-a-a", "[item=" .. S.CHELIOPHYLL .. "]", S.TECH_CHELIOS, 2, nil, "chelios-build"),
+  -- (in this order: the beam, the condenser and cheliophyll, the leaves, the overclock)
+  tip("chelios_beam", "d-a-a", "[fluid=" .. S.PHOTONS .. "]", S.TECH_CHELIOS, 2, nil, "chelios-beam"),
+  tip("chelios_build", "d-a-b", "[item=" .. S.CHELIOPHYLL .. "]", S.TECH_CHELIOS, 2, nil, "chelios-build"),
   tip("chelios_leaf", "d-b", "[entity=solar-panel]", S.TECH_CHELIOS, 2, nil, "chelios-leaf"),
-  tip("chelios_beam", "d-c", "[fluid=" .. S.PHOTONS .. "]", S.TECH_CHELIOS, 2, nil, "chelios-beam"),
+  tip("chelios_overclock", "d-c", "[item=" .. S.OVERGROWN .. "]", S.TECH_OVERGROWTH, 2),
   tip("gazer", "e", "[item=" .. S.GAZER .. "]", S.TECH_GAZER, 1, nil, "gazer"),
   tip("explore", "e-a", S.GAZER_MODE_ICON.explore, S.TECH_GAZER, 2, nil, "explore"),
   tip("watch", "e-b", S.GAZER_MODE_ICON.watch, S.TECH_GAZER, 2, nil, "watch"),

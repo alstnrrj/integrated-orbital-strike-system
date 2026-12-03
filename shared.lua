@@ -122,7 +122,7 @@ S.TIPS = {
   auto = "iosys-tips-auto", predict = "iosys-tips-predict",
   chelios = "iosys-tips-chelios",
   status = "iosys-tips-status", chelios_leaf = "iosys-tips-chelios-leaf", chelios_beam = "iosys-tips-chelios-beam",
-  chelios_build = "iosys-tips-chelios-build",
+  chelios_build = "iosys-tips-chelios-build", chelios_overclock = "iosys-tips-chelios-overclock",
 }
 
 -- Automatic strikes of the gazer (scripts/gazer_auto.lua): like the vanilla artillery, it fires
@@ -753,6 +753,12 @@ S.CHELIOPHYLL = "iosys-cheliophyll"            -- unstable cheliophyll (spoils):
 S.INERT_RECIPE = "iosys-inert-cheliophyll"     -- cheliophyll extraction: now and then one stabilized
 S.INERT_CHANCE = 0.05
 S.CULTIVATION_RECIPE = "iosys-inert-cheliophyll-cultivation" -- one stabilized grows into many
+-- Cheliophyll overgrowth (2.2.0): overgrown cheliophyll (made on Gleba only, spoils fast) fed to a
+-- working condenser raises its cheliophyll's activity past 100 % (S.CHELIOS.over_*), which drinks far
+-- more water. It goes in by inserter, through a hidden box laid over the condenser (the feeder).
+S.TECH_OVERGROWTH = "iosys-cheliophyll-overgrowth"
+S.OVERGROWN = "iosys-overgrown-cheliophyll"    -- the item, and its recipe
+S.FEEDER = "iosys-condenser-feeder"            -- hidden container over the condenser: takes the overgrown cheliophyll
 -- The body: the condenser with all its machinery but no cheliophyll, and its construction site (an assembler with
 -- a fixed recipe that takes the cheliophyll and water). A dead condenser becomes one again; a mined
 -- condenser's item spoils into one. The replacing site: a condenser whose body is being swapped for
@@ -778,6 +784,9 @@ S.BODY_CFG = {
   usage = 1e6,             -- W the replacing site draws while it works
   spoil_ticks = 30 * 3600, -- a mined condenser's item (into a body of its quality)
   cheliophyll_spoil_ticks = 15 * 3600, -- unstable cheliophyll (into spoilage)
+  -- overgrown cheliophyll: one is worth 100 unstable ones as the body's fuel (100 of them make a condenser)
+  overgrown_spoil_ticks = 10 * 3600,
+  overgrown_fuel_value = 60e6,
 }
 -- Lightning wakes stabilized cheliophyll in chests near where it strikes, bound with carbon fiber in
 -- the same chest (scripts/condenser_site.lua).
@@ -799,8 +808,19 @@ S.CHELIOS = {
   outage_loss = 0.01,      -- part of the condenser's photons scattered per second without power
   tank_loss = 0.01,        -- part of a storage tank's photons scattered per second
   idle_water = 0.1,        -- water per second the complex takes while nothing is made
-  water_box = 10,
+  -- (large: the script takes the water of an overgrown complex out of it once a second, up to 3240)
+  water_box = 4000,
   dry_seconds = 600,       -- seconds without water until the complex dies (and as long to recover)
+  -- Overgrowth: each overgrown cheliophyll fed to the condenser adds over_step to its activity (below
+  -- 100 % as well), up to over_max. Its water goes by the activity to the power of over_water (all of
+  -- it: at 300 % 81 times that at 100 %), for the photons it can make (S.condense_cap); what the recipe
+  -- does not take, the script does. When the script gets less than that, what is above 100 % goes down
+  -- by 100 % in over_dry_seconds (down to 100 %, where it is as before).
+  over_max = 3,
+  over_step = 0.01,
+  over_water = 4,
+  over_dry_seconds = 60,
+  over_grace = 120,        -- ticks after a condenser is recorded (built, its body replaced) before that begins
   -- A cannon's power does not go by its photons (the thunderstrike inductor is the weapon that runs
   -- on power): a little all the time, twice that while it fires; without any stored it does not fire.
   cannon_standby = 100e3,  -- W a cannon draws all the time
@@ -812,9 +832,10 @@ S.CHELIOS = {
   cannon_efficiency = { [0] = 1, [1] = 1.1, [2] = 1.2, [3] = 1.3, [5] = 1.5 },
   cannon_box = 100,        -- photons in a cannon's pipe box, and as many in its turret buffer
   -- A box with no pipe holds 4 times its recipe amount whatever volume is given.
-  condense_batch = 10,     -- light per craft (and photons made)
-  condense_water = 1,      -- water per craft (a tenth of a photon's worth)
-  condense_ticks = 1,      -- one craft: up to 600 photons per second
+  -- (20 a craft: a legendary condenser over Vulcanus at 300 % activity makes 900 a second)
+  condense_batch = 20,     -- light per craft (and photons made)
+  condense_water = 2,      -- water per craft (a tenth of a photon's worth)
+  condense_ticks = 1,      -- one craft: up to 1200 photons per second (S.condense_cap)
   max_cannons = { [0] = 3, [1] = 3, [2] = 4, [3] = 4, [5] = 5 }, -- by the condenser's quality level
   condenser_half = 3.5,
   cannon_half = 2.5,
@@ -827,7 +848,7 @@ S.CHELIOS = {
   -- Panels whose leaves count as this many times their power (the cap stays): a bonus line in their tooltip.
   leaf_bonus = { ["bio-solar-panel"] = 2 }, -- Apia's living panel
   survey_delay = 30,       -- ticks after a panel is built or removed before the leaves are looked at again
-  gather_ticks = 4,        -- light is put in the condenser's light box this often (it holds 40)
+  gather_ticks = 4,        -- light is put in the condenser's light box this often (it holds 80)
   swaps_per_tick = 8,      -- panels turned into leaves (or back) each tick
   -- Photons a second = the leaves' power in that orbit (MW) x efficiency x activity; efficiency =
   -- the orbit's sunlight / Nauvis's when it is stronger, else 1.
@@ -931,6 +952,19 @@ S.CHELIOS = {
 -- By the condenser's quality level: photons it holds, and photons a second its beam may use.
 function S.condenser_storage(level) return S.CHELIOS.storage * by_level(S.CHELIOS.quality_mult, level) end
 function S.condenser_rate(level) return S.CHELIOS.max_rate * by_level(S.CHELIOS.quality_mult, level) end
+-- Photons a second the condenser's machine makes at the most (its recipe's amount, once a craft).
+function S.condense_cap() return S.CHELIOS.condense_batch * 60 / S.CHELIOS.condense_ticks end
+-- Water a second of a condenser whose light makes `rate` photons a second (with its activity in it) at
+-- this activity: the little it drinks all the time and a tenth of a photon's worth, both as at 100 %
+-- up to there, and by the activity to the power of over_water above it (of what it can make at the most).
+-- making: whether it condenses now (not full, light coming in).
+function S.condenser_water(rate, activity, making)
+  local C = S.CHELIOS
+  local per_photon = C.condense_water / C.condense_batch
+  local made = making and math.min(rate or 0, S.condense_cap()) or 0
+  if activity <= 1 then return C.idle_water + made * per_photon end
+  return C.idle_water * activity ^ C.over_water + made * per_photon * activity ^ (C.over_water - 1)
+end
 -- By the cannon's quality level: beam strength it makes of one photon.
 function S.cannon_efficiency(level) return by_level(S.CHELIOS.cannon_efficiency, level) end
 

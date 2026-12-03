@@ -14,6 +14,8 @@ local SUN = "__base__/graphics/icons/signal/signal-sun.png"
 -- (cheliophyll: tools/cheliophyll_icons_bact.py; awake = gold rays, stabilized = faded)
 local CHELIOPHYLL_ICON = { { icon = G .. "icons/cheliophyll.png", icon_size = 64 } }
 local INERT_ICON = { { icon = G .. "icons/inert-cheliophyll.png", icon_size = 64 } }
+-- (overgrown: tools/overgrown_cheliophyll_icon.py; vermilion, larger, long hairs)
+local OVERGROWN_ICON = { { icon = G .. "icons/overgrown-cheliophyll.png", icon_size = 64 } }
 
 local function num(n) return string.format("%g", math.floor(n * 10 + 0.5) / 10) end
 local function qualities()
@@ -524,7 +526,30 @@ inf.custom_tooltip_fields = {
 }
 inf.custom_tooltip_fields[1].order = 1 -- (as the condenser's)
 
-data:extend({ condenser, cannon, cannon_power, inf })
+-- The feeder: a hidden box as large as the condenser, laid over it (the condenser itself takes no
+-- items). An inserter facing the condenser puts overgrown cheliophyll in it; the script eats what is in
+-- it every second (scripts/chelios.lua) and closes it (its bar) at the highest activity. One slot,
+-- filtered by the script; nothing takes from it. (Checked in the game: tools/repro/z-iosys-repro-hiddenbox.)
+local feeder = {
+  type = "container",
+  name = S.FEEDER,
+  localised_name = { "entity-name." .. S.CONDENSER },
+  icons = condenser.icons,
+  flags = { "not-on-map", "not-blueprintable", "not-deconstructable", "no-copy-paste", "placeable-off-grid",
+    "no-automated-item-removal" },
+  hidden = true,
+  hidden_in_factoriopedia = true,
+  selectable_in_game = false,
+  allow_copy_paste = false,
+  max_health = 1,
+  collision_box = { { -CH_HALF + 0.1, -CH_HALF + 0.1 }, { CH_HALF - 0.1, CH_HALF - 0.1 } },
+  selection_box = { { -CH_HALF, -CH_HALF }, { CH_HALF, CH_HALF } },
+  collision_mask = { layers = {} },
+  inventory_size = 1,
+  inventory_type = "with_filters_and_bar",
+}
+
+data:extend({ condenser, cannon, cannon_power, inf, feeder })
 
 -- The condenser's fusion hum while it condenses: a hidden beam (nothing drawn) the script puts on it.
 data:extend({ {
@@ -727,6 +752,15 @@ data:extend({
     spoil_ticks = SC.cheliophyll_spoil_ticks, spoil_result = "spoilage",
     fuel_categories = { SC.fuel_category }, fuel_value = string.format("%.0fJ", SC.fuel_value),
   },
+  -- Overgrown cheliophyll (research: cheliophyll overgrowth): far bulkier (100 a stack, 1000 a rocket),
+  -- dries in 10 minutes. Fed to a condenser it raises its activity; the body burns it too (100 make one).
+  {
+    type = "item", name = S.OVERGROWN, icons = OVERGROWN_ICON,
+    subgroup = "agriculture-processes", order = "b[agriculture]-d[bacteria]-z[iosys]-c[overgrown-cheliophyll]",
+    stack_size = 100, weight = ROCKET / 1000,
+    spoil_ticks = SC.overgrown_spoil_ticks, spoil_result = "spoilage",
+    fuel_categories = { SC.fuel_category }, fuel_value = string.format("%.0fJ", SC.overgrown_fuel_value),
+  },
   { type = "fuel-category", name = SC.fuel_category, fuel_value_type = { "description.iosys-implant-value" } },
   {
     type = "burner-usage", name = SC.fuel_category,
@@ -759,6 +793,16 @@ data:extend({
     subgroup = "agriculture-processes", order = "b[agriculture]-d[bacteria]-z[iosys]-a[inert-cheliophyll]-b",
     ingredients = { stack(S.INERT_CHELIOPHYLL, 1), stack("bioflux", 1), { type = "fluid", name = "water", amount = 20 } },
     results = { stack(S.INERT_CHELIOPHYLL, 100) },
+  },
+  {
+    -- Only where the pressure is Gleba's (as the game's overgrowth soils); made fresh whatever went in.
+    type = "recipe", name = S.OVERGROWN, categories = { "organic" }, enabled = false,
+    energy_required = 120, allow_productivity = true,
+    subgroup = "agriculture-processes", order = "b[agriculture]-d[bacteria]-z[iosys]-c[overgrown-cheliophyll]",
+    surface_conditions = { { property = "pressure", min = 2000, max = 2000 } },
+    ingredients = { stack(S.CHELIOPHYLL, 100), stack("nutrients", 20), stack("raw-fish", 1),
+      { type = "fluid", name = "water", amount = 1000 } },
+    results = { { type = "item", name = S.OVERGROWN, amount = 10, reset_freshness_on_craft = true } },
   },
   {
     type = "recipe", name = S.BODY, categories = { "advanced-crafting" }, -- not by hand
