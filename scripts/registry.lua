@@ -103,27 +103,39 @@ end
 -- player: who built something just now, if anyone (passed on to R.on_coils_counted).
 function R.recount_coils(surface, player)
   local state = {}
-  -- the cores of the surface in the order they were built (unit numbers grow)
+  -- the cores of the surface in the order they were built (c.seq, given by core_record; a core from
+  -- before it, 0, by its unit number: a ghost rebuilt can get back the unit number of what it was)
   local cores = {}
   for unit, c in pairs(storage.cores) do
-    if c.entity.valid and c.entity.surface == surface then cores[#cores + 1] = { unit = unit, c = c } end
+    if c.entity.valid and c.entity.surface == surface then cores[#cores + 1] = { unit = unit, seq = c.seq or 0, c = c } end
   end
-  table.sort(cores, function(a, b) return a.unit < b.unit end)
+  table.sort(cores, function(a, b)
+    if a.seq ~= b.seq then return a.seq < b.seq end
+    return a.unit < b.unit
+  end)
   for _, rec in pairs(storage.coils) do
     if rec.entity.valid and rec.entity.surface == surface then rec.core = nil end
   end
   local taken = {} -- coil unit number -> true once a core has it
   for _, item in ipairs(cores) do
     local c, e = item.c, item.c.entity
-    -- the coils in range no earlier core has, best first
-    local free = {}
+    -- the coils in range no earlier core has: the best first, then the nearest (its own ring before
+    -- the coils at the edge of its range)
+    local free, dist = {}, {}
+    local p = e.position
     for _, coil in pairs(R.coils_in_range(e)) do
       local u = coil.unit_number
-      if u and not taken[u] then free[#free + 1] = coil end
+      if u and not taken[u] then
+        free[#free + 1] = coil
+        local dx, dy = coil.position.x - p.x, coil.position.y - p.y
+        dist[u] = dx * dx + dy * dy
+      end
     end
     table.sort(free, function(a, b)
       local qa, qb = U.quality_mult(a), U.quality_mult(b)
       if qa ~= qb then return qa > qb end
+      local da, db = dist[a.unit_number], dist[b.unit_number]
+      if da ~= db then return da < db end
       return a.unit_number < b.unit_number
     end)
     local linked = {}
@@ -240,7 +252,10 @@ end
 
 -- A new core record.
 local function core_record(entity)
-  local c = { entity = entity, charge = 0, coils = 0, coils_in_range = 0, infinite = entity.name == S.INF_CORE or nil }
+  -- seq: the order cores were built in (each coil links to the first built of the cores reaching it)
+  storage.core_seq = (storage.core_seq or 0) + 1
+  local c = { entity = entity, charge = 0, coils = 0, coils_in_range = 0, infinite = entity.name == S.INF_CORE or nil,
+    seq = storage.core_seq }
   storage.cores[entity.unit_number] = c
   return c
 end
