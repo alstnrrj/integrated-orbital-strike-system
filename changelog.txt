@@ -16,6 +16,8 @@ Date: 2026-12-02
     - Demolishers glow as C.H.E.L.I.O.S. beams heat them.
     - C.H.E.L.I.O.S. photon cannon merging is kept for each planet.
     - C.H.E.L.I.O.S. photon condenser also shows the water it needs at full cheliophyll activity.
+    - C.H.E.L.I.O.S. photon condenser item spoils in the same time at every quality.
+    - C.H.E.L.I.O.S. beams now draw only from photon cannons that can fire, starting with the platform in the targeting camera.
   Balancing:
     - Damage research bonuses are now the same for every orbital weapon (+30% from finite levels, +15% per infinite level).
     - Tungsten impact rod radius increased (19 → 20).

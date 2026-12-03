@@ -1783,6 +1783,31 @@ local function record(g, shares, total, kills, dealt)
   if best.k.entity.valid and not best.k.virtual then best.k.entity.kills = best.k.entity.kills + kills end
 end
 
+-- What each platform gave in this pulse's time, whichever groups took it ({ [surface index] =
+-- photons }): a group pulses once every C.beam_pulse ticks, so once in each window of them; a
+-- platform gives no more than its strength in a window. (In storage: the same for every player.)
+local function pulse_budget()
+  local w = math.floor(game.tick / C.beam_pulse)
+  local b = storage.beam_budget
+  if not (b and b.w == w) then
+    b = { w = w, used = {} }
+    storage.beam_budget = b
+  end
+  return b.used
+end
+
+-- The platforms a group takes photons from, in turn: the one in its player's HUD camera (while it
+-- shows C.H.E.L.I.O.S.) first, the others as they are.
+local function camera_first(g, sources)
+  local st = type(g.player) == "number" and storage.players and storage.players[g.player]
+  local cam = st and type(st.cam_key) == "string" and st.cam_key:sub(1, 8) == "chelios|" and st.cam_surface
+  if not cam then return sources end
+  local out = {}
+  for _, src in ipairs(sources) do if src.surface.index == cam then out[#out + 1] = src end end
+  for _, src in ipairs(sources) do if src.surface.index ~= cam then out[#out + 1] = src end end
+  return out
+end
+
 -- One hit: the photons of C.beam_pulse ticks from the cannons, then the damage of each beam.
 function BM.pulse(g, surface)
   if g.mode == "hold" then
@@ -1817,10 +1842,20 @@ function BM.pulse(g, surface)
   local dt = C.beam_pulse / 60
   local total, had_photons, drawn = 0, false, 0
   local shares = {}
+  -- what the beams ask for: each platform's share of its strength (as if every cannon could fire)
   local needed = 0
-  for _, src in ipairs(sources) do
-    local need = src.cap * part * dt
-    needed = needed + need
+  for _, src in ipairs(sources) do needed = needed + src.cap * part * dt end
+  -- taken from the cannons that can fire, the platform in its player's HUD camera first, then the
+  -- others; each platform gives in a pulse's time no more than its strength, whichever groups take it
+  -- (the budget counts strength: a wide beam takes more photons for the same, cost / want times)
+  local left = needed
+  local budget = pulse_budget()
+  local wide = want > 0 and cost / want or 1
+  g.from, g.from_tick = {}, game.tick
+  for _, src in ipairs(camera_first(g, sources)) do
+    local si = src.surface.index
+    local room = math.max(0, src.cap * dt - (budget[si] or 0)) * wide
+    local need = math.min(left, room)
     -- what each cannon can give: the strength of its photons (more of each by its quality), if it
     -- has power stored
     local can, eff, sum = {}, {}, 0
@@ -1836,6 +1871,7 @@ function BM.pulse(g, surface)
     end
     if sum > 1e-9 and need > 0 then
       local take = math.min(need, sum)
+      local gave = 0
       for i, k in ipairs(src.cannons) do
         local w = take * can[i] / sum
         if w > 1e-9 then
@@ -1846,11 +1882,18 @@ function BM.pulse(g, surface)
             -- (firing until a little after the next hit: no blinking between hits)
             if not k.virtual then CH.cannon_fired(k, C.beam_pulse + 8) end
             total = total + got
-            shares[#shares + 1] = { k = k, n = got, si = src.surface.index }
+            gave = gave + got
+            shares[#shares + 1] = { k = k, n = got, si = si }
           end
         end
       end
+      if gave > 0 then
+        left = left - gave
+        budget[si] = (budget[si] or 0) + gave / wide
+        g.from[si] = true
+      end
     end
+    if left <= 1e-9 then break end
   end
   note_drawn(g, drawn)
   -- its strength (of what it would be with all it asks, at full photons, as strong as the condensers
@@ -2342,6 +2385,19 @@ function CD.hud(st, ready, tail, player)
 end
 
 function CD.camera_key() return "" end
+-- The other platforms the player's beams over the planet took photons from in their last hits (the
+-- camera shows one: "… +N more" by its name).
+function CD.camera_others(player, planet, shown)
+  local from = {}
+  for _, g in ipairs(groups_of(player.index, planet)) do
+    if g.firing and g.from and (g.from_tick or 0) >= game.tick - C.beam_pulse * 2 then
+      for si in pairs(g.from) do from[si] = true end
+    end
+  end
+  local n = 0
+  for si in pairs(from) do if si ~= shown then n = n + 1 end end
+  return n
+end
 function CD.camera_add(force, planet, st, add)
   for _, src in ipairs(BM.sources(force, planet)) do
     local test

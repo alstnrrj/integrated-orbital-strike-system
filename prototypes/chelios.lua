@@ -623,6 +623,7 @@ local E = G .. "entity/"
 -- a condenser is mined: as far as its cheliophyll's activity has fallen).
 local condenser_item = data.raw.item[S.CONDENSER]
 condenser_item.spoil_ticks = SC.spoil_ticks
+condenser_item.quality_affects_spoil_ticks = false -- (the same time at every quality)
 condenser_item.spoil_result = S.BODY
 condenser_item.weight = ROCKET
 condenser_item.stack_size = 1

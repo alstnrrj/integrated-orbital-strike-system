@@ -38,7 +38,7 @@
 -- Added by the weapon's script (need the game running):
 --   ready_count, fire, context, after_salvo, asleep, eta_state, eta_next, records, status,
 --   gui_collect, gui_building_status, gui_building_detail, gui_building_tip, gui_platform_add,
---   camera_add, camera_extra, camera_key, shot_damage (the damage of one shot, for predicted strikes),
+--   camera_add, camera_extra, camera_key, camera_others (other platforms firing with the one shown), shot_damage (the damage of one shot, for predicted strikes),
 --   damage_at(force, planet, shot, d) (what one shot does at distance d from where it lands),
 --   parts_at(force, planet, shot, d) (the same as parts, one for each kind of damage, with piercing)
 local S = require("shared")

@@ -167,7 +167,9 @@ local function camera_view(player, st)
   local zoom = math.min(CAM_W * scale / (w * 32), CAM_H * scale / (h * 32))
   zoom = math.max(0.03, math.min(1, zoom))
   local name = surface.platform and surface.platform.name or surface.name
-  return { surface_index = pick, position = { x = (x1 + x2) / 2, y = (y1 + y2) / 2 }, zoom = zoom, name = name }
+  -- (the other platforms firing with it, when the weapon takes from several: "… +N more")
+  local others = def.camera_others and def.camera_others(player, planet, pick) or 0
+  return { surface_index = pick, position = { x = (x1 + x2) / 2, y = (y1 + y2) / 2 }, zoom = zoom, name = name, others = others }
 end
 
 local function toggle_button_def()
@@ -213,7 +215,10 @@ local function update_camera(player, frame)
   cam.position = view.position
   cam.zoom = view.zoom
   local name_label = cam.iosys_hud_cam_name or frame.iosys_hud_cam_name
-  if name_label then name_label.caption = { "iosys-gui.hud-camera-name", view.name } end
+  if name_label then
+    name_label.caption = view.others > 0 and { "iosys-gui.hud-camera-name-more", view.name, view.others }
+      or { "iosys-gui.hud-camera-name", view.name }
+  end
 end
 
 -- The HUD can be dragged by the handle on its left; the place is kept per player.
