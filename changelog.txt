@@ -23,6 +23,7 @@ Date: 2026-12-02
     - Tungsten impact rod radius increased (19 → 20).
     - Impact rods now hit anything their area touches, not only things whose centre is inside.
     - C.H.E.L.I.O.S. beams hit demolishers much harder.
+    - Orbital auto strike and orbital predictive strike researches no longer need production science packs.
   Bugfixes:
     - Fixed a thin golden line under wide C.H.E.L.I.O.S. beams.
 ---------------------------------------------------------------------------------------------------

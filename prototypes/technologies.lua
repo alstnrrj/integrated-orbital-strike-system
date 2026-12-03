@@ -258,7 +258,7 @@ data:extend({
     prerequisites = { S.TECH_GAZER, S.TECH_AREA },
     unit = {
       count = 2000,
-      ingredients = packs(),
+      ingredients = packs(nil, true),
       time = 30,
     },
   },
@@ -289,7 +289,7 @@ data:extend({
     prerequisites = { S.TECH_MOVEMENT, "speed-module-3" },
     unit = {
       count = 3000,
-      ingredients = packs({ "metallurgic-science-pack", "electromagnetic-science-pack", "agricultural-science-pack" }),
+      ingredients = packs({ "metallurgic-science-pack", "electromagnetic-science-pack", "agricultural-science-pack" }, true),
       time = 30,
     },
   },
@@ -367,7 +367,7 @@ if settings.startup[S.SETTING_TRIGGER_PACKS] and settings.startup[S.SETTING_TRIG
     [S.TECH_CAPTURE] = { 1500, { MIL, UTI, ELE } },
     [S.TECH_ANOMALY] = { 1750, { MIL, UTI, MET, ELE } },
     [S.TECH_EVAPORATE] = { 1500, { MIL, UTI, AGR } },
-    [S.TECH_MOVEMENT] = { 1500, { MIL, PRO, UTI, MET, ELE, AGR } },
+    [S.TECH_MOVEMENT] = { 1500, { MIL, UTI, MET, ELE, AGR } },
     [S.TECH_DARK] = { 1500, { MIL, PRO, UTI, MET, ELE, AGR, CRY } },
   }
   for name, c in pairs(AS_PACKS) do
