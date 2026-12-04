@@ -943,6 +943,14 @@ local STATE = {
   making = { DOT.green, "chelios-state-making", "green" },
   waiting = { DOT.green, "chelios-state-waiting", "green" },
 }
+-- "no water" in red while its cheliophyll is drying (its link has none), in yellow while it only has
+-- none to condense with (rec.blocked: the cheliophyll lives on the others' water)
+local PARCHED = { DOT.red, "chelios-state-dry", "red" }
+local function state_look(rec)
+  local s = CH.state(rec)
+  if s == "dry" and rec.dry then return PARCHED end
+  return STATE[s]
+end
 
 -- Its light stops without power, and turns faster and brighter while its second sun is up
 -- (scripts/sun.lua); its fusion hum (a hidden beam) sounds only while condensing.
@@ -983,7 +991,7 @@ CH.condenser_look = condenser_look
 local function show(rec)
   local e = rec.entity
   condenser_look(rec, CH.state(rec))
-  local st = STATE[CH.state(rec)]
+  local st = state_look(rec)
   local label = { "iosys-gui." .. st[2], pct(rec.activity) }
   pcall(function()
     e.custom_status = { diode = defines.entity_status_diode[st[3]], label = label }
@@ -991,7 +999,7 @@ local function show(rec)
   local rate = string.format("%.1f", rec.blocked and 0 or rec.rate or 0)
   local photons = math.floor(rec.photons + 0.5)
   local sun = rec.sun and rec.sun.state == "up" and CH.sun_alt and CH.sun_alt(rec) or nil
-  local key = CH.state(rec) .. "|" .. pct(rec.activity) .. "|" .. photons .. "|" .. rate .. "|" .. (sun and rec.sun.rank or "")
+  local key = CH.state(rec) .. (rec.dry and "!" or "") .. "|" .. pct(rec.activity) .. "|" .. photons .. "|" .. rate .. "|" .. (sun and rec.sun.rank or "")
   if rec.alt_key ~= key and rec.alt_text and rec.alt_text.valid and rec.alt_text2 and rec.alt_text2.valid then
     rec.alt_text.text = { "", st[1], " ", label }
     -- (the second sun on its own line over the state, while it is up)
@@ -1255,7 +1263,7 @@ end
 -- What the condenser's info panel shows (gui.lua): its state line and numbers.
 function CH.info(rec)
   local e = rec.entity
-  local st = STATE[CH.state(rec)]
+  local st = state_look(rec)
   local sun, efficiency = CH.light(rec)
   local gathered, most = CH.leaf_light(rec)
   -- (its beam is as strong as its cannons make it: C.cannon_rate each, up to its own strength)
@@ -1266,11 +1274,20 @@ function CH.info(rec)
   local link = L.of(rec)
   -- its link's: the light all its leaves gather, and the photons a second its condensers make
   -- together (none by one with no water to condense with)
-  local leaf_mw, link_rate = gathered, 0
+  -- (and the photons they hold of what they can, what they condense of the light and at the most)
+  local leaf_mw, link_rate, link_photons, link_storage, link_condense, link_most = gathered, 0, 0, 0, 0, 0
   if link and not rec.infinite then
     leaf_mw = rec.stopped and 0 or (link.leaf_power or 0) * 60 / 1e6 * sun / 100 * (e.surface.solar_power_multiplier or 1)
     for _, r in ipairs(L.recs(link)) do
-      if not r.blocked and not r.stopped then link_rate = link_rate + (r.rate or 0) end
+      if not r.stopped then
+        local g, m = CH.leaf_light(r)
+        link_most = link_most + m
+        link_photons, link_storage = link_photons + (r.photons or 0), link_storage + CH.capacity(r)
+        if not r.blocked then
+          link_rate = link_rate + (r.rate or 0)
+          link_condense = link_condense + math.min(g, m) * r.activity
+        end
+      end
     end
   end
   -- Water a second it needs now (what to supply): a tenth of a photon's worth for the photons it makes
@@ -1304,6 +1321,8 @@ function CH.info(rec)
     linked = link and (link.count or 1) > 1 and link.count or nil,
     link_bonus = link and link.running and math.floor((link.bonus or 0) * 100 + 0.5) or 0,
     stopped = rec.stopped == true, link_rate = link_rate,
+    link_photons = math.floor(link_photons + 0.5), link_storage = math.floor(link_storage + 0.5),
+    link_condense = link_condense, link_most = link_most,
   }
 end
 

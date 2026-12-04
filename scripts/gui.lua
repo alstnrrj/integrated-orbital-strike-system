@@ -1847,30 +1847,20 @@ end
 local function fill_condenser(frame, rec)
   local i = CH.info(rec)
   label(frame, { "iosys-gui.info-status", { "", i.dot, " [color=255,230,192]", i.label, "[/color]" } })
-  -- its link: how many stand together, and what that adds to the beam's strength
-  if i.linked then label(frame, { "iosys-gui.condenser-info-link", i.linked, i.link_bonus, string.format("%.1f", i.link_rate) }) end
-  local store, light, keep = section(frame), section(frame), section(frame)
   -- (an overgrown complex, its activity above 100 %: what it raises is written in vermilion)
   local function hot(text) return i.over and { "", "[color=255,110,60]", text, "[/color]" } or text end
   -- "[now/most] +gathered/s" in one line (a test condenser's: never runs out)
-  if i.infinite then
-    label(store, { "iosys-gui.condenser-info-photons", "∞", "∞", "∞" })
-  else
-    label(store, { "iosys-gui.condenser-info-photons", i.photons, i.storage, hot(string.format("%.1f", i.rate)) })
-  end
-  label(store, { "iosys-gui.condenser-info-beam", U.game_number(i.beam_rate), U.game_number(i.beam_dps) })
+  local own_photons = i.infinite and { "iosys-gui.condenser-info-photons", "∞", "∞", "∞" }
+    or { "iosys-gui.condenser-info-photons", i.photons, i.storage, hot(string.format("%.1f", i.rate)) }
+  local own_condense = { "iosys-gui.condenser-info-condense", hot(U.game_number(i.condense_mw)), U.game_number(i.condense_max) }
+  local beam = { "iosys-gui.condenser-info-beam", U.game_number(i.beam_rate), U.game_number(i.beam_dps) }
   -- its second sun when something stands in its way (while it is up: its own box below)
   local sun = rec.sun and rec.sun.state ~= "up" and SU.state_text(rec)
-  if sun then label(store, { "iosys-gui.condenser-info-second-sun", sun }) end
-  label(light, { "iosys-gui.condenser-info-condense", hot(U.game_number(i.condense_mw)), U.game_number(i.condense_max) })
-  label(light, { "iosys-gui.condenser-info-leaves", U.game_number(i.leaf_mw), i.leaves })
   -- the rich light bonus only when there is one (x1.00 next to Nauvis's 300% looked wrong)
-  if i.efficiency > 1.005 then
-    label(light, { "iosys-gui.condenser-info-sun-bonus", U.game_number(i.sun), string.format("%.2f", i.efficiency) })
-  else
-    label(light, { "iosys-gui.condenser-info-sun", U.game_number(i.sun) })
-  end
-  label(keep, { "iosys-gui.condenser-info-activity", hot(tostring(i.activity)) })
+  local sunlight = i.efficiency > 1.005 and { "iosys-gui.condenser-info-sun-bonus", U.game_number(i.sun), string.format("%.2f", i.efficiency) }
+    or { "iosys-gui.condenser-info-sun", U.game_number(i.sun) }
+  local leaves = { "iosys-gui.condenser-info-leaves", U.game_number(i.leaf_mw), i.leaves }
+  local activity = { "iosys-gui.condenser-info-activity", hot(tostring(i.activity)) }
   -- the water it needs a second (what to supply), and a red "not enough water" beside it while it gets less
   local water = { "iosys-gui.condenser-info-water", U.game_number(i.water_use) }
   -- (and, while its activity is down, what it needs when fully alive: only when the two numbers read differently)
@@ -1881,15 +1871,46 @@ local function fill_condenser(frame, rec)
   if i.water_short then
     water = { "", water, "  ", T.DOT.red, " ", { i.dry and "iosys-gui.chelios-state-dry" or "iosys-gui.condenser-info-water-short" } }
   end
-  label(keep, water)
   local cannons = { "iosys-gui.condenser-info-cannons", i.cannons, i.cannon_limit }
   if (i.virtual or 0) > 0 then cannons = { "", cannons, " ", { "iosys-gui.condenser-info-virtual", i.virtual } } end
-  label(keep, cannons)
-  -- what its second sun does, while it is up
-  local up = SU.info_lines(rec)
-  if up then
+  local up = SU.info_lines(rec) -- (what its second sun does, while it is up)
+  local function sun_box()
+    if not up then return end
     local box = section(frame)
     for _, line in ipairs(up) do label(box, line) end
+  end
+  if i.linked then
+    -- Linked: what is the same for all of them first (making: photons, light, activity; firing: the
+    -- beam and the cannons; their second sun), then what is this condenser's own.
+    label(frame, { "iosys-gui.condenser-info-link", i.linked })
+    local make, fire = section(frame), section(frame)
+    label(make, { "iosys-gui.condenser-info-photons", i.link_photons, i.link_storage, hot(string.format("%.1f", i.link_rate)) })
+    label(make, { "iosys-gui.condenser-info-condense", hot(U.game_number(i.link_condense)), U.game_number(i.link_most) })
+    label(make, leaves)
+    label(make, sunlight)
+    label(make, activity)
+    label(fire, { "iosys-gui.condenser-info-link-bonus", i.link_bonus })
+    label(fire, beam)
+    if sun then label(fire, { "iosys-gui.condenser-info-second-sun", sun }) end
+    label(fire, cannons)
+    sun_box()
+    label(frame, { "iosys-gui.condenser-info-own" })
+    local own = section(frame)
+    label(own, own_photons)
+    label(own, own_condense)
+    label(own, water)
+  else
+    local store, light, keep = section(frame), section(frame), section(frame)
+    label(store, own_photons)
+    label(store, beam)
+    if sun then label(store, { "iosys-gui.condenser-info-second-sun", sun }) end
+    label(light, own_condense)
+    label(light, leaves)
+    label(light, sunlight)
+    label(keep, activity)
+    label(keep, water)
+    label(keep, cannons)
+    sun_box()
   end
   -- what the platform's cannons have done (the game counts it on each cannon)
   local kills, dealt = 0, 0
