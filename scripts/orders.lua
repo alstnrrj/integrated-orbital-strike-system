@@ -307,12 +307,14 @@ function O.gone(target)
 end
 
 -- Fires as many of the order's remaining targets as possible right now.
-function O.process(order)
+-- (pass, wake_key: from the queue -- O.process_all -- so that the orders of one pass share what the
+-- weapon counted; an order given just now has none)
+function O.process(order, pass, wake_key)
   local def = W.get(order.weapon)
   local fired = 0
   local remaining = #order.targets - order.next + 1
   -- what the weapon counts once per pass (bombarders and their ammo), then keeps up to date shot by shot
-  local ctx = def.context and def.context(order) or nil
+  local ctx = def.context and def.context(order, pass, wake_key) or nil
   while order.next <= #order.targets do
     local target = order.targets[order.next]
     if target.want and O.gone(target) then
@@ -349,6 +351,7 @@ end
 
 function O.process_all()
   storage.queue_wake = storage.queue_wake or {}
+  local tick = game.tick
   for force_index, planets in pairs(storage.queues) do
     local force = game.forces[force_index]
     for planet, orders in pairs(planets) do
@@ -356,15 +359,26 @@ function O.process_all()
       -- weapons that look whether anything could fire before their orders are processed (once per
       -- planet and weapon; nil: not looked yet)
       local asleep = {}
+      -- what the orders of this pass share (each weapon's context), and the key of what sleeps here
+      local pass, wake_key = {}, force_index .. ":" .. planet
       for _, order in pairs(orders) do
         local def = W.get(order.weapon)
         if O.paused(order) then
           order.status = "paused"
         elseif def.asleep and force then
-          if asleep[order.weapon] == nil then asleep[order.weapon] = def.asleep(force, planet, force_index .. ":" .. planet) end
-          if not asleep[order.weapon] then O.process(order) end
+          if asleep[order.weapon] == nil then asleep[order.weapon] = def.asleep(force, planet, wake_key) end
+          -- (asleep: no weapon could fire; order_asleep: none with what this order fires)
+          if not asleep[order.weapon] then
+            local sleeps, why
+            if def.order_asleep then sleeps, why = def.order_asleep(order, wake_key, tick) end
+            if not sleeps then
+              O.process(order, pass, wake_key)
+            elseif why then
+              order.status = why
+            end
+          end
         else
-          O.process(order)
+          O.process(order, pass, wake_key)
         end
         if order.status ~= "done" then keep[#keep + 1] = order end
       end

@@ -144,49 +144,95 @@ function K.ready_count(force, planet, ammo, quality)
 end
 
 -- Why nothing could fire: the most useful reason for the player.
-local function blocked_reason(list, ammo, quality)
+-- (looked at once for a pass -- ctx.seen -- and kept right as its droppers fire: K.fire)
+local function blocked_reason(ctx, ammo, quality)
+  local list = ctx.list
   if #list == 0 then return "no-weapon" end
-  local seen = {}
-  for _, b in pairs(list) do seen[K.status(b, ammo, quality)] = true end
+  local seen = ctx.seen
+  if not seen then
+    seen = {}
+    for _, b in pairs(list) do seen[K.status(b, ammo, quality)] = true end
+    ctx.seen = seen
+  end
   if seen["cooldown"] then return "cooldown" end
   if seen["no-power"] then return "no-power" end
   return "no-ammo"
 end
 
--- Ready bombarders of an order with the ammo they hold, counted once.
+-- Ready bombarders of an order with the ammo they hold, counted once: { list (all of them over the
+-- planet), cands = { { b, n (rods of the order's kind), si (its surface) } } (as K.status says
+-- "ready": the list holds only those in orbit) }. The cooldown is looked at first (it costs
+-- nothing, the rods inside do: most droppers are cooling down most of the time), and the rods are
+-- read once. wake: when to look again if there are no candidates (the first cooldown to end, or in
+-- a second: rods put in raise no event).
+local WAKE_MAX = 60 -- ticks
 function K.context(order)
   local force = game.forces[order.force_index]
   local list = R.bombarders_in_orbit(force, order.planet)
   local cands = {}
+  local tick = game.tick
+  local ammo, quality = order.ammo, order.quality
+  local need = S.KINETIC.energy_per_shot - 1
+  local soonest
   for _, b in pairs(list) do
-    if K.status(b, order.ammo, order.quality) == "ready" then
-      local per = K.contents(b)[order.ammo] or {}
-      local n = 0
-      if order.quality then n = per[order.quality] or 0 else for _, c in pairs(per) do n = n + c end end
-      cands[#cands + 1] = { b = b, n = n }
+    local cool = b.cooldown_until or 0
+    if tick < cool then
+      if not soonest or cool < soonest then soonest = cool end
+    else
+      local per = K.contents(b)[ammo]
+      if per then
+        local n = 0
+        if quality then n = per[quality] or 0 else for _, c in pairs(per) do n = n + c end end
+        local e = b.entity
+        if n > 0 and (b.infinite or e.energy >= need) then
+          cands[#cands + 1] = { b = b, n = n, si = e.surface.index }
+        end
+      end
     end
   end
-  return { list = list, cands = cands }
+  return { list = list, cands = cands, wake = math.min(soonest or math.huge, tick + WAKE_MAX) }
+end
+
+-- The same context for the next order of the same pass with the same rod: as if looked at anew.
+-- The droppers that fired are out (c.out: cooling down now), those that fired another rod for an
+-- order in between too; a test dropper is one again when it has no cooldown set (it fires as often
+-- as its window says for each order).
+function K.context_again(ctx)
+  local tick = game.tick
+  for _, c in pairs(ctx.cands) do
+    if not c.out then
+      if tick < (c.b.cooldown_until or 0) then
+        c.out = true
+        ctx.seen = nil -- (not by this context's own shots: why the next one waits is looked at anew)
+      elseif c.b.infinite then
+        c.used, c.rest = nil, nil
+      end
+    end
+  end
+  return ctx
 end
 
 -- Bombarders on the preferred platform first, then the one with the most of this ammo left.
+-- (those that fired stay in the list, marked: the order of the others is what a new look would give)
 local function take_candidate(ctx, pref)
-  local best_i, best
-  for i, c in pairs(ctx.cands) do
-    if c.b.entity.valid then
-      local on_pref = pref and c.b.entity.surface.index == pref
+  local best
+  local best_pref, best_n
+  for _, c in pairs(ctx.cands) do
+    if not c.out and not c.rest then
+      local on_pref = pref and c.si == pref
       local better = not best
-        or (on_pref and not best.pref)
-        or (on_pref == best.pref and c.n > best.n)
-      if better then best_i, best = i, { n = c.n, pref = on_pref, c = c } end
+        or (on_pref and not best_pref)
+        or (on_pref == best_pref and c.n > best_n)
+      if better then best, best_pref, best_n = c, on_pref, c.n end
     end
   end
-  if not best_i then return nil end
+  if not best then return nil end
   -- a test bombarder stays a candidate: it can fire again in the same pass, as often as its window says
-  local c = best.c
+  local c = best
   c.used = (c.used or 0) + 1
-  if not c.b.infinite or c.used >= K.test_shots(c.b) then table.remove(ctx.cands, best_i) end
-  return c.b
+  if not c.b.infinite then c.out = true
+  elseif c.used >= K.test_shots(c.b) then c.rest = true end
+  return c.b, c
 end
 
 -- Fall time of a rod from this bombarder (better quality falls faster).
@@ -199,7 +245,7 @@ end
 function K.max_flight(ctx)
   local f = 0
   for _, c in pairs(ctx.cands) do
-    if c.b.entity.valid then f = math.max(f, K.flight(c.b)) end
+    if not c.out and not c.rest and c.b.entity.valid then f = math.max(f, K.flight(c.b)) end
   end
   return f > 0 and f or S.KINETIC.flight
 end
@@ -269,9 +315,9 @@ end
 function K.fire(order, target, ctx, impact_at)
   ctx = ctx or K.context(order)
   local list = ctx.list
-  local best = take_candidate(ctx, order.pref_surface)
+  local best, cand = take_candidate(ctx, order.pref_surface)
   for _, b in pairs({ best }) do
-    if b then
+    if b and b.entity.valid then
       local contents = K.contents(b)
       local q = pick_quality(contents, order.ammo, order.quality)
       local inv = b.entity.get_inventory(defines.inventory.turret_ammo)
@@ -305,6 +351,10 @@ function K.fire(order, target, ctx, impact_at)
         elseif R.bombarder_test(b).cooldown > 0 then
           b.cooldown_until = at + math.ceil(b.test.cooldown * 60)
         end
+        -- (why the next one waits, were it looked at now: this one is cooling down, unless that was
+        -- its last rod of the kind -- K.status says "no-ammo" before "cooldown")
+        if ctx.seen and game.tick < (b.cooldown_until or 0) and (b.infinite or cand.n > 1) then ctx.seen["cooldown"] = true end
+        if not b.infinite then cand.n = cand.n - 1 end
         local l = {
           tick = at, b = b, flight = flight,
           strike = {
@@ -341,7 +391,7 @@ function K.fire(order, target, ctx, impact_at)
       end
     end
   end
-  return false, blocked_reason(list, order.ammo, order.quality)
+  return false, blocked_reason(ctx, order.ammo, order.quality)
 end
 
 -- Whether another rod lands near this one within the next second (then the echo waits for it).
@@ -711,7 +761,37 @@ function KD.parts_at(force, planet, shot, d)
   return S.rod_parts(S.AMMO[shot], d, 1 + force.get_ammo_damage_modifier(S.AMMO_CATEGORY_KINETIC))
 end
 -- bombarders and their ammo are counted once per pass, then kept up to date shot by shot
-function KD.context(order) return K.context(order) end
+-- (pass: what the orders of one pass of the queue over a planet share -- orders of the same rod
+-- look at the droppers once. Without it, an order given just now: looked at anew)
+local function rod_key(order) return tostring(order.ammo) .. "/" .. tostring(order.quality) end
+function KD.context(order, pass, wake_key)
+  if not pass then return K.context(order) end
+  local key = "kinetic/" .. rod_key(order)
+  local ctx = pass[key]
+  if ctx then return K.context_again(ctx) end
+  ctx = K.context(order)
+  pass[key] = ctx
+  -- no dropper ready with this rod: its orders are not looked at again until one may be
+  -- (KD.order_asleep), and wait for the reason found now
+  if #ctx.cands == 0 and wake_key then
+    local k = wake_key .. "/" .. rod_key(order)
+    storage.queue_wake[k] = ctx.wake
+    storage.queue_why = storage.queue_why or {}
+    storage.queue_why[k] = blocked_reason(ctx, order.ammo, order.quality)
+  end
+  return ctx
+end
+-- Whether the order's rod has no ready dropper for now (found by an earlier look), and why.
+function KD.order_asleep(order, wake_key, tick)
+  local k = wake_key .. "/" .. rod_key(order)
+  if (storage.queue_wake[k] or 0) > tick then
+    -- (a carpet strike counts its rows from the first look at it, fired or not: KD.fire)
+    local target = order.targets[order.next]
+    if target and target.delay and not order.t0 then order.t0 = tick + S.KINETIC.flight end
+    return true, storage.queue_why and storage.queue_why[k]
+  end
+  return false
+end
 
 -- carpet strikes: each rod lands at the order's start plus its row delay
 function KD.fire(order, target, salvo_index, salvo_size, ctx)
@@ -726,7 +806,6 @@ end
 -- Waiting rod orders over a planet are only looked at when some bombarder there could fire. When
 -- none can, the next look is when the first cooldown ends, or in a second at the latest (rods put
 -- in by inserters, robots or other mods raise no event).
-local WAKE_MAX = 60 -- ticks
 function KD.asleep(force, planet, key)
   local wake = storage.queue_wake
   if (wake[key] or 0) > game.tick then return true end
