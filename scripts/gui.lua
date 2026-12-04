@@ -1862,7 +1862,8 @@ local function fill_condenser(frame, rec)
   local sunlight = i.efficiency > 1.005 and { "iosys-gui.condenser-info-sun-bonus", U.game_number(i.sun), string.format("%.2f", i.efficiency) }
     or { "iosys-gui.condenser-info-sun", U.game_number(i.sun) }
   local leaves = { "iosys-gui.condenser-info-leaves", U.game_number(i.leaf_mw), i.leaves }
-  local activity = { "iosys-gui.condenser-info-activity", hot(tostring(i.activity)) }
+  -- (overgrown: the overgrown cheliophyll's icon instead of the activity signal's)
+  local activity = { i.over and "iosys-gui.condenser-info-activity-over" or "iosys-gui.condenser-info-activity", hot(tostring(i.activity)) }
   -- the water it needs a second (what to supply), and a red "not enough water" beside it while it gets less
   local water = { "iosys-gui.condenser-info-water", U.game_number(i.water_use) }
   -- (and, while its activity is down, what it needs when fully alive: only when the two numbers read differently)
