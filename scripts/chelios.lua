@@ -436,14 +436,15 @@ end
 function CH.light(rec) return light_on(rec.entity.surface) end
 
 -- The light of the leaves in that orbit (MW): this condenser's part of what its link's leaves gather
--- (by its share of what the link's condensers condense at the most), and what it condenses at the
--- most (the leaves' power as panels on the ground up to its quality's S.leaf_cap, in that sunlight).
+-- (by its share of what the link's condensers condense at the most; times 1 + its neighbour bonus),
+-- and what it condenses at the most (the leaves' power as panels on the ground up to its quality's
+-- S.leaf_cap, in that sunlight).
 function CH.leaf_light(rec)
   local e = rec.entity
   local sun = CH.light(rec)
   local k = sun / 100 * (e.surface.solar_power_multiplier or 1)
   local link = L.of(rec)
-  local power = link and not rec.stopped and (link.leaf_power or 0) * (rec.share or 0) or 0
+  local power = link and not rec.stopped and (link.leaf_power or 0) * (rec.share or 0) * (1 + (link.bonus or 0)) or 0
   return power * 60 / 1e6 * k, S.leaf_cap(e.quality.level) * k
 end
 
@@ -1339,7 +1340,7 @@ function CH.info(rec)
   -- (and the photons they hold of what they can, what they condense of the light and at the most)
   local leaf_mw, link_rate, link_photons, link_storage, link_condense, link_most = gathered, 0, 0, 0, 0, 0
   if link and not rec.infinite then
-    leaf_mw = rec.stopped and 0 or (link.leaf_power or 0) * 60 / 1e6 * sun / 100 * (e.surface.solar_power_multiplier or 1)
+    leaf_mw = rec.stopped and 0 or (link.leaf_power or 0) * (1 + (link.bonus or 0)) * 60 / 1e6 * sun / 100 * (e.surface.solar_power_multiplier or 1)
     for _, r in ipairs(L.recs(link)) do
       if not r.stopped then
         local g, m = CH.leaf_light(r)
@@ -1384,6 +1385,7 @@ function CH.info(rec)
     -- strength (nil alone); stopped: fallen off the platform's running link
     linked = link and (link.count or 1) > 1 and link.count or nil,
     link_bonus = link and link.running and math.floor((link.bonus or 0) * 100 + 0.5) or 0,
+    link_cannons = link and link.running and L.cannon_bonus(e.surface.index) or 0, -- (cannons the bonus adds)
     stopped = rec.stopped == true, link_rate = link_rate,
     link_photons = math.floor(link_photons + 0.5), link_storage = math.floor(link_storage + 0.5),
     link_condense = link_condense, link_most = link_most,

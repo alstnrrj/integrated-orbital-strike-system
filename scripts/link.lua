@@ -5,7 +5,7 @@
 -- activity, its second sun and settings, its beam strength and its cannons (scripts/chelios.lua,
 -- scripts/sun.lua); each condenser only does what the game does for each machine (its boxes, its
 -- power). Each living condenser beside another living one of its link adds C.link_bonus to its own
--- beam strength. From the second on, one can only be built against another (ghosts count as
+-- beam strength (the neighbour bonus), and the link's leaves gather as much more light. From the second on, one can only be built against another (ghosts count as
 -- neighbours, so a blueprint can be built in any order). When a platform's condensers fall apart
 -- (one mined or destroyed between them), only the part with the most living condensers goes on (the
 -- older one when equal); the others stop until they are joined again.
@@ -249,8 +249,10 @@ local function rebuild(index)
         end
       end
     end
-    link.cap = cap
-    link.bonus = base > 0 and cap / base - 1 or 0 -- (what standing together adds to the beam's strength)
+    link.cap, link.base = cap, base
+    -- the neighbour bonus: what standing together adds to the beam's strength, and as much to the
+    -- light its leaves gather (scripts/chelios.lua CH.leaf_light)
+    link.bonus = base > 0 and cap / base - 1 or 0
     link.stale = true -- (its second sun's halo is drawn again where its middle is now)
     now[#now + 1] = link
   end
@@ -305,6 +307,14 @@ function L.cannon_limit(index)
   local link = L.running(index)
   if not (link and link.cap > 0) then return S.max_cannons(0) end
   return math.max(math.ceil(link.cap / C.cannon_rate - 1e-9), link.floor)
+end
+
+-- Cannons the neighbour bonus adds to that (what the limit would be with the beam's strength without it).
+function L.cannon_bonus(index)
+  local link = L.running(index)
+  if not (link and link.cap > 0 and (link.base or 0) > 0) then return 0 end
+  local without = math.max(math.ceil(link.base / C.cannon_rate - 1e-9), link.floor)
+  return math.max(0, L.cannon_limit(index) - without)
 end
 
 -- The living condensers' records of a link (those still there).

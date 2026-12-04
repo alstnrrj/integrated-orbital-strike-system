@@ -1885,13 +1885,20 @@ local function fill_condenser(frame, rec)
     -- Linked: what is the same for all of them first (making: photons, light, activity; firing: the
     -- beam and the cannons; their second sun), then what is this condenser's own.
     label(frame, { "iosys-gui.condenser-info-link", i.linked })
+    -- what standing side by side adds (none: no box)
+    if i.link_bonus > 0 then
+      label(frame, { "iosys-gui.condenser-info-neighbour" })
+      local bonus = section(frame)
+      label(bonus, { "iosys-gui.condenser-info-link-light", i.link_bonus })
+      label(bonus, { "iosys-gui.condenser-info-link-bonus", i.link_bonus })
+      if i.link_cannons > 0 then label(bonus, { "iosys-gui.condenser-info-link-cannons", i.link_cannons }) end
+    end
     local make, fire = section(frame), section(frame)
     label(make, { "iosys-gui.condenser-info-photons", i.link_photons, i.link_storage, hot(string.format("%.1f", i.link_rate)) })
     label(make, { "iosys-gui.condenser-info-condense", hot(U.game_number(i.link_condense)), U.game_number(i.link_most) })
     label(make, leaves)
     label(make, sunlight)
     label(make, activity)
-    label(fire, { "iosys-gui.condenser-info-link-bonus", i.link_bonus })
     label(fire, beam)
     if sun then label(fire, { "iosys-gui.condenser-info-second-sun", sun }) end
     label(fire, cannons)
