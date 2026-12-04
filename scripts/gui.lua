@@ -1851,7 +1851,7 @@ local function fill_condenser(frame, rec)
   local function hot(text) return i.over and { "", "[color=255,110,60]", text, "[/color]" } or text end
   -- "[now/most] +gathered/s" in one line (a test condenser's: never runs out)
   local own_photons = i.infinite and { "iosys-gui.condenser-info-photons", "∞", "∞", "∞" }
-    or { "iosys-gui.condenser-info-photons", i.photons, i.storage, hot(string.format("%.1f", i.rate)) }
+    or { "iosys-gui.condenser-info-photons", U.game_number(i.photons), U.game_number(i.storage), hot(string.format("%.1f", i.rate)) }
   local own_condense = { "iosys-gui.condenser-info-condense", hot(U.game_number(i.condense_mw)), U.game_number(i.condense_max) }
   -- "(now/most)/s": what its cannons make of what its link gives a beam at the most
   local beam = i.beam_cap and { "iosys-gui.condenser-info-beam-cap", U.game_number(i.beam_rate), U.game_number(i.beam_cap), U.game_number(i.beam_dps) }
@@ -1876,6 +1876,15 @@ local function fill_condenser(frame, rec)
   end
   local cannons = { "iosys-gui.condenser-info-cannons", i.cannons, i.cannon_limit }
   if (i.virtual or 0) > 0 then cannons = { "", cannons, " ", { "iosys-gui.condenser-info-virtual", i.virtual } } end
+  -- what the platform's cannons have done (the game counts it on each cannon): with the cannons'
+  -- line while linked (it is the platform's, not this condenser's), its own box at the end alone
+  local kills, dealt = 0, 0
+  local surface = rec.entity.surface
+  for _, k in pairs(storage.cannons or {}) do
+    local c = k.entity
+    if c.valid and c.surface == surface then kills, dealt = kills + c.kills, dealt + c.damage_dealt end
+  end
+  local record = { "iosys-gui.info-kills", kills, U.game_number(dealt) }
   local up = SU.info_lines(rec) -- (what its second sun does, while it is up)
   local function sun_box()
     if not up then return end
@@ -1886,16 +1895,16 @@ local function fill_condenser(frame, rec)
     -- Linked: what is the same for all of them first (making: photons, light, activity; firing: the
     -- beam and the cannons; their second sun), then what is this condenser's own.
     label(frame, { "iosys-gui.condenser-info-link", i.linked })
-    -- what standing side by side adds (none: no box)
+    -- what standing side by side adds, on average over the link (none: no box)
     if i.link_bonus > 0 then
-      label(frame, { "iosys-gui.condenser-info-neighbour" })
       local bonus = section(frame)
+      label(bonus, { "iosys-gui.condenser-info-neighbour" })
       label(bonus, { "iosys-gui.condenser-info-link-light", i.link_bonus })
       label(bonus, { "iosys-gui.condenser-info-link-bonus", i.link_bonus })
       if i.link_cannons > 0 then label(bonus, { "iosys-gui.condenser-info-link-cannons", i.link_cannons }) end
     end
     local make, fire = section(frame), section(frame)
-    label(make, { "iosys-gui.condenser-info-photons", i.link_photons, i.link_storage, hot(string.format("%.1f", i.link_rate)) })
+    label(make, { "iosys-gui.condenser-info-photons", U.game_number(i.link_photons), U.game_number(i.link_storage), hot(string.format("%.1f", i.link_rate)) })
     label(make, { "iosys-gui.condenser-info-condense", hot(U.game_number(i.link_condense)), U.game_number(i.link_most) })
     label(make, leaves)
     label(make, sunlight)
@@ -1903,6 +1912,7 @@ local function fill_condenser(frame, rec)
     label(fire, beam)
     if sun then label(fire, { "iosys-gui.condenser-info-second-sun", sun }) end
     label(fire, cannons)
+    label(fire, record)
     sun_box()
     label(frame, { "iosys-gui.condenser-info-own" })
     local own = section(frame)
@@ -1921,15 +1931,8 @@ local function fill_condenser(frame, rec)
     label(keep, water)
     label(keep, cannons)
     sun_box()
+    label(section(frame), record)
   end
-  -- what the platform's cannons have done (the game counts it on each cannon)
-  local kills, dealt = 0, 0
-  local surface = rec.entity.surface
-  for _, k in pairs(storage.cannons or {}) do
-    local c = k.entity
-    if c.valid and c.surface == surface then kills, dealt = kills + c.kills, dealt + c.damage_dealt end
-  end
-  label(section(frame), { "iosys-gui.info-kills", kills, U.game_number(dealt) })
 end
 
 -- The photon cannon's panel: its state (as its status line shows it), its photons, its power and
@@ -1949,7 +1952,7 @@ local function fill_cannon(frame, k)
   label(fire, { "iosys-gui.cannon-info-efficiency", math.floor(eff * 100 + 0.5), use })
   label(take, { "iosys-gui.cannon-info-photons", U.game_number(math.floor(e.get_fluid_count(S.PHOTONS) + 0.5)), U.game_number(C.cannon_box) })
   label(take, { "iosys-gui.cannon-info-power", U.game_number(C.cannon_standby / 1e3), U.game_number(C.cannon_firing / 1e3) })
-  label(section(frame), { "iosys-gui.info-kills", e.kills, U.game_number(e.damage_dealt) })
+  -- (no record of its own: the condenser's panel has the platform's cannons' together)
 end
 
 -- The gazer's panel: its platform's radars, its gaze power (now / most) and how fast it comes
@@ -1990,12 +1993,9 @@ local function fill_gazer(frame, g)
   end
 end
 
--- "[bolt] 660 + 495 electric" (base damage + the research bonus; no "+" without a bonus)
+-- "[bolt] 1.16k electric": the damage with the research bonus in it (the bonus window has the bonus)
 local function damage_text(icon, base, bonus)
-  local electric = { "damage-type-name.electric" }
-  local extra = base * bonus
-  if extra >= 0.5 then return { "iosys-gui.info-damage-bonus", icon, U.game_number(base), U.game_number(extra), electric } end
-  return { "iosys-gui.info-damage-value", icon, U.game_number(base), electric }
+  return { "iosys-gui.info-damage-value", icon, U.game_number(base * (1 + bonus)), { "damage-type-name.electric" } }
 end
 
 local function fill_core(frame, c)
@@ -2016,7 +2016,7 @@ local function fill_core(frame, c)
   end
   label(strike_box, { "iosys-gui.info-damage", dmg })
   -- bolts it can call down now
-  local function bolts(icon, n, max) return icon .. " " .. (T.endless(c) and "∞" or (n .. "/" .. max)) end
+  local function bolts(icon, n, max) return icon .. " " .. (T.endless(c) and "∞" or ("[" .. n .. "/" .. max .. "]")) end
   local most = T.max_bolts(c)
   local b = bolts("[img=iosys-bolt-blue]", T.stored_bolts(c), most)
   if red then b = b .. "  " .. bolts("[img=iosys-bolt-red]", T.stored_bolts(c, "red"), math.floor(most / S.RED.energy)) end

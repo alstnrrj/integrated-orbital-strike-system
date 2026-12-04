@@ -158,34 +158,9 @@ local function check_demolisher_research()
   end
 end
 
--- Factoriopedia shows in red what a force has not unlocked, and the game unlocks only what a
--- research's recipes make. What no recipe makes is unlocked here: the test buildings from the
--- start, the rest with the research it belongs to (locked again when that is reversed). An ammo
--- item unlocks its ammo category with it.
-local UNLOCKS = {
-  { nil, {
-    { "item", S.INF_CORE }, { "entity", S.INF_CORE }, { "item", S.INF_GAZER }, { "entity", S.INF_GAZER },
-    { "item", S.INF_CONDENSER }, { "entity", S.INF_CONDENSER },
-  } },
-  { S.TECH_BASE, { { "item", S.DESIGNATOR } } },
-  { S.TECH_THUNDER, { { "item", S.THUNDER_DISPLAY } } },
-  { S.TECH_RED, { { "item", S.RED_DISPLAY } } },
-  { S.TECH_STORM, { { "entity", S.STORM_BOLT } } }, -- (the induced storm lightning, in the lightning collector's list)
-  { S.TECH_PREDICT, {
-    { "item", S.PREDICTOR }, { "entity", S.PREDICTOR }, { "entity", S.PREDICTOR_SITE }, { "entity", S.PREDICTOR_RAISE_SITE },
-  } },
-  { S.TECH_CHELIOS, {
-    { "item", S.PHOTONS_DISPLAY }, { "item", S.CHELIOPHYLL }, { "fluid", S.PHOTONS },
-    { "item", S.CONDENSER }, { "entity", S.CONDENSER }, { "entity", S.BODY_REPLACE },
-  } },
-}
-for name in pairs(S.INF_BOMBARDERS) do
-  local test = UNLOCKS[1][2]
-  test[#test + 1] = { "item", name }
-  test[#test + 1] = { "entity", name }
-end
+-- What no recipe makes: unlocked with its research (S.UNLOCKS; the test buildings from the start).
 local function unlock(force, tech_name)
-  for _, u in pairs(UNLOCKS) do
+  for _, u in pairs(S.UNLOCKS) do
     if tech_name == nil or u[1] == tech_name then
       local on = u[1] == nil or U.researched(force, u[1])
       for _, id in pairs(u[2]) do

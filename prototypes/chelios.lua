@@ -484,7 +484,7 @@ cannon.custom_tooltip_fields = {
   -- photons a second it passes at the most: what it adds to the beam's strength, times the cannons
   -- merged (each cannon in a merged beam passes the beam's strength; the condenser's supply caps it).
   -- The same for every quality: a better one takes fewer photons for it, the efficiency below
-  tip("photon-convert", { "iosys-tooltip.per-second-merged", num(C.cannon_rate) }),
+  tip("photon-convert", { "iosys-tooltip.plus-per-second-merged", num(C.cannon_rate) }),
   tip("photon-efficiency", efficiency(0), function(q) return efficiency(q.level or 0) end),
 }
 

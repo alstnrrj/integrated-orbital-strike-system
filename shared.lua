@@ -1082,4 +1082,39 @@ function S.weapon_name(weapon)
   return S.WEAPON_INFO[weapon].name
 end
 
+------------------------------------------------------------------------------------------------
+-- Factoriopedia shows in red what a force has not unlocked, and the game unlocks only what a
+-- research's recipes make. What no recipe makes is unlocked by control.lua: the test buildings from
+-- the start (research nil), the rest with the research it belongs to (locked again when that is
+-- reversed). An ammo item unlocks its ammo category with it. { research, { { type, name }, ... } }
+-- Anything new that no recipe makes goes here (tests/unlock_test.lua checks the items and fluids).
+------------------------------------------------------------------------------------------------
+S.UNLOCKS = {
+  { nil, {
+    { "item", S.INF_CORE }, { "entity", S.INF_CORE }, { "item", S.INF_GAZER }, { "entity", S.INF_GAZER },
+    { "item", S.INF_CONDENSER }, { "entity", S.INF_CONDENSER },
+  } },
+  { S.TECH_BASE, { { "item", S.DESIGNATOR } } },
+  { S.TECH_THUNDER, { { "item", S.THUNDER_DISPLAY } } },
+  { S.TECH_RED, { { "item", S.RED_DISPLAY } } },
+  { S.TECH_STORM, { { "entity", S.STORM_BOLT } } }, -- (the induced storm lightning, in the lightning collector's list)
+  { S.TECH_PREDICT, {
+    { "item", S.PREDICTOR }, { "entity", S.PREDICTOR }, { "entity", S.PREDICTOR_SITE }, { "entity", S.PREDICTOR_RAISE_SITE },
+  } },
+  { S.TECH_CHELIOS, {
+    { "item", S.PHOTONS_DISPLAY }, { "item", S.CHELIOPHYLL }, { "fluid", S.PHOTONS },
+    { "item", S.CONDENSER }, { "entity", S.CONDENSER }, { "entity", S.BODY_REPLACE },
+  } },
+  { S.TECH_ACCEL, {} }, -- (the accelerated rods' display items, below)
+}
+for name in pairs(S.INF_BOMBARDERS) do
+  local test = S.UNLOCKS[1][2]
+  test[#test + 1] = { "item", name }
+  test[#test + 1] = { "entity", name }
+end
+for _, rod in pairs(S.ACCEL.rods) do
+  local accel = S.UNLOCKS[#S.UNLOCKS][2]
+  accel[#accel + 1] = { "item", rod.item }
+end
+
 return S
