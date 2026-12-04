@@ -346,21 +346,16 @@ condenser.fluid_boxes = {
     pipe_picture = BOTTOM_ONLY, pipe_connections = { pipe(0, -3, "north"), pipe(0, 3, "south") } },
 }
 condenser.graphics_set = { animation = condenser_pictures(condenser_animation(nil, nil, true)) }
--- The game's own sounds: the nuclear reactor all the time (the complex lives on). The quiet, lowered
--- fusion reactor over it while condensing is the script's (iosys-condenser-hum below): the machine
--- condenses in one tick and waits, too short for its own working sound.
+-- Its sounds are the script's, from hidden beams in the middle of its link (below): the nuclear
+-- reactor all the time (the complex lives on) and the quiet, lowered fusion reactor over it while
+-- condensing. Not the machine's own working sound: it condenses in one tick and waits, and the game
+-- changing between its working and its idle sound at every craft crackled (heard with several
+-- linked, each getting a part of the light), as did the nearest two of many changing with the view.
 local REACTOR_SOUND = { variations = {
   { filename = "__base__/sound/nuclear-reactor-1.ogg", volume = 0.55 },
   { filename = "__base__/sound/nuclear-reactor-2.ogg", volume = 0.55 },
 } }
-condenser.working_sound = {
-  sound = REACTOR_SOUND,
-  idle_sound = REACTOR_SOUND,
-  use_doppler_shift = false,
-  max_sounds_per_prototype = 2,
-  fade_in_ticks = 4,
-  fade_out_ticks = 20,
-}
+condenser.working_sound = nil
 condenser.open_sound = { filename = "__base__/sound/open-close/reactor-open.ogg", volume = 1.0 }
 condenser.close_sound = { filename = "__base__/sound/open-close/reactor-close.ogg", volume = 1.0 }
 condenser.circuit_wire_max_distance = 9
@@ -557,7 +552,14 @@ data:extend({ {
   width = 0.5, damage_interval = 600, graphics_set = { beam = {} },
   working_sound = {
     sound = { filename = "__space-age__/sound/entity/fusion/fusion-reactor.ogg", volume = 0.12, speed = 0.65 },
-    fade_in_ticks = 8, max_sounds_per_prototype = 2, use_doppler_shift = false,
+    fade_in_ticks = 8, fade_out_ticks = 20, max_sounds_per_prototype = 2, use_doppler_shift = false,
+  },
+}, {
+  type = "beam", name = S.CONDENSER_REACTOR, hidden = true, flags = { "not-on-map" },
+  width = 0.5, damage_interval = 600, graphics_set = { beam = {} },
+  working_sound = {
+    sound = REACTOR_SOUND,
+    fade_in_ticks = 20, fade_out_ticks = 30, max_sounds_per_prototype = 2, use_doppler_shift = false,
   },
 } })
 

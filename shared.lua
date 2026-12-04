@@ -740,6 +740,7 @@ S.CANNON_GLOW = "iosys-chelios-cannon-glow" -- its light (an animation the scrip
 S.CANNON_BODY = "iosys-chelios-cannon-body" -- its moving body (drawn by the script while it has power)
 S.CANNON_COVER = "iosys-chelios-cannon-cover" -- its south cover, drawn by the script over that body
 S.CONDENSER_HUM = "iosys-condenser-hum"     -- hidden beam: the condenser's fusion sound while condensing
+S.CONDENSER_REACTOR = "iosys-condenser-reactor" -- hidden beam: the condenser's reactor sound while it lives
 S.CANNON_POWER = "iosys-chelios-cannon-power" -- hidden consumer on a cannon: its power draw
 S.PHOTONS = "iosys-superfluid-photons"
 S.LIGHT = "iosys-gathered-light"          -- hidden fluid: light the artificial leaves gathered

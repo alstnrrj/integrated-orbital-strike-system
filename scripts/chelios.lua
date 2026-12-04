@@ -815,7 +815,7 @@ end
 -- A condenser record goes: its link is worked out again (L.flush, on the next tick at the latest),
 -- and with it whose leaves are whose (CH.link_changed).
 local function forget(unit, rec)
-  destroy(rec.glow); destroy(rec.alt_text); destroy(rec.alt_text0); destroy(rec.alt_text2); destroy(rec.signal); destroy(rec.hum); destroy(rec.sun_light)
+  destroy(rec.glow); destroy(rec.alt_text); destroy(rec.alt_text0); destroy(rec.alt_text2); destroy(rec.signal); destroy(rec.hum); destroy(rec.reactor); destroy(rec.sun_light)
   destroy(rec.body); destroy(rec.flow); destroy(rec.ring); destroy(rec.feeder)
   destroy(rec.sun_halo); destroy(rec.sun_halo2); destroy(rec.sun_halo_w); destroy(rec.sun_halo2_w)
   storage.condensers[unit] = nil
@@ -839,7 +839,11 @@ function CH.link_changed(link)
   link.rate = rate
 end
 -- A link is no more: its leaves turn back (or become another link's: settle).
-function CH.link_gone(link) queue_leaves(link) end
+function CH.link_gone(link)
+  queue_leaves(link)
+  destroy(link.reactor); destroy(link.hum)
+  link.reactor, link.hum = nil, nil
+end
 L.on_change, L.on_gone = CH.link_changed, CH.link_gone
 
 function CH.on_removed(entity)
@@ -975,15 +979,43 @@ local function condenser_look(rec, state)
     destroy(rec.sun_light); rec.sun_light = nil
   end
   CH.in_step(rec)
-  local hum = state == "making"
-  if hum and not (rec.hum and rec.hum.valid) and prototypes.entity[S.CONDENSER_HUM] then
-    local p = e.position
-    rec.hum = e.surface.create_entity({ name = S.CONDENSER_HUM, position = p,
-      source_position = { p.x, p.y - 1 }, target_position = p })
-  elseif not hum and rec.hum then
-    destroy(rec.hum); rec.hum = nil
+end
+
+-- A sound kept on or off: a hidden beam at that place (its working sound plays while it is there).
+local function sound(holder, key, name, on, surface, x, y)
+  local b = holder[key]
+  if on then
+    if not (b and b.valid) and prototypes.entity[name] then
+      holder[key] = surface.create_entity({ name = name, position = { x, y },
+        source_position = { x, y - 1 }, target_position = { x, y } })
+    end
+  elseif b then
+    destroy(b); holder[key] = nil
   end
 end
+
+-- A link's sounds, once for all its condensers, from its middle: the reactor while one of them lives
+-- with power, the fusion hum while one is condensing. (One for each crackled: see the prototype.)
+local function link_sounds(link, recs)
+  local alive, making, surface, at = false, false, nil, nil
+  for _, rec in ipairs(recs) do
+    if rec.hum then destroy(rec.hum); rec.hum = nil end -- (a save from when each had its own)
+    if rec.entity.valid and not rec.dead then
+      surface, at = surface or rec.entity.surface, at or rec.entity.position
+      if not rec.no_power then alive = true end
+      if CH.state(rec) == "making" then making = true end
+    end
+  end
+  local x, y = link.cx or at and at.x, link.cy or at and at.y
+  if link.sound_x ~= x or link.sound_y ~= y then -- (its middle moved)
+    destroy(link.reactor); destroy(link.hum)
+    link.reactor, link.hum, link.sound_x, link.sound_y = nil, nil, x, y
+  end
+  if not (surface and x) then alive, making = false, false end
+  sound(link, "reactor", S.CONDENSER_REACTOR, alive, surface, x, y)
+  sound(link, "hum", S.CONDENSER_HUM, making, surface, x, y)
+end
+CH.link_sounds = link_sounds
 
 CH.condenser_look = condenser_look
 
@@ -1118,6 +1150,8 @@ local function update_test(rec)
   if room > 0 then e.insert_fluid({ name = S.PHOTONS, amount = room }) end
   rec.photons = e.get_fluid_count(S.PHOTONS)
   show(rec)
+  local p = e.position
+  sound(rec, "reactor", S.CONDENSER_REACTOR, true, e.surface, p.x, p.y)
 end
 
 -- One condenser of a link, before the link's water: its power, what it made against its light, its
@@ -1177,7 +1211,7 @@ end
 -- dt: seconds since the last update.
 function CH.update_link(link, dt)
   local recs = L.recs(link)
-  if not recs[1] then link.rate = 0; return end
+  if not recs[1] then link.rate = 0; link_sounds(link, recs); return end
   for _, rec in ipairs(recs) do update_machine(rec, dt) end
   feed(link, recs)
   local a = link.activity
@@ -1221,6 +1255,7 @@ function CH.update_link(link, dt)
           end
         end
         link.rate = 0
+        link_sounds(link, {})
         return
       end
     end
@@ -1234,6 +1269,7 @@ function CH.update_link(link, dt)
     show(rec)
   end
   link.rate = rate
+  link_sounds(link, recs)
 end
 
 -- One condenser's link updated (its test condenser by itself). dt: seconds since the last update.
