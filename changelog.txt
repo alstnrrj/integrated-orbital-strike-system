@@ -5,7 +5,7 @@ Date: 2026-12-02
     - Added Impact rod induced acceleration research: thunderstrike inductor cores can accelerate a K.O.M.E.T. single shot to fall faster and hit much harder.
     - Added Cheliophyll overgrowth research: feeding overgrown cheliophyll to a C.H.E.L.I.O.S. photon condenser raises its cheliophyll activity up to 300%, at a steep cost in water.
     - Thunderstrike inductor cores are no longer limited to one per platform; each coil links to only one core.
-    - C.H.E.L.I.O.S. photon condensers are no longer limited to one per platform: built side by side they link and work as one, with a 25% neighbour bonus to light collection efficiency and the beam strength limit for each linked neighbour.
+    - C.H.E.L.I.O.S. photon condensers are no longer limited to one per platform: built side by side they link and work as one, with a 25% neighbour bonus to light collection efficiency and the beam strength limit for each linked neighbour, allowing more photon cannons.
   Warning:
     - Thunderstrike inductor cores are now turrets: updating resets their charge, thunderstorm induction settings and circuit wires.
   Changes:
