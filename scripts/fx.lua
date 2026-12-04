@@ -550,17 +550,18 @@ function FX.accel_residual(surface, pos, a)
   if not (x and seen(surface, pos)) then return end
   local area = a.core_radius * Rs.area
   local scale = area * 2 * 2 / LIGHT_SPRITE_TILES
-  local c = x.glow_color
-  for _, l in ipairs(Rs.glow) do
-    local b = l.bright
+  local c, G = x.glow_color, Rs.glow
+  local b = G.bright / G.layers -- (each layer as bright; layer i ends when the glow has cooled to 1 - i / layers)
+  for i = 1, G.layers do
+    local ttl = Rs.delay + math.max(1, math.floor(G.ticks * (1 - (1 - i / G.layers) ^ (1 / G.curve)) + 0.5))
     rendering.draw_sprite({
       sprite = "utility/light_medium", target = pos, surface = surface,
       x_scale = scale, y_scale = scale, tint = { c[1] * b, c[2] * b, c[3] * b, 0 },
-      render_layer = "air-object", time_to_live = Rs.delay + l.ttl,
+      render_layer = "air-object", time_to_live = ttl,
     })
     rendering.draw_light({
       sprite = "utility/light_medium", target = pos, surface = surface,
-      scale = scale, intensity = b * 3, color = c, time_to_live = Rs.delay + l.ttl,
+      scale = scale, intensity = b * 3, color = c, time_to_live = ttl,
     })
   end
   storage.fx_queue = storage.fx_queue or {}

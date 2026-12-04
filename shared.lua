@@ -564,7 +564,9 @@ S.ACCEL = {
     rate_end = 2,     -- at the end                                             the wider ground)
     long = { 3, 7 },  -- tiles a strand is long for the tungsten rod (its core radius 20), a smaller rod's as much smaller
     strand_ticks = 12,
-    glow = { { ttl = 60, bright = 0.2 }, { ttl = 120, bright = 0.15 }, { ttl = 198, bright = 0.12 } },
+    -- the glow: layers of light that end one after another, so it cools as the sample's (1 - t)^curve without
+    -- being changed every tick (3 layers first: it went out in steps; user, 2026-12-05: smoother and fainter)
+    glow = { layers = 12, bright = 0.28, curve = 1.6, ticks = 198 },
   },
   rods = {
     ["iosys-tungsten-impact-rod"] = {
