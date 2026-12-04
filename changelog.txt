@@ -14,7 +14,7 @@ Date: 2026-12-02
     - Demolishers glow as C.H.E.L.I.O.S. beams heat them.
   Changes:
     - Clearer and more concise tooltips, research descriptions and tips.
-    - New technology pictures, icons and sounds; touched up thunderstrike inductor core graphics.
+    - New technology pictures, icons and sounds.
     - Impact rod shockwaves are now round and coloured for each planet.
     - K.O.M.E.T. area strikes now fall row by row.
     - C.H.E.L.I.O.S. hunt renamed to selective strike.
