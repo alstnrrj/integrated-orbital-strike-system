@@ -1345,6 +1345,8 @@ function CH.info(rec)
     photons = math.floor((rec.photons or 0) + 0.5), storage = math.floor(CH.capacity(rec) + 0.5), rate = rec.blocked and 0 or rec.rate or 0,
     -- the beam at its strongest: photons a second, and their damage a second with the research
     beam_rate = beam_rate, beam_dps = CH.beam_dps(e.force, beam_rate),
+    -- (and the most its link gives a beam; none with a test condenser's cannons: no limit)
+    beam_cap = virtual == 0 and L.cap(e.surface.index) or nil,
     -- the leaves' light in this sunlight (as panels), and what of it the condenser condenses now and at the most
     leaves = link and not rec.stopped and #(link.leaves or {}) or 0, leaf_mw = leaf_mw, condense_mw = rec.dead and 0 or math.min(gathered, most) * rec.activity, condense_max = most,
     sun = sun, efficiency = efficiency, activity = pct(rec.activity),

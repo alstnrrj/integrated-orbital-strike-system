@@ -1853,7 +1853,9 @@ local function fill_condenser(frame, rec)
   local own_photons = i.infinite and { "iosys-gui.condenser-info-photons", "∞", "∞", "∞" }
     or { "iosys-gui.condenser-info-photons", i.photons, i.storage, hot(string.format("%.1f", i.rate)) }
   local own_condense = { "iosys-gui.condenser-info-condense", hot(U.game_number(i.condense_mw)), U.game_number(i.condense_max) }
-  local beam = { "iosys-gui.condenser-info-beam", U.game_number(i.beam_rate), U.game_number(i.beam_dps) }
+  -- "(now/most)/s": what its cannons make of what its link gives a beam at the most
+  local beam = i.beam_cap and { "iosys-gui.condenser-info-beam-cap", U.game_number(i.beam_rate), U.game_number(i.beam_cap), U.game_number(i.beam_dps) }
+    or { "iosys-gui.condenser-info-beam", U.game_number(i.beam_rate), U.game_number(i.beam_dps) }
   -- its second sun when something stands in its way (while it is up: its own box below)
   local sun = rec.sun and rec.sun.state ~= "up" and SU.state_text(rec)
   -- the rich light bonus only when there is one (x1.00 next to Nauvis's 300% looked wrong)
