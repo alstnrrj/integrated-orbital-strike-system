@@ -1047,6 +1047,11 @@ CH.link_sounds = link_sounds
 CH.condenser_look = condenser_look
 
 -- The status line in its window and the alt-mode text.
+local ALT_SHORT = {
+  ["chelios-state-full"] = "chelios-alt-full",
+  ["chelios-state-waiting"] = "chelios-alt-waiting",
+  ["chelios-state-no-power"] = "chelios-alt-no-power",
+}
 local function show(rec)
   local e = rec.entity
   condenser_look(rec, CH.state(rec))
@@ -1060,7 +1065,9 @@ local function show(rec)
   local sun = rec.sun and rec.sun.state == "up" and CH.sun_alt and CH.sun_alt(rec) or nil
   local key = CH.state(rec) .. (rec.dry and "!" or "") .. "|" .. pct(rec.activity) .. "|" .. photons .. "|" .. rate .. "|" .. (sun and rec.sun.rank or "")
   if rec.alt_key ~= key and rec.alt_text and rec.alt_text.valid and rec.alt_text2 and rec.alt_text2.valid then
-    rec.alt_text.text = { "", st[1], " ", label }
+    -- (Alt mode: the part before "—" only, so condensers side by side do not write over each other)
+    local short = ALT_SHORT[st[2]]
+    rec.alt_text.text = { "", st[1], " ", short and { "iosys-gui." .. short } or label }
     -- (the second sun on its own line over the state, while it is up)
     if sun and not (rec.alt_text0 and rec.alt_text0.valid) then
       rec.alt_text0 = rendering.draw_text({
