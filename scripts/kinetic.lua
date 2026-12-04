@@ -242,10 +242,15 @@ function K.flight(b)
 end
 
 -- The longest fall among the ready bombarders of an order (carpet strikes line up on it).
-function K.max_flight(ctx)
+-- (all: of those that fired too)
+function K.max_flight(ctx, all)
   local f = 0
   for _, c in pairs(ctx.cands) do
-    if not c.out and not c.rest and c.b.entity.valid then f = math.max(f, K.flight(c.b)) end
+    if all or (not c.out and not c.rest) then
+      -- (asked once of each dropper: K.flight asks the game)
+      if c.flight == nil then c.flight = c.b.entity.valid and K.flight(c.b) or 0 end
+      if c.flight > f then f = c.flight end
+    end
   end
   return f > 0 and f or S.KINETIC.flight
 end
@@ -785,22 +790,51 @@ end
 function KD.order_asleep(order, wake_key, tick)
   local k = wake_key .. "/" .. rod_key(order)
   if (storage.queue_wake[k] or 0) > tick then
-    -- (a carpet strike counts its rows from the first look at it, fired or not: KD.fire)
-    local target = order.targets[order.next]
-    if target and target.delay and not order.t0 then order.t0 = tick + S.KINETIC.flight end
     return true, storage.queue_why and storage.queue_why[k]
   end
   return false
 end
 
 -- carpet strikes: each rod lands at the order's start plus its row delay
+-- The rows of the carpet strikes over a planet come down one after another, one order at a time:
+-- storage.kinetic_lane[force:planet] = { impact (when the last row given out lands), order (whose
+-- it is) }. An order's rows are counted from order.t0, set as its first rod is fired; a row whose
+-- time has passed (the order waited for droppers), or that comes after another order's rows were
+-- given out, starts the count anew: as soon as a rod can land, and a step after the other order's
+-- last row. Single shots stand in no line.
 function KD.fire(order, target, salvo_index, salvo_size, ctx)
-  local impact_at
-  if target.delay then
-    order.t0 = order.t0 or (game.tick + K.max_flight(ctx))
-    impact_at = order.t0 + target.delay
+  if not target.delay then return K.fire(order, target, ctx) end
+  ctx = ctx or K.context(order)
+  local lanes = storage.kinetic_lane
+  if not lanes then lanes = {}; storage.kinetic_lane = lanes end
+  local key = order.force_index .. ":" .. order.planet
+  local lane = lanes[key]
+  local t0 = order.t0
+  local impact_at = t0 and (t0 + target.delay)
+  local others = lane and lane.order ~= order.id
+  -- (the longest fall of the droppers there were: no rod lands sooner than the tick plus the
+  -- longest fall of those left, looked at only when the row could be late)
+  local upper = ctx.fall
+  if not upper then
+    upper = K.max_flight(ctx, true)
+    ctx.fall = upper
   end
-  return K.fire(order, target, ctx, impact_at)
+  if not impact_at or others or impact_at < game.tick + upper then
+    local soonest = game.tick + K.max_flight(ctx)
+    if not impact_at or others or impact_at < soonest then
+      impact_at = soonest
+      if others and lane.impact + S.KINETIC.carpet_step > impact_at then impact_at = lane.impact + S.KINETIC.carpet_step end
+      t0 = impact_at - target.delay
+    end
+  end
+  local ok, reason = K.fire(order, target, ctx, impact_at)
+  if ok then
+    order.t0 = t0
+    if not lane then lane = { impact = 0 }; lanes[key] = lane end
+    lane.order = order.id
+    if impact_at > lane.impact then lane.impact = impact_at end
+  end
+  return ok, reason
 end
 
 -- Waiting rod orders over a planet are only looked at when some bombarder there could fire. When

@@ -12,6 +12,7 @@ Date: 2026-12-02
     - New sounds for orbital targeting designator buttons and the thunderstrike inductor core.
     - New preview and warning marks for single shots of K.O.M.E.T. and the thunderstrike inductor.
     - Impact rod shockwaves are now round, closer to their radius and coloured for each planet.
+    - K.O.M.E.T. area strikes now fall one after another, row by row.
     - Queued K.O.M.E.T. orders are much lighter on large bases.
     - Thunderstrike inductor core and C.H.E.L.I.O.S. photon cannon now show with their strikes in Factoriopedia and the bonus window.
     - Thunderstrike inductor cores are no longer limited to one per platform; each coil links to only one core.
