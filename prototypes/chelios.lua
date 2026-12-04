@@ -182,6 +182,18 @@ data:extend({
     width = 135, height = 119, frame_count = 120, line_length = 12, scale = CS * 2, shift = { -0.0387, -1.4431 },
     draw_as_glow = true, blend_mode = "additive",
   },
+  -- An overgrown complex's (its activity above 100 %; make_condenser_fx.py --over): the hose flow with
+  -- every other dot orange, shown in its place, and orange twinkles on the ring, shown over the green.
+  {
+    type = "animation", name = "iosys-condenser-hose-flow-over", filename = G .. "entity/condenser-hose-flow-over.png",
+    width = 158, height = 118, frame_count = 60, line_length = 8, scale = CS * 2, shift = { 0.3681, -1.8113 },
+    draw_as_glow = true, blend_mode = "additive",
+  },
+  {
+    type = "animation", name = "iosys-condenser-ring-sparkle-over", filename = G .. "entity/condenser-ring-sparkle-over.png",
+    width = 141, height = 116, frame_count = 120, line_length = 12, scale = CS * 2, shift = { -0.0581, -1.6369 },
+    draw_as_glow = true, blend_mode = "additive",
+  },
 })
 -- The second sun's halo over its platform (the game's own light picture, drawn large by the script).
 data:extend({ {
@@ -631,6 +643,9 @@ data:extend({
   particle(S.LEAF_SPARKLE, { life = 45, fade = 40, gravity = 0, ground = 0,
     pictures = { dot({ 1, 0.92, 0.65 }, 0.14, true), dot({ 1, 0.85, 0.5 }, 0.11, true),
       dot({ 1, 0.9, 0.6 }, 0.125, true), dot({ 0.45, 1, 0.4 }, 0.12, true) } }),
+  -- an overgrown complex's twinkle among them (the vermilion of its numbers), more of them the more it is overgrown
+  particle(S.LEAF_SPARKLE_OVER, { life = 45, fade = 40, gravity = 0, ground = 0,
+    pictures = { dot({ 1, 0.43, 0.24 }, 0.13, true), dot({ 1, 0.5, 0.2 }, 0.11, true) } }),
   -- sunlight rising from the floor around the condenser and drawn into it (while it condenses),
   -- faint at first and brighter on the way (graphics/effects/intake-dot.png, tools/make_intake_dot.py:
   -- 8 frames, the last held; the script plays them over half its life)

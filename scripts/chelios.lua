@@ -479,13 +479,15 @@ local function sparkle()
     if e and watched(e.surface, e.position) then
       local n = math.min(#list / C.sparkle_every, C.sparkles_max) / 12 -- (12 calls a second)
       n = math.floor(n) + (math.random() < n % 1 and 1 or 0)
+      -- (an overgrown complex: some of them orange -- 1 in 4 at 200 %, 1 in 2 at 300 %)
+      local hot = math.min(0.5, math.max(0, ((rec.activity or 1) - 1) / 4))
       for _ = 1, n do
         local l = list[math.random(#list)].entity
         if l.valid then
           local hx, hy = half(l)
           local p = l.position
           e.surface.create_particle({
-            name = S.LEAF_SPARKLE,
+            name = hot > 0 and math.random() < hot and S.LEAF_SPARKLE_OVER or S.LEAF_SPARKLE,
             position = { p.x + (math.random() * 2 - 1) * hx * 0.8, p.y + (math.random() * 2 - 1) * hy * 0.8 },
             movement = { 0, 0 }, height = 0.2, vertical_speed = 0, frame_speed = 1,
           })
@@ -658,8 +660,8 @@ local function setup(rec)
   -- its body moving (the building's own picture is still), drawn first: all the rest goes over it,
   -- so what was drawn before it (an older save's light) is drawn again after it
   if not (rec.body and rec.body.valid) then
-    destroy(rec.glow); destroy(rec.sun_light); destroy(rec.flow); destroy(rec.ring)
-    rec.glow, rec.sun_light, rec.flow, rec.ring = nil, nil, nil, nil
+    destroy(rec.glow); destroy(rec.sun_light); destroy(rec.flow); destroy(rec.ring); destroy(rec.ring_over)
+    rec.glow, rec.sun_light, rec.flow, rec.ring, rec.ring_over = nil, nil, nil, nil, nil
     rec.body = draw(rec.infinite and "iosys-condenser-body-test" or "iosys-condenser-body", CONDENSER_SPEED)
   end
   if not (rec.glow and rec.glow.valid) then
@@ -667,8 +669,13 @@ local function setup(rec)
     rec.glow = draw("iosys-condenser-glow", CONDENSER_SPEED)
   end
   -- green light along its hoses and pipes (in step with the body) and along its ring
-  if not (rec.flow and rec.flow.valid) then rec.flow = draw("iosys-condenser-hose-flow", CONDENSER_SPEED) end
+  if not (rec.flow and rec.flow.valid) then rec.flow, rec.flow_over = draw("iosys-condenser-hose-flow", CONDENSER_SPEED), nil end
   if not (rec.ring and rec.ring.valid) then rec.ring = draw("iosys-condenser-ring-sparkle", RING_SPEED) end
+  -- (an overgrown complex's orange twinkles over them: shown by CH.in_step)
+  if not (rec.ring_over and rec.ring_over.valid) then
+    rec.ring_over, rec.over_shown = draw("iosys-condenser-ring-sparkle-over", RING_SPEED), nil
+    rec.ring_over.visible = false
+  end
   CH.in_step(rec)
   -- alt mode: the state on the first line, the photons on the second
   for i, key in ipairs({ "alt_text", "alt_text2" }) do
@@ -723,6 +730,25 @@ function CH.in_step(rec)
   for _, key in ipairs({ "flow", "ring" }) do
     local o = rec[key]
     if o and o.valid and o.visible ~= moving then o.visible = moving end
+  end
+  -- An overgrown complex (its activity above 100 %): every other dot of its hoses orange, and orange
+  -- twinkles on its ring among the green, brighter the more it is overgrown (in twentieths: written
+  -- only when it changes).
+  local over = not rec.infinite and not rec.dead and (rec.activity or 1) > 1.005
+    and math.min(1, (rec.activity - 1) / (C.over_max - 1)) or 0
+  local f = rec.flow
+  if f and f.valid and (rec.flow_over or false) ~= (over > 0) then
+    rec.flow_over = over > 0 or nil
+    f.animation = over > 0 and "iosys-condenser-hose-flow-over" or "iosys-condenser-hose-flow"
+  end
+  local o = rec.ring_over
+  if o and o.valid then
+    local k = moving and math.ceil(over * 20) / 20 or 0
+    if o.visible ~= (k > 0) then o.visible = k > 0 end
+    if k > 0 and rec.over_shown ~= k then
+      o.color = { k, k, k, k }
+      rec.over_shown = k
+    end
   end
 end
 
@@ -816,7 +842,7 @@ end
 -- and with it whose leaves are whose (CH.link_changed).
 local function forget(unit, rec)
   destroy(rec.glow); destroy(rec.alt_text); destroy(rec.alt_text0); destroy(rec.alt_text2); destroy(rec.signal); destroy(rec.hum); destroy(rec.reactor); destroy(rec.sun_light)
-  destroy(rec.body); destroy(rec.flow); destroy(rec.ring); destroy(rec.feeder)
+  destroy(rec.body); destroy(rec.flow); destroy(rec.ring); destroy(rec.ring_over); destroy(rec.feeder)
   destroy(rec.sun_halo); destroy(rec.sun_halo2); destroy(rec.sun_halo_w); destroy(rec.sun_halo2_w)
   storage.condensers[unit] = nil
   local link = L.of(rec)

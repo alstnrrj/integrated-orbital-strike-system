@@ -1000,6 +1000,7 @@ S.LEAF_PREFIX = "iosys-artificial-leaf-" -- + the panel's name: its leaf twin (d
 S.LEAF_BURST = "iosys-leaf-burst"         -- particles: the complex spreading over a new leaf
 S.LEAF_WITHER = "iosys-leaf-wither"       -- particles: the dried complex falling off
 S.LEAF_SPARKLE = "iosys-leaf-sparkle"     -- particle: sunlight twinkling on a leaf
+S.LEAF_SPARKLE_OVER = "iosys-leaf-sparkle-over" -- particle: an overgrown complex's orange twinkle among them
 S.CONDENSER_INTAKE = "iosys-condenser-intake" -- particle: sunlight drawn into the condenser
 S.LEAF_MARK = "iosys-leaf-mark"           -- sprite: the leaf over an artificial leaf in alt mode
 function S.is_leaf(name) return name:sub(1, #S.LEAF_PREFIX) == S.LEAF_PREFIX end
