@@ -124,8 +124,13 @@ function FX.wait_marks(order)
     if v ~= "none" then viewers[#viewers + 1] = p end
   end
   if #viewers == 0 then return end
-  local waiting = {}
-  for i = order.next, #order.targets do waiting[#waiting + 1] = order.targets[i] end
+  -- (nothing fired yet: the order's own list, whose circles were just worked out for the lighter
+  -- effects -- U.edge_segments gets them again)
+  local waiting = order.targets
+  if order.next > 1 then
+    waiting = {}
+    for i = order.next, #order.targets do waiting[#waiting + 1] = order.targets[i] end
+  end
   if #waiting == 0 then return end
   -- the weapon's mark: radius, filled centre (a rod) and colour
   local r, core, color = W.get(order.weapon).mark_style(order)

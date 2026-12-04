@@ -524,7 +524,7 @@ end
 -- If a circle is fully covered by its 8 grid neighbours, every circle that has all 8 of them is
 -- too, so only the circles at the edge of the grid are worked out.
 local KEY = 2097152 -- 2^21: cell keys stay apart for any map position
-local function open_arcs(targets, n, r, grid)
+local function open_arcs_now(targets, n, r, grid)
   local inner
   if grid and grid.cw and n > 0 and targets[1].i then
     local cw, ch = grid.cw, grid.ch
@@ -578,6 +578,20 @@ local function open_arcs(targets, n, r, grid)
     end
   end
   return out
+end
+
+-- (An order that goes into the queue whole asks twice in one tick, for the rods inside -- the
+-- lighter effects -- and for the outline of what waits: the second time gets what the first worked
+-- out. Only within the tick, for the very same list; those who ask do not write on the answer.)
+local arcs_last
+local function open_arcs(targets, n, r, grid)
+  if grid then return open_arcs_now(targets, n, r, grid) end
+  local tick = game.tick
+  local l = arcs_last
+  if l and l.targets == targets and l.n == n and l.r == r and l.tick == tick then return l.arcs end
+  local arcs = open_arcs_now(targets, n, r)
+  arcs_last = { targets = targets, n = n, r = r, tick = tick, arcs = arcs }
+  return arcs
 end
 
 -- Which of the circles (targets 1..n) are wholly covered by the others: { [i] = true }.

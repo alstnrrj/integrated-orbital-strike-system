@@ -144,19 +144,29 @@ function K.ready_count(force, planet, ammo, quality)
 end
 
 -- Why nothing could fire: the most useful reason for the player.
--- (looked at once for a pass -- ctx.seen -- and kept right as its droppers fire: K.fire)
+-- A dropper cooling down with the rod: "cooldown"; else one with the rod and no power: "no-power";
+-- else "no-ammo". (Looked at once for a pass -- ctx.why -- and kept right as its droppers fire:
+-- K.fire. The rods inside are read only where they decide it: of those cooling down until one has
+-- the rod, and of those without power.)
 local function blocked_reason(ctx, ammo, quality)
   local list = ctx.list
   if #list == 0 then return "no-weapon" end
-  local seen = ctx.seen
-  if not seen then
-    seen = {}
-    for _, b in pairs(list) do seen[K.status(b, ammo, quality)] = true end
-    ctx.seen = seen
+  local why = ctx.why
+  if not why then
+    local tick = game.tick
+    local need = S.KINETIC.energy_per_shot - 1
+    local no_power
+    for _, b in pairs(list) do
+      if tick < (b.cooldown_until or 0) then
+        if K.status(b, ammo, quality) == "cooldown" then why = "cooldown"; break end
+      elseif not no_power and not b.infinite and b.entity.valid and b.entity.energy < need then
+        if K.status(b, ammo, quality) == "no-power" then no_power = true end
+      end
+    end
+    why = why or (no_power and "no-power") or "no-ammo"
+    ctx.why = why
   end
-  if seen["cooldown"] then return "cooldown" end
-  if seen["no-power"] then return "no-power" end
-  return "no-ammo"
+  return why
 end
 
 -- Ready bombarders of an order with the ammo they hold, counted once: { list (all of them over the
@@ -203,7 +213,7 @@ function K.context_again(ctx)
     if not c.out then
       if tick < (c.b.cooldown_until or 0) then
         c.out = true
-        ctx.seen = nil -- (not by this context's own shots: why the next one waits is looked at anew)
+        ctx.why = nil -- (not by this context's own shots: why the next one waits is looked at anew)
       elseif c.b.infinite then
         c.used, c.rest = nil, nil
       end
@@ -358,7 +368,7 @@ function K.fire(order, target, ctx, impact_at)
         end
         -- (why the next one waits, were it looked at now: this one is cooling down, unless that was
         -- its last rod of the kind -- K.status says "no-ammo" before "cooldown")
-        if ctx.seen and game.tick < (b.cooldown_until or 0) and (b.infinite or cand.n > 1) then ctx.seen["cooldown"] = true end
+        if ctx.why and game.tick < (b.cooldown_until or 0) and (b.infinite or cand.n > 1) then ctx.why = "cooldown" end
         if not b.infinite then cand.n = cand.n - 1 end
         local l = {
           tick = at, b = b, flight = flight,
@@ -789,7 +799,8 @@ end
 -- Whether the order's rod has no ready dropper for now (found by an earlier look), and why.
 function KD.order_asleep(order, wake_key, tick)
   local k = wake_key .. "/" .. rod_key(order)
-  if (storage.queue_wake[k] or 0) > tick then
+  local wake = storage.queue_wake
+  if wake and (wake[k] or 0) > tick then
     return true, storage.queue_why and storage.queue_why[k]
   end
   return false

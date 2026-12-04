@@ -443,9 +443,15 @@ function O.create(force, player, surface, planet, weapon, ammo, quality, targets
   def.init_order(order, player, force, ammo, quality)
   storage.next_order_id = storage.next_order_id + 1
   local fired = 0
+  -- (what it fires has nothing ready, as the queue found within the last second: it waits with the
+  -- others for the same reason, the weapons are not looked at again)
+  local sleeps, why
+  if may_wait and def.order_asleep then sleeps, why = def.order_asleep(order, force.index .. ":" .. planet, game.tick) end
   if O.paused(order) and may_wait then
     -- the player paused their orders: everything waits in the queue, even with weapons ready
     order.status = "paused"
+  elseif sleeps and why then
+    order.status = why
   else
     fired = O.process(order)
   end
