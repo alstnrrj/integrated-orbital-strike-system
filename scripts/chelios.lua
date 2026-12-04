@@ -923,7 +923,7 @@ function CH.state(rec)
   if rec.dead then return "dead" end
   if rec.stopped then return "unlinked" end
   if rec.no_power then return "no-power" end
-  if rec.dry then return "dry" end
+  if rec.dry or rec.blocked then return "dry" end -- (blocked: no water to condense with)
   if rec.activity < 1 then return "recovering" end
   if rec.photons >= CH.capacity(rec) - 0.5 then return "full" end
   -- (by the light coming in, not by what the machine does at this moment: it turns light into
@@ -988,7 +988,7 @@ local function show(rec)
   pcall(function()
     e.custom_status = { diode = defines.entity_status_diode[st[3]], label = label }
   end)
-  local rate = string.format("%.1f", rec.rate or 0)
+  local rate = string.format("%.1f", rec.blocked and 0 or rec.rate or 0)
   local photons = math.floor(rec.photons + 0.5)
   local sun = rec.sun and rec.sun.state == "up" and CH.sun_alt and CH.sun_alt(rec) or nil
   local key = CH.state(rec) .. "|" .. pct(rec.activity) .. "|" .. photons .. "|" .. rate .. "|" .. (sun and rec.sun.rank or "")
@@ -1119,6 +1119,15 @@ local function update_machine(rec, dt)
   local status = e.status
   rec.no_power = status == defines.entity_status.no_power
   rec.making = status == defines.entity_status.working or status == defines.entity_status.low_power
+  -- Light enough for a craft waiting in it and no water for one: it makes nothing, however little
+  -- light comes (the sums below only tell above a couple of crafts in SHORT_WINDOW seconds). Seen two
+  -- updates running, as the moment after a craft, before its pipes fill it again, looks the same.
+  local stuck = not rec.no_power and e.get_fluid_count(S.LIGHT) >= C.condense_batch
+    and e.get_fluid_count("water") < C.condense_water
+    and e.get_fluid_count(S.PHOTONS) < CH.capacity(rec) - C.condense_batch
+  rec.stuck = stuck and (rec.stuck or 0) + 1 or nil
+  rec.blocked = (rec.stuck or 0) >= 2 or nil
+  if rec.blocked then rec.short_tick = game.tick end
   -- What it made since the last update, against what its light should have made (the light comes in
   -- whatever happens: gather, at rec.rate). Less by more than a couple of crafts means its water did
   -- not come -- the only other thing its recipe takes -- too little of it or none: remembered for the
@@ -1255,6 +1264,15 @@ function CH.info(rec)
   local beam_rate = (cannons_on(e.surface) + virtual) * C.cannon_rate
   if virtual == 0 then beam_rate = math.min(L.cap(e.surface.index), beam_rate) end
   local link = L.of(rec)
+  -- its link's: the light all its leaves gather, and the photons a second its condensers make
+  -- together (none by one with no water to condense with)
+  local leaf_mw, link_rate = gathered, 0
+  if link and not rec.infinite then
+    leaf_mw = rec.stopped and 0 or (link.leaf_power or 0) * 60 / 1e6 * sun / 100 * (e.surface.solar_power_multiplier or 1)
+    for _, r in ipairs(L.recs(link)) do
+      if not r.blocked and not r.stopped then link_rate = link_rate + (r.rate or 0) end
+    end
+  end
   -- Water a second it needs now (what to supply): a tenth of a photon's worth for the photons it makes
   -- (the recipe), and the little the complex drinks between crafts and while nothing is made. And
   -- whether it got too little lately (CH.update_one: for SHORT_SHOWN ticks after) or has none (dry).
@@ -1271,21 +1289,21 @@ function CH.info(rec)
     and (rec.dry == true or rec.short_tick ~= nil and game.tick - rec.short_tick <= SHORT_SHOWN)
   return {
     dot = st[1], label = { "iosys-gui." .. st[2], pct(rec.activity) }, infinite = rec.infinite,
-    photons = math.floor((rec.photons or 0) + 0.5), storage = math.floor(CH.capacity(rec) + 0.5), rate = rec.rate or 0,
+    photons = math.floor((rec.photons or 0) + 0.5), storage = math.floor(CH.capacity(rec) + 0.5), rate = rec.blocked and 0 or rec.rate or 0,
     -- the beam at its strongest: photons a second, and their damage a second with the research
     beam_rate = beam_rate, beam_dps = CH.beam_dps(e.force, beam_rate),
     -- the leaves' light in this sunlight (as panels), and what of it the condenser condenses now and at the most
-    leaves = link and not rec.stopped and #(link.leaves or {}) or 0, leaf_mw = gathered, condense_mw = rec.dead and 0 or math.min(gathered, most) * rec.activity, condense_max = most,
+    leaves = link and not rec.stopped and #(link.leaves or {}) or 0, leaf_mw = leaf_mw, condense_mw = rec.dead and 0 or math.min(gathered, most) * rec.activity, condense_max = most,
     sun = sun, efficiency = efficiency, activity = pct(rec.activity),
     water_use = water_use, water_full = water_full, water_short = water_short or false,
     -- none at all (the panel says so instead of "not enough"); overgrown (its numbers in vermilion)
-    dry = water_short and rec.dry == true, over = not rec.dead and pct(rec.activity) > 100,
+    dry = water_short and (rec.dry == true or rec.blocked == true), over = not rec.dead and pct(rec.activity) > 100,
     cannons = cannons_on(e.surface), cannon_limit = L.cannon_limit(e.surface.index), virtual = virtual,
     -- its link: how many stand together (bodies and sites too), and what that adds to the beam's
     -- strength (nil alone); stopped: fallen off the platform's running link
     linked = link and (link.count or 1) > 1 and link.count or nil,
     link_bonus = link and link.running and math.floor((link.bonus or 0) * 100 + 0.5) or 0,
-    stopped = rec.stopped == true,
+    stopped = rec.stopped == true, link_rate = link_rate,
   }
 end
 

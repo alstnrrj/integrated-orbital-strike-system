@@ -1848,7 +1848,7 @@ local function fill_condenser(frame, rec)
   local i = CH.info(rec)
   label(frame, { "iosys-gui.info-status", { "", i.dot, " [color=255,230,192]", i.label, "[/color]" } })
   -- its link: how many stand together, and what that adds to the beam's strength
-  if i.linked then label(frame, { "iosys-gui.condenser-info-link", i.linked, i.link_bonus }) end
+  if i.linked then label(frame, { "iosys-gui.condenser-info-link", i.linked, i.link_bonus, string.format("%.1f", i.link_rate) }) end
   local store, light, keep = section(frame), section(frame), section(frame)
   -- (an overgrown complex, its activity above 100 %: what it raises is written in vermilion)
   local function hot(text) return i.over and { "", "[color=255,110,60]", text, "[/color]" } or text end
