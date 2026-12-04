@@ -1931,11 +1931,16 @@ local function fill_cannon(frame, k)
   local state = k.ready or "empty"
   local dot = T.DOT[CANNON_DOT[state] or "yellow"]
   label(frame, { "iosys-gui.info-status", { "", dot, " [color=255,230,192]", { "iosys-gui.chelios-cannon-" .. state }, "[/color]" } })
-  local box = section(frame)
-  label(box, { "iosys-gui.cannon-info-photons", U.game_number(math.floor(e.get_fluid_count(S.PHOTONS) + 0.5)) })
-  label(box, { "iosys-gui.cannon-info-power", U.game_number(S.CHELIOS.cannon_standby / 1e3), U.game_number(S.CHELIOS.cannon_firing / 1e3) })
+  -- what it fires (the beam strength it adds, and the photons that takes of it by its quality), then
+  -- what it takes in (its photons of what its pipe box holds, its power)
+  local C = S.CHELIOS
+  local fire, take = section(frame), section(frame)
   local eff = S.cannon_efficiency(e.quality and e.quality.level or 0)
-  label(box, { "iosys-gui.cannon-info-efficiency", math.floor(eff * 100 + 0.5) })
+  local use = string.format("%.1f", C.cannon_rate / eff):gsub("%.0$", "")
+  label(fire, { "iosys-gui.cannon-info-convert", U.game_number(C.cannon_rate) })
+  label(fire, { "iosys-gui.cannon-info-efficiency", math.floor(eff * 100 + 0.5), use })
+  label(take, { "iosys-gui.cannon-info-photons", U.game_number(math.floor(e.get_fluid_count(S.PHOTONS) + 0.5)), U.game_number(C.cannon_box) })
+  label(take, { "iosys-gui.cannon-info-power", U.game_number(C.cannon_standby / 1e3), U.game_number(C.cannon_firing / 1e3) })
   label(section(frame), { "iosys-gui.info-kills", e.kills, U.game_number(e.damage_dealt) })
 end
 
