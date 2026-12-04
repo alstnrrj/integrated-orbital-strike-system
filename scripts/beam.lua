@@ -2353,9 +2353,9 @@ function CD.hud(st, ready, tail, player)
     local drawn = BM.drawn_rate(player.index, planet)
     local use
     if drawn then
-      use = { "", "[color=255,200,90]", U.game_number(drawn), "/s[/color]" }
+      use = { "", "[color=255,200,90]", { "iosys-tooltip.per-second", U.game_number(drawn) }, "[/color]" }
     else
-      use = { "", U.game_number(BM.predicted_draw(player, planet) or 0), "/s" }
+      use = { "iosys-tooltip.per-second", U.game_number(BM.predicted_draw(player, planet) or 0) }
     end
     -- while they fire: the beams' strength after it (red when less than full; the photons red too
     -- when they are why)
