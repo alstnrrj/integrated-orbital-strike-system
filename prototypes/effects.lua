@@ -42,13 +42,14 @@ data:extend({
   { type = "sound", name = "iosys-rod-impact-tungsten", filename = SND .. "rod-impact.ogg", volume = 1.0, category = "game-effect" },
   { type = "sound", name = "iosys-rod-impact-carbon-steel", filename = SND .. "rod-impact.ogg", volume = 0.75, category = "game-effect" },
   -- an accelerated rod's: its blast with a louder tail (tools/field-acceleration/impact_sound_sample.py --mod),
-  -- and the railgun turret's shot under it, lower (S.ACCEL.rods sound_rail; user, 2026-12-05: sample 12-2)
+  -- and the railgun turret's shot under it, lower (S.ACCEL.rods sound_rail; user, 2026-12-05: sample 12-2,
+  -- then louder after hearing it in the game: 13-3)
   { type = "sound", name = "iosys-rod-impact-tungsten-accel", filename = SND .. "rod-impact-accel.ogg", volume = 1.0, category = "game-effect" },
   { type = "sound", name = "iosys-rod-impact-carbon-steel-accel", filename = SND .. "rod-impact-accel.ogg", volume = 0.75, category = "game-effect" },
   { type = "sound", name = "iosys-rod-rail-tungsten", filename = "__space-age__/sound/entity/railgun-turret/railgun-turret-gunshot-1.ogg",
-    volume = 0.18, speed = 0.7, category = "game-effect" },
+    volume = 0.5, speed = 0.7, category = "game-effect" },
   { type = "sound", name = "iosys-rod-rail-carbon-steel", filename = "__space-age__/sound/entity/railgun-turret/railgun-turret-gunshot-1.ogg",
-    volume = 0.135, speed = 0.7, category = "game-effect" },
+    volume = 0.375, speed = 0.7, category = "game-effect" },
   { type = "sound", name = "iosys-rod-echo-tungsten", filename = SND .. "rod-echo.ogg", volume = 1.0, category = "game-effect" },
   { type = "sound", name = "iosys-rod-echo-carbon-steel", filename = SND .. "rod-echo.ogg", volume = 0.75, category = "game-effect" },
   -- 1.2.0 impact sounds (setting "iosys-rod-sound": legacy)

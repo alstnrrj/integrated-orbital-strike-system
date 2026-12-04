@@ -559,9 +559,9 @@ S.ACCEL = {
   residual = {
     delay = 18,       -- ticks after it lands (the flash first)
     ticks = 180,      -- how long
-    area = 0.6,       -- the strands within this much of its core radius, the glow as wide again
-    rate = 12,        -- strands a second at first, falling (as the sample) to
-    rate_end = 0.5,   -- at the end
+    area = 1.5,       -- the strands within this much of its core radius, the glow as wide again (0.6 first; user: wider)
+    rate = 48,        -- strands a second at first, falling (as the sample) to (4 times the sample's: as dense over
+    rate_end = 2,     -- at the end                                             the wider ground)
     long = { 3, 7 },  -- tiles a strand is long for the tungsten rod (its core radius 20), a smaller rod's as much smaller
     strand_ticks = 12,
     glow = { { ttl = 60, bright = 0.2 }, { ttl = 120, bright = 0.15 }, { ttl = 198, bright = 0.12 } },
