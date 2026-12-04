@@ -785,11 +785,13 @@ function KD.records() return storage.bombarders end
 function KD.status(b) return K.status(b) end
 -- rods loaded in bombarders, plus each platform's hub once if the player wants
 function KD.gui_collect(g, b, ui)
-  local e = b.entity
   ui.rod_counts_into(g.ammo, (ui.rod_list or K.rod_list)(b))
-  if ui.with_hub and not ui.hub_seen[e.surface.index] then
-    ui.hub_seen[e.surface.index] = true
-    ui.rod_counts_into(g.ammo, ui.hub_contents(e.surface))
+  if ui.with_hub then
+    local si = b.si or b.entity.surface.index
+    if not ui.hub_seen[si] then
+      ui.hub_seen[si] = true
+      ui.rod_counts_into(g.ammo, ui.hub_contents(b.entity.surface))
+    end
   end
 end
 function KD.gui_building_status(b, status, ui)
@@ -823,10 +825,9 @@ function KD.gui_platform_add(acc, b, status, ui)
   for _, item in pairs((ui.rod_list or K.rod_list)(b)) do
     if S.AMMO[item.name] then acc.rods[item.name] = (acc.rods[item.name] or 0) + item.count end
   end
-  local surface = b.entity.surface
   if ui.with_hub and not ui.platform.hub_counted then
     ui.platform.hub_counted = true
-    for _, item in pairs(ui.hub_contents(surface)) do
+    for _, item in pairs(ui.hub_contents(b.entity.surface)) do
       if S.AMMO[item.name] then acc.rods[item.name] = (acc.rods[item.name] or 0) + item.count end
     end
   end

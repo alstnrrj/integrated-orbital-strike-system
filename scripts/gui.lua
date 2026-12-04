@@ -48,10 +48,19 @@ end
 
 -- What one refresh of the window reads more than once -- a bombarder's rods, a condenser's info --
 -- read once: kept until the next gather (the start of every refresh of the weapons tab).
+-- What the buildings' own round keeps is used while it is fresh instead of asking the game again
+-- (scripts/circuit.lua, update_bombarder): a dropper's state (looked at every half second) and its
+-- rods (once a second while a weapons tab is open).
+local STATUS_FRESH, RODS_FRESH = 40, 100 -- ticks
+local gather_tick = 0
 local memo_rods, memo_info = {}, {}
 local function rods_of(b)
   local list = memo_rods[b]
-  if not list then list = K.rod_list(b); memo_rods[b] = list end
+  if not list then
+    local seen = b.rods_seen
+    if seen and gather_tick - (b.rods_tick or -1000) <= RODS_FRESH then list = seen else list = K.rod_list(b) end
+    memo_rods[b] = list
+  end
   return list
 end
 local function info_of(rec)
@@ -74,6 +83,9 @@ end
 -- rec = its record, status }).
 local function gather(force, with_hub)
   memo_rods, memo_info = {}, {}
+  local now = game.tick
+  gather_tick = now
+  local force_index = force.index
   local groups = {}
   local weapons = W.strike_weapons()
   local ui = { with_hub = with_hub, hub_seen = {}, rod_counts_into = rod_counts_into, hub_contents = hub_contents, rod_list = rods_of }
@@ -93,14 +105,19 @@ local function gather(force, with_hub)
     local def = W.get(weapon)
     for _, rec in pairs(def.records()) do
       local e = rec.entity
-      if e.valid and e.force == force then
-        local surface = e.surface
-        local planet = U.orbit_planet(surface) or MOVING
-        local g = group(planet)
-        local st = def.status(rec)
-        g[weapon][st] = (g[weapon][st] or 0) + 1
-        def.gui_collect(g, rec, ui)
-        g.buildings[#g.buildings + 1] = { kind = weapon, rec = rec, status = st, si = surface.index }
+      if e.valid then
+        -- (the force and the surface it is on are kept with its record: rec.fi, rec.si)
+        local fi = rec.fi
+        if not fi then fi = e.force.index; rec.fi = fi end
+        if fi == force_index then
+          local si = rec.si
+          if not si then si = e.surface.index; rec.si = si end
+          local g = group(U.orbit_planet_at(si) or MOVING)
+          local st = rec.seen_tick and now - rec.seen_tick <= STATUS_FRESH and rec.seen_status or def.status(rec)
+          g[weapon][st] = (g[weapon][st] or 0) + 1
+          def.gui_collect(g, rec, ui)
+          g.buildings[#g.buildings + 1] = { kind = weapon, rec = rec, status = st, si = si }
+        end
       end
     end
   end
@@ -110,26 +127,28 @@ local function gather(force, with_hub)
     for _, k in pairs(storage.cannons or {}) do
       local e = k.entity
       if e.valid and e.force == force then
-        local surface = e.surface
-        local g = group(U.orbit_planet(surface) or MOVING)
+        local si = k.si
+        if not si then si = e.surface.index; k.si = si end
+        local g = group(U.orbit_planet_at(si) or MOVING)
         local st = k.ready == "firing" and "ready" or (k.ready or "empty")
         g.beam = g.beam or {}
         g.beam[st] = (g.beam[st] or 0) + 1
-        g.buildings[#g.buildings + 1] = { kind = "chelios", rec = k, status = st, si = surface.index }
+        g.buildings[#g.buildings + 1] = { kind = "chelios", rec = k, status = st, si = si }
       end
     end
     for _, rec in pairs(storage.condensers or {}) do
       local e = rec.entity
       if e.valid and e.force == force then
-        local surface = e.surface
-        local g = group(U.orbit_planet(surface) or MOVING)
+        local si = rec.si
+        if not si then si = e.surface.index; rec.si = si end
+        local g = group(U.orbit_planet_at(si) or MOVING)
         -- (a test condenser's stand-in cannons: always ready)
         local virtual = rec.infinite and rec.test_cannons or nil
         if virtual then
           g.beam = g.beam or {}
           g.beam.ready = (g.beam.ready or 0) + virtual
         end
-        g.buildings[#g.buildings + 1] = { kind = "condenser", rec = rec, status = "condenser", virtual = virtual, si = surface.index }
+        g.buildings[#g.buildings + 1] = { kind = "condenser", rec = rec, status = "condenser", virtual = virtual, si = si }
       end
     end
     for planet, g in pairs(groups) do
@@ -454,11 +473,10 @@ end
 local function platforms_of(g, with_hub)
   local plats, order = {}, {}
   for _, entry in pairs(g.buildings) do
-    local e = entry.rec.entity
-    local si = e.surface.index
+    local si = entry.si
     local p = plats[si]
     if not p then
-      p = { surface = e.surface, entries = {}, acc = {}, cannons = 0, cannons_ready = 0, stopped = false }
+      p = { surface = entry.rec.entity.surface, entries = {}, acc = {}, cannons = 0, cannons_ready = 0, stopped = false }
       plats[si] = p
       order[#order + 1] = si
     end
@@ -1705,6 +1723,7 @@ function GUI.refresh(player, timed)
     content.clear()
     view_auto(content, player)
   else
+    storage.gui_weapons_tick = game.tick -- (the buildings' round reads the droppers' rods meanwhile: CI.tick)
     local groups = gather(player.force, true)
     plan_show(content, st, view, function(root)
       if st.gui_kills then view_kills(root, player) else view_weapons(root, player, groups) end

@@ -52,6 +52,16 @@ function U.orbit_planet(surface)
   end
   return v or nil
 end
+-- The same by the surface's index (for those who keep it: nothing is asked of the game when the
+-- answer is kept).
+function U.orbit_planet_at(index)
+  local v = orbit_cache[index]
+  if v == nil then
+    v = find_orbit(game.surfaces[index]) or false
+    orbit_cache[index] = v
+  end
+  return v or nil
+end
 function U.forget_orbit(index)
   if index then orbit_cache[index] = nil else orbit_cache = {} end
 end

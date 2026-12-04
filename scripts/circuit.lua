@@ -166,10 +166,24 @@ local function write_text(rec, place, text, all)
 end
 
 -- One building's signal, alt-mode text and status line (its state worked out once for all three).
-local function update_bombarder(b, all)
-  if not b.entity.valid then return end
+-- In a round (CI.tick) the state is also kept for the status window, which then asks the game
+-- nothing about it (seen_status, seen_tick); every 10 seconds the surface and force it is on (si,
+-- fi: the window keeps those too); and while a weapons tab is open, once a second its rods
+-- (rods_seen, rods_tick), so the window does not read every dropper on one tick.
+local function update_bombarder(b, all, round)
+  local e = b.entity
+  if not e.valid then return end
   CI.migrate(b)
   local st = K.status(b)
+  if round then
+    b.seen_status, b.seen_tick = st, round.now
+    if all then b.si, b.fi = e.surface.index, e.force.index end
+    if round.rods then
+      b.rods_seen, b.rods_tick = K.rod_list(b), round.now
+    elseif b.rods_seen and not round.watch then
+      b.rods_seen, b.rods_tick = nil, nil
+    end
+  end
   if b.signal and b.signal.valid then
     local v = st == "ready" and 1 or 0
     if all or b.signal_value ~= v then
@@ -201,8 +215,10 @@ local function write_core_top(c, all)
   end
 end
 
-local function update_core(c, all)
-  if not c.entity.valid then return end
+local function update_core(c, all, round)
+  local e = c.entity
+  if not e.valid then return end
+  if round and all then c.si, c.fi = e.surface.index, e.force.index end
   write_text(c, nil, CI.core_text(c), all)
   write_core_top(c, all)
   CI.core_status(c)
@@ -234,7 +250,10 @@ function CI.tick(tick)
   local k = tick % SLICES
   local round = storage.ci_round
   if k == 0 or not round then
-    round = { all = tick % REWRITE < SLICES, keys = {} }
+    -- (watch: a weapons tab was shown lately, GUI.refresh; rods: this round reads the droppers' rods)
+    local shown = storage.gui_weapons_tick
+    local watch = shown ~= nil and tick - shown <= 120
+    round = { all = tick % REWRITE < SLICES, keys = {}, watch = watch, rods = watch and tick % 60 == 0 }
     for i, kind in ipairs(KINDS) do
       local list = {}
       for unit in pairs(storage[kind[1]] or {}) do list[#list + 1] = unit end
@@ -242,6 +261,7 @@ function CI.tick(tick)
     end
     storage.ci_round = round
   end
+  round.now = tick
   for i, kind in ipairs(KINDS) do
     local list = round.keys[i]
     local n = #list
@@ -250,7 +270,7 @@ function CI.tick(tick)
       local records = storage[kind[1]] or {}
       for j = k * per + 1, math.min(n, (k + 1) * per) do
         local rec = records[list[j]]
-        if rec then kind[2](rec, round.all) end
+        if rec then kind[2](rec, round.all, round) end
       end
     end
   end
