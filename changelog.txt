@@ -8,19 +8,24 @@ Date: 2026-12-02
     - C.H.E.L.I.O.S. photon condensers are no longer limited to one per platform: built side by side they link and work as one, with a 25% neighbour bonus to light collection efficiency and the beam strength limit for each linked neighbour, allowing more photon cannons.
   Warning:
     - Thunderstrike inductor cores are now turrets: updating resets their charge, thunderstorm induction settings and circuit wires.
+  Features:
+    - New single shot preview and warning marks for K.O.M.E.T. and the thunderstrike inductor.
+    - C.H.E.L.I.O.S. selective strike now warns when a demolisher heals faster than the beam.
+    - Demolishers glow as C.H.E.L.I.O.S. beams heat them.
   Changes:
     - Clearer and more concise tooltips, research descriptions and tips.
     - New technology pictures, icons and sounds.
-    - New single shot preview and warning marks; impact rod shockwaves are now round and coloured for each planet.
-    - K.O.M.E.T. area strikes now fall row by row, and queued orders are much lighter on large bases.
-    - C.H.E.L.I.O.S. hunt renamed to selective strike; it now warns when a demolisher heals faster than the beam.
-    - Demolishers glow as C.H.E.L.I.O.S. beams heat them.
+    - Impact rod shockwaves are now round and coloured for each planet.
+    - K.O.M.E.T. area strikes now fall row by row.
+    - C.H.E.L.I.O.S. hunt renamed to selective strike.
     - C.H.E.L.I.O.S. photon condenser holds much more water.
   Balancing:
     - Damage research bonuses are now the same for every orbital weapon (+30% from finite levels, +15% per infinite level).
     - Impact rods now hit anything their area touches; tungsten impact rod radius increased (19 → 20).
     - C.H.E.L.I.O.S. beams hit demolishers much harder.
     - Orbital auto strike and orbital predictive strike researches no longer need production science packs.
+  Optimizations:
+    - Queued K.O.M.E.T. orders are much lighter on large bases.
   Bugfixes:
     - Fixed buttons in the status window sometimes missing clicks.
 ---------------------------------------------------------------------------------------------------
