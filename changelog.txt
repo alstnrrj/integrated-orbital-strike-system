@@ -4,38 +4,25 @@ Date: 2026-12-02
   Major Features:
     - Added Impact rod induced acceleration research: thunderstrike inductor cores can accelerate a K.O.M.E.T. single shot to fall faster and hit much harder.
     - Added Cheliophyll overgrowth research: feeding overgrown cheliophyll to a C.H.E.L.I.O.S. photon condenser raises its cheliophyll activity up to 300%, at a steep cost in water.
+    - Thunderstrike inductor cores are no longer limited to one per platform; each coil links to only one core.
+    - C.H.E.L.I.O.S. photon condensers are no longer limited to one per platform: built side by side they link and work as one, and each linked neighbour raises the beam strength limit by 25%.
   Warning:
     - Thunderstrike inductor cores are now turrets: updating resets their charge, thunderstorm induction settings and circuit wires.
   Changes:
     - Clearer and more concise tooltips, research descriptions and tips.
-    - New technology pictures for most orbital weapon researches.
-    - New sounds for orbital targeting designator buttons and the thunderstrike inductor core.
-    - New preview and warning marks for single shots of K.O.M.E.T. and the thunderstrike inductor.
-    - Impact rod shockwaves are now round, closer to their radius and coloured for each planet.
-    - K.O.M.E.T. area strikes now fall one after another, row by row.
-    - Queued K.O.M.E.T. orders are much lighter on large bases.
-    - Thunderstrike inductor core and C.H.E.L.I.O.S. photon cannon now show with their strikes in Factoriopedia and the bonus window.
-    - Thunderstrike inductor cores are no longer limited to one per platform; each coil links to only one core.
-    - Thunderstrike inductor coils and cores show what they are linked to.
-    - C.H.E.L.I.O.S. photon condensers are no longer limited to one per platform: built side by side they link and work as one, sharing one second sun.
-    - Each linked neighbour raises a C.H.E.L.I.O.S. photon condenser's beam strength limit by 25%; the photon cannon limit now follows the beam strength limit.
+    - New technology pictures, icons and sounds.
+    - New single shot preview and warning marks; impact rod shockwaves are now round and coloured for each planet.
+    - K.O.M.E.T. area strikes now fall row by row, and queued orders are much lighter on large bases.
     - C.H.E.L.I.O.S. hunt renamed to selective strike; it now warns when a demolisher heals faster than the beam.
     - Demolishers glow as C.H.E.L.I.O.S. beams heat them.
-    - C.H.E.L.I.O.S. photon cannon merging is kept for each planet.
-    - C.H.E.L.I.O.S. photon condenser also shows the water it needs at full cheliophyll activity.
-    - C.H.E.L.I.O.S. photon condenser item spoils in the same time at every quality.
     - C.H.E.L.I.O.S. photon condenser holds much more water.
-    - New icons for unstable and stabilized cheliophyll.
-    - C.H.E.L.I.O.S. beams now draw only from photon cannons that can fire, starting with the platform in the targeting camera.
   Balancing:
     - Damage research bonuses are now the same for every orbital weapon (+30% from finite levels, +15% per infinite level).
-    - Tungsten impact rod radius increased (19 → 20).
-    - Impact rods now hit anything their area touches, not only things whose centre is inside.
+    - Impact rods now hit anything their area touches; tungsten impact rod radius increased (19 → 20).
     - C.H.E.L.I.O.S. beams hit demolishers much harder.
     - Orbital auto strike and orbital predictive strike researches no longer need production science packs.
   Bugfixes:
     - Fixed buttons in the status window sometimes missing clicks.
-    - Fixed a thin golden line under wide C.H.E.L.I.O.S. beams.
 ---------------------------------------------------------------------------------------------------
 Version: 2.1.2
 Date: 2026-12-02
