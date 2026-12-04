@@ -2,7 +2,7 @@
 Version: 2.2.1
 Date: 2026-12-05
   Changes:
-    - Induction-accelerated impact rods: new firing and impact sounds, lingering electricity after impact, and denser shockwave dust.
+    - Changed induction-accelerated impact rod effects and sounds.
 ---------------------------------------------------------------------------------------------------
 Version: 2.2.0
 Date: 2026-12-02
