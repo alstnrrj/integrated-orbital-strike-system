@@ -70,6 +70,9 @@ if not (kinetic and thunder) then
     { "technology", S.TECH_ANOMALY }, { "technology", S.TECH_ACCEL }, { "item", S.ROD_DEFLECTED },
   })
   for _, x in pairs(S.ACCEL.rods) do drop({ { "ammo", x.item }, { "projectile", x.item .. "-tooltip" } }) end
+  -- the K.O.M.E.T. tip without its line on the acceleration (it names the research and the core)
+  local tip = (data.raw["tips-and-tricks-item"] or {})[S.TIPS.kinetic]
+  if tip then tip.localised_description = { "tips-and-tricks-item-description.iosys-tips-kinetic-no-thunder" } end
 end
 
 if not gazer then
