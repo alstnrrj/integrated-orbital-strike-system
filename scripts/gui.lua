@@ -485,13 +485,27 @@ local ORANGE = "[color=255,160,60]"
 -- Under a planet's weapons: "Platforms N" (folded at first; stopped ones counted in orange), and
 -- when it is open a line for each platform (folded: what it has; open: each building).
 local function platform_list(box, player, planet, g, with_hub)
-  local plats, order = platforms_of(g, with_hub)
-  if #order == 0 then return end
   local st = TG.state(player)
   local key = planet_key(planet)
-  local stopped = 0
-  for _, si in ipairs(order) do if plats[si].stopped then stopped = stopped + 1 end end
   local open = st.gui_platlist and st.gui_platlist[key] or false
+  local plats, order
+  local count, stopped = 0, 0
+  if open then
+    plats, order = platforms_of(g, with_hub)
+    count = #order
+    for _, si in ipairs(order) do if plats[si].stopped then stopped = stopped + 1 end end
+  else
+    -- folded (this is drawn every second): only how many there are and how many stopped, without
+    -- what each building has
+    local seen = {}
+    for _, entry in pairs(g.buildings) do
+      local was = seen[entry.si]
+      if was == nil then count = count + 1; was = false end
+      if not was and STOPPED[entry.status] then was = true; stopped = stopped + 1 end
+      seen[entry.si] = was
+    end
+  end
+  if count == 0 then return end
   local row = box.add({ type = "flow", direction = "horizontal" })
   row.style.vertical_align = "center"
   row.style.top_margin = 2
@@ -500,7 +514,7 @@ local function platform_list(box, player, planet, g, with_hub)
     tooltip = { open and "iosys-gui.collapse" or "iosys-gui.expand" },
     tags = { planet = key }, handler = { [defines.events.on_gui_click] = handlers.toggle_platlist },
   })
-  local caption = { "", { "iosys-gui.platforms-line", #order } }
+  local caption = { "", { "iosys-gui.platforms-line", count } }
   if stopped > 0 then
     caption[#caption + 1] = "  " .. ORANGE
     caption[#caption + 1] = { "iosys-gui.platforms-stopped", stopped }
@@ -1415,79 +1429,229 @@ local function panel(player)
 end
 
 
--- Everything the weapons tab shows, as one string: when it has not changed since the last timed
--- refresh, the window is left as it is instead of being built again.
-local FORCE_REFRESH = 300 -- ticks: the timed refresh rebuilds at least this often anyway
+------------------------------------------------------------------------------------------------
+-- The plan of a tab. The weapons, kill records, recon and queue tabs are not built in the window
+-- straight away: their views draw on a plan first (plain tables that take add, style and tags like
+-- an element), which is compared with the plan of the last refresh (kept in the player's state, so
+-- that every player of a multiplayer game does the same). Nothing changed: the window is left
+-- alone. Only texts, icons or states changed: those are written on the elements there are. What is
+-- there changed (a line more, another style): only the children of the element it changed under
+-- are built again. A button that is being pressed is still there when the mouse is let go, which
+-- building the tab again every second took away (the click was lost).
+------------------------------------------------------------------------------------------------
+-- what is written again on an element as it is (anything else that differs: built again)
+local PLAN_PATCH = {
+  caption = true, tooltip = true, sprite = true, toggled = true, enabled = true, visible = true,
+  state = true, value = true, number = true,
+}
+-- (those that have a plain "nothing": left out or this, the same. The others cannot be taken away
+-- from an element or given to one that had none)
+local PLAN_DEFAULT = { caption = "", tooltip = "", toggled = false, enabled = true, visible = true }
 
--- A table as plain text into out (much lighter than serpent, which this was written with: the
--- weapons tab with 94 bombarders took 8 ms a second). A list in its order, other tables by their
--- keys sorted; strings, numbers and booleans as they are. (n: how many out holds; returns the new count)
-local function flat_into(v, out, n)
-  local t = type(v)
-  if t == "string" then n = n + 1; out[n] = v; return n end
-  if t ~= "table" then n = n + 1; out[n] = tostring(v); return n end
-  n = n + 1; out[n] = "{"
-  if v[1] ~= nil or next(v) == nil then
-    for i = 1, #v do n = flat_into(v[i], out, n); n = n + 1; out[n] = "," end
-  else
-    local keys = {}
-    for k in pairs(v) do keys[#keys + 1] = k end
-    table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)
-    for _, k in ipairs(keys) do
-      n = n + 1; out[n] = tostring(k); n = n + 1; out[n] = "="
-      n = flat_into(v[k], out, n); n = n + 1; out[n] = ","
+-- A node of the plan: def (what the element is added with, and what a view sets on it afterwards,
+-- as visible), tags, style (what was set on its style), children; the last three only once used.
+local plan_meta
+local function plan_node(def)
+  local d = {}
+  local n = { def = d }
+  if def then
+    for k, v in pairs(def) do if type(k) == "string" then d[k] = v end end
+    local tags = d.tags
+    if tags then
+      local copy = {}
+      for k, v in pairs(tags) do copy[k] = v end
+      d.tags, n.tags = nil, copy
     end
   end
-  n = n + 1; out[n] = "}"
-  return n
+  return setmetatable(n, plan_meta)
 end
-local function flat(v, out) flat_into(v, out, #out) end
-GUI._flat = flat
-
-local function view_signature(player, groups, view)
-  local st = TG.state(player)
-  local parts = { view, "|", tostring(viewed_planet(player)), "|", tostring(show_red), "|", tostring(st.gui_kills), "|" }
-  flat(KL.all(player.force.index), parts)
-  flat(st.fold or {}, parts); flat(st.gui_unfolded or {}, parts); flat(st.gui_platlist or {}, parts)
-  local planets = {}
-  for planet in pairs(groups) do planets[#planets + 1] = planet end
-  table.sort(planets)
-  for _, planet in pairs(planets) do
-    local g = groups[planet]
-    -- the planet's counts (everything but the building records, which are listed below)
-    local counts = {}
-    for k, v in pairs(g) do if k ~= "buildings" and k ~= "platforms" then counts[k] = v end end
-    parts[#parts + 1] = "|" .. planet_key(planet) .. ":"
-    flat(counts, parts)
-    -- only what the tab shows of its platforms (each building's line was 2.8 ms a second on a base of
-    -- 180, mostly folded away): how many and how many stopped; with the list open each platform's
-    -- line; each building's only on a platform opened
-    local stopped, n_plats, n_stopped = {}, 0, 0
-    for _, entry in pairs(g.buildings) do
-      local was = stopped[entry.si]
-      if was == nil then n_plats = n_plats + 1; was = false end
-      if not was and STOPPED[entry.status] then was = true; n_stopped = n_stopped + 1 end
-      stopped[entry.si] = was
+plan_meta = {
+  __index = function(t, k)
+    if k == "add" then
+      return function(def)
+        local n = plan_node(def)
+        local c = t.children
+        c[#c + 1] = n
+        return n
+      end
+    elseif k == "valid" then
+      return true
+    elseif k == "children" or k == "tags" then
+      local v = {}
+      rawset(t, k, v)
+      return v
+    elseif k == "style" then
+      local v = {}
+      if t.def.type == "table" then v.column_alignments = {} end
+      rawset(t, k, v)
+      return v
     end
-    parts[#parts + 1] = "|" .. n_plats .. "/" .. n_stopped
-    if st.gui_platlist and st.gui_platlist[planet_key(planet)] then
-      local plats, order = platforms_of(g, true)
-      for _, si in ipairs(order) do
-        local p = plats[si]
-        local platform = p.surface.platform
-        parts[#parts + 1] = "|"
-        flat({ si, platform and platform.name or p.surface.name, p.stopped, p.acc, p.cannons, p.cannons_ready }, parts)
-        if st.gui_unfolded and st.gui_unfolded[si] then
-          for _, entry in ipairs(p.entries) do
-            parts[#parts + 1] = "|"
-            flat({ entry.rec.entity.unit_number, entry.status, building_status(entry), building_detail(entry) }, parts)
-          end
-        end
+    return nil
+  end,
+  __newindex = function(t, k, v)
+    if k == "tags" or k == "children" or k == "style" then rawset(t, k, v) else t.def[k] = v end
+  end,
+}
+
+-- (plain tables only in the player's state)
+local function plan_strip(n)
+  local c = rawget(n, "children")
+  setmetatable(n, nil)
+  if c then
+    for i = 1, #c do plan_strip(c[i]) end
+  end
+end
+
+local function same(a, b)
+  if a == b then return true end
+  if type(a) ~= "table" or type(b) ~= "table" then return false end
+  local n = 0
+  for k, v in pairs(a) do
+    if not same(v, b[k]) then return false end
+    n = n + 1
+  end
+  for _ in pairs(b) do n = n - 1 end
+  return n == 0
+end
+
+-- Whether the element of o can stay for n (the same but for what can be written again); what is
+-- to be written again on it is marked on n (_p).
+local function plan_node_diff(o, n)
+  local od, nd = o.def, n.def
+  local props
+  for k, v in pairs(nd) do
+    local ov = od[k]
+    if ov ~= v and not same(ov, v) then
+      if not PLAN_PATCH[k] then return false end
+      if ov == nil then
+        local dv = PLAN_DEFAULT[k]
+        if dv == nil then return false end
+        if dv ~= v then props = props or {}; props[#props + 1] = k end
+      else
+        props = props or {}
+        props[#props + 1] = k
       end
     end
   end
-  return table.concat(parts)
+  for k, ov in pairs(od) do
+    if nd[k] == nil then
+      local dv = PLAN_DEFAULT[k]
+      if dv == nil then return false end
+      if dv ~= ov then props = props or {}; props[#props + 1] = k end
+    end
+  end
+  local os, ns = o.style, n.style
+  if os ~= ns and not same(os, ns) then return false end
+  local ot, nt = o.tags, n.tags
+  if ot ~= nt and not same(ot or {}, nt or {}) then
+    props = props or {}
+    props[#props + 1] = "tags"
+  end
+  n._p = props
+  return true
 end
+
+-- Marks under n what is to be done to the elements under o's (o's own can stay): _r its children
+-- built again, _s something to do further down. Returns whether there is anything, n's own _p too.
+local function plan_diff(o, n)
+  local oc, nc = o.children, n.children
+  local count = nc and #nc or 0
+  if (oc and #oc or 0) ~= count then
+    n._r = true
+    return true
+  end
+  for i = 1, count do
+    if not plan_node_diff(oc[i], nc[i]) then
+      n._r = true
+      return true
+    end
+  end
+  local sub = false
+  for i = 1, count do
+    if plan_diff(oc[i], nc[i]) then sub = true end
+  end
+  if sub then n._s = true end
+  return sub or n._p ~= nil
+end
+
+local function plan_build(parent, n)
+  local d = n.def
+  d.tags = n.tags
+  local el = parent.add(d)
+  d.tags = nil
+  local s = n.style
+  if s then
+    local style = el.style
+    for k, v in pairs(s) do
+      if k == "column_alignments" then
+        for c, a in pairs(v) do style.column_alignments[c] = a end
+      else
+        style[k] = v
+      end
+    end
+  end
+  local c = n.children
+  if c then
+    for i = 1, #c do plan_build(el, c[i]) end
+  end
+end
+
+-- Does what plan_diff marked. False when the window is not what the old plan said (built whole then).
+local function plan_apply(el, n)
+  if not (el and el.valid) then return false end
+  local props = n._p
+  if props then
+    n._p = nil
+    local d = n.def
+    for i = 1, #props do
+      local k = props[i]
+      if k == "tags" then
+        el.tags = n.tags or {}
+      else
+        local v = d[k]
+        if v == nil then v = PLAN_DEFAULT[k] end
+        el[k] = v
+      end
+    end
+  end
+  local c = n.children
+  if n._r then
+    n._r = nil
+    el.clear()
+    if c then
+      for i = 1, #c do plan_build(el, c[i]) end
+    end
+  elseif n._s then
+    n._s = nil
+    local kids = el.children
+    for i = 1, #c do
+      local child = c[i]
+      if child._p or child._r or child._s then
+        if not plan_apply(kids[i], child) then return false end
+      end
+    end
+  end
+  return true
+end
+
+-- Shows a tab: fill draws it on a plan, and the window is brought to it with as little as it takes.
+local function plan_show(content, st, view, fill)
+  local root = plan_node()
+  fill(root)
+  plan_strip(root)
+  local old = st.gui_tree
+  st.gui_tree = { view = view, root = root }
+  if old and old.view == view and #content.children == (old.root.children and #old.root.children or 0) then
+    if not plan_diff(old.root, root) then return end
+    if plan_apply(content, root) then return end
+  end
+  content.clear()
+  local c = root.children
+  if c then
+    for i = 1, #c do plan_build(content, c[i]) end
+  end
+end
+GUI._plan = { same = same }
 
 function GUI.refresh(player, timed)
   local frame = panel(player)
@@ -1524,16 +1688,14 @@ function GUI.refresh(player, timed)
   if content.vertical_scroll_policy ~= "always" then content.vertical_scroll_policy = "always" end
   show_red = U.researched(player.force, S.TECH_RED)
   if view ~= "auto" then st.gui_auto_shape = nil end
+  st.gui_sig, st.gui_sig_tick = nil, nil -- (how the weapons tab was compared before its plan)
+  -- (timed or not: the tab is drawn on its plan and the window brought to it, see plan_show)
   if view == "queue" then
-    st.gui_sig = nil
-    content.clear()
-    view_queue(content, player)
+    plan_show(content, st, view, function(root) view_queue(root, player) end)
   elseif view == "gazer" then
-    st.gui_sig = nil
-    content.clear()
-    view_gazer(content, player)
+    plan_show(content, st, view, function(root) view_gazer(root, player) end)
   elseif view == "auto" then
-    st.gui_sig = nil
+    st.gui_tree = nil
     local shape = auto_shape(player)
     if timed and shape == st.gui_auto_shape then
       if st.gui_auto_settings then update_reserve(content, player) else update_auto(content, player) end
@@ -1544,15 +1706,9 @@ function GUI.refresh(player, timed)
     view_auto(content, player)
   else
     local groups = gather(player.force, true)
-    local sig = view_signature(player, groups, view)
-    if timed and sig == st.gui_sig and game.tick - (st.gui_sig_tick or 0) < FORCE_REFRESH then return end
-    st.gui_sig, st.gui_sig_tick = sig, game.tick
-    content.clear()
-    if st.gui_kills then
-      view_kills(content, player)
-    else
-      view_weapons(content, player, groups)
-    end
+    plan_show(content, st, view, function(root)
+      if st.gui_kills then view_kills(root, player) else view_weapons(root, player, groups) end
+    end)
   end
 end
 
@@ -1567,6 +1723,7 @@ function GUI.open(player, view)
   end
   local parent = st.gui_floating and screen or flow
   if not parent.iosys_status then
+    st.gui_tree = nil -- (a new window: nothing in it yet)
     local move_sprite = st.gui_floating and "utility/reset" or "utility/expand_dots"
     local elems = flib_gui.add(parent, {
       type = "frame", name = "iosys_status", direction = "vertical", style = mod_gui.frame_style,
@@ -1631,6 +1788,14 @@ end
 function GUI.close(player)
   local frame = panel(player)
   if frame then frame.destroy() end
+  TG.state(player).gui_tree = nil
+end
+
+-- Every window is built whole at its next refresh (the plans kept may be an older version's).
+function GUI.forget_plans()
+  for _, st in pairs(storage.players or {}) do
+    if type(st) == "table" then st.gui_tree = nil end
+  end
 end
 
 -- Hotkey / shortcut: open (on the last view) or close. Views are switched with the tabs.

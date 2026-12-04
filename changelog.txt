@@ -30,6 +30,7 @@ Date: 2026-12-02
     - C.H.E.L.I.O.S. beams hit demolishers much harder.
     - Orbital auto strike and orbital predictive strike researches no longer need production science packs.
   Bugfixes:
+    - Fixed buttons in the status window sometimes missing clicks.
     - Fixed a thin golden line under wide C.H.E.L.I.O.S. beams.
 ---------------------------------------------------------------------------------------------------
 Version: 2.1.2
