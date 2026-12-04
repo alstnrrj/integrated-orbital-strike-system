@@ -494,7 +494,8 @@ local function camera_once(surface, path, key)
 end
 
 -- quiet: without its sound for the HUD camera (played with something else: scripts/kinetic.lua).
-local function core_flash(entity, kind, quiet)
+-- sound: instead of the discharge (an accelerated rod's: the lightning attractor taking a bolt).
+local function core_flash(entity, kind, quiet, sound)
   local color = U.thunder_color(nil, kind)
   rendering.draw_light({
     sprite = "utility/light_medium", target = entity, surface = entity.surface,
@@ -506,8 +507,9 @@ local function core_flash(entity, kind, quiet)
     time_to_live = 30, tint = color, render_layer = "higher-object-above",
     animation_offset = game.tick % 80,
   })
-  FX.play_for_viewers(entity.surface, entity.position, "iosys-core-discharge")
-  if not quiet then FX.camera_sound(entity.surface, { "iosys-core-discharge" }) end
+  sound = sound or "iosys-core-discharge"
+  FX.play_for_viewers(entity.surface, entity.position, sound)
+  if not quiet then FX.camera_sound(entity.surface, { sound }) end
 end
 
 ------------------------------------------------------------------------------------------------
@@ -523,12 +525,70 @@ local function strand(surface, from, to, kind, ticks, thick)
   })
 end
 
+-- An accelerated rod fired: the lightning attractor taking a bolt (user, 2026-12-05), on the cores'
+-- platforms, through the HUD camera and where it will land (scripts/kinetic.lua).
+FX.ACCEL_FIRE_SOUND = "iosys-core-discharge-end"
+
+-- Whether someone is looking at this spot (in remote view too), as near as a sound is heard.
+local function seen(surface, position)
+  local range = S.THUNDER.sound_range
+  for _, p in pairs(game.connected_players) do
+    if p.surface == surface then
+      local dx, dy = p.position.x - position.x, p.position.y - position.y
+      if dx * dx + dy * dy <= range * range then return true end
+    end
+  end
+  return false
+end
+
+-- What is left of an accelerated rod's field over its crater on land (S.ACCEL.residual; a: its
+-- S.accel_ammo numbers): a glow in its colour, layers of light that end one after another so it cools,
+-- and short strands here and there for a while, fewer and shorter as it goes (put in the effect queue
+-- now, drawn when their tick comes). Nothing if no one is near to see it.
+function FX.accel_residual(surface, pos, a)
+  local x, Rs = a.accel, S.ACCEL.residual
+  if not (x and seen(surface, pos)) then return end
+  local area = a.core_radius * Rs.area
+  local scale = area * 2 * 2 / LIGHT_SPRITE_TILES
+  local c = x.glow_color
+  for _, l in ipairs(Rs.glow) do
+    local b = l.bright
+    rendering.draw_sprite({
+      sprite = "utility/light_medium", target = pos, surface = surface,
+      x_scale = scale, y_scale = scale, tint = { c[1] * b, c[2] * b, c[3] * b, 0 },
+      render_layer = "air-object", time_to_live = Rs.delay + l.ttl,
+    })
+    rendering.draw_light({
+      sprite = "utility/light_medium", target = pos, surface = surface,
+      scale = scale, intensity = b * 3, color = c, time_to_live = Rs.delay + l.ttl,
+    })
+  end
+  storage.fx_queue = storage.fx_queue or {}
+  local q, start = storage.fx_queue, game.tick + Rs.delay
+  local secs, t = Rs.ticks / 60, 0
+  local lo, hi = Rs.long[1] * a.core_radius / 20, Rs.long[2] * a.core_radius / 20
+  while true do
+    local left = 1 - t / secs
+    local rate = Rs.rate * left ^ 1.5 + Rs.rate_end
+    t = t - math.log(1 - math.random()) / rate -- (when the next comes, as random as rain)
+    if t >= secs then break end
+    local r = area * math.sqrt(math.random())
+    local ang, dir = math.random() * 2 * math.pi, math.random() * 2 * math.pi
+    local long = (lo + (hi - lo) * math.random()) * (1 - 0.4 * t / secs)
+    local from = { x = pos.x + r * math.cos(ang), y = pos.y + r * math.sin(ang) }
+    q[#q + 1] = {
+      tick = start + math.floor(t * 60), surface_index = surface.index, kind = x.kind,
+      from = from, to = { x = from.x + long * math.cos(dir), y = from.y + long * math.sin(dir) },
+    }
+  end
+end
+
 -- A core gave its field to a rod: it flashes (with its discharge sound) and short strands leap from it.
 local DISCHARGE_STRANDS = 5
 function FX.accel_discharge(c, kind, quiet)
   local entity = c.entity
   if not (entity and entity.valid) then return end
-  core_flash(entity, kind, quiet)
+  core_flash(entity, kind, quiet, FX.ACCEL_FIRE_SOUND)
   local p = entity.position
   for i = 1, DISCHARGE_STRANDS do
     local ang = (i + math.random()) * 2 * math.pi / DISCHARGE_STRANDS
@@ -892,7 +952,12 @@ function FX.tick(tick)
     U.keep_if(storage.fx_queue, function(q)
       if tick >= q.tick then
         local surface = game.surfaces[q.surface_index]
-        if surface then surface.create_entity({ name = q.name, position = q.position }) end
+        -- (a strand of an accelerated rod's field left over its crater, FX.accel_residual; else an explosion)
+        if surface and q.from then
+          strand(surface, q.from, q.to, q.kind, S.ACCEL.residual.strand_ticks, true)
+        elseif surface then
+          surface.create_entity({ name = q.name, position = q.position })
+        end
       else
         return true
       end

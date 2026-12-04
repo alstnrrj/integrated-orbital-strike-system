@@ -275,7 +275,7 @@ local function launch(l)
   local strike = l.strike
   -- (an accelerated rod: those watching the dropper through the HUD camera hear the cores' discharge too)
   FX.camera_sound(b.entity.surface, strike.accel
-    and { "iosys-hatch-release", "iosys-bombarder-launch", "iosys-core-discharge" }
+    and { "iosys-hatch-release", "iosys-bombarder-launch", FX.ACCEL_FIRE_SOUND }
     or { "iosys-hatch-release", "iosys-bombarder-launch" })
   -- where it came from, for the kill records
   strike.from_surface = b.entity.surface.index
@@ -284,7 +284,7 @@ local function launch(l)
   strike.impact_tick = game.tick + l.flight
   -- (an accelerated rod: the lightning wraps round it as it is let go, heard where it will land --
   -- not as it lands, on top of its blast)
-  if strike.accel and surface then FX.play_for_viewers(surface, strike.position, "iosys-core-discharge", 0.8) end
+  if strike.accel and surface then FX.play_for_viewers(surface, strike.position, FX.ACCEL_FIRE_SOUND, 0.8) end
   if surface and force then FX.kinetic_incoming(strike, surface, force) end
   D.add("strikes", strike)
   if K.on_fired then K.on_fired(strike, b) end
@@ -605,6 +605,8 @@ function K.impact(strike)
     FX.play_for_viewers(surface, pos, a.sound_water)
   else
     FX.play_for_viewers(surface, pos, a.sound_impact, nil, "new")
+    -- (an accelerated rod: the railgun shot under its blast)
+    if a.sound_rail then FX.play_for_viewers(surface, pos, a.sound_rail, nil, "new") end
     for _, path in pairs(a.sound_legacy or {}) do FX.play_for_viewers(surface, pos, path, nil, "legacy") end
   end
   if not water and not more_coming(strike.surface_index, pos, now) then
@@ -637,6 +639,7 @@ function K.impact(strike)
   end
   local heard
   if accel and not water then
+    FX.accel_residual(surface, pos, a) -- (the field left over its crater for a while)
     -- (every ring goes by, hit or not: the electricity shows along the dust)
     kept = kept or {}
     for n = 1, S.KINETIC.shock_rings + 1 do kept[n] = kept[n] or {} end

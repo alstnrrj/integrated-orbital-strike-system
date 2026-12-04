@@ -552,6 +552,20 @@ S.ACCEL = {
   wave_volume = 0.3,  -- the crackle of its shockwave, once a rod (its blast and echo are at full volume)
   crack_mult = 8,     -- the beams take this many times as much on the ore it cracked (S.CHELIOS.crack_mult otherwise)
   crack_time = 2,     -- times as long as the rod's crack_ticks
+  dust = 1.5,         -- times as dense a shockwave ring (its dust is radius x dust times the rod's; user, 2026-12-05)
+  -- What is left of the field over the crater on land, a while after it lands (FX.accel_residual; user,
+  -- 2026-12-05: sample 3, tools/field-acceleration/residual_sample.py): a glow in its colour that cools,
+  -- and short strands here and there, fewer and shorter as it goes. Only near someone who sees it.
+  residual = {
+    delay = 18,       -- ticks after it lands (the flash first)
+    ticks = 180,      -- how long
+    area = 0.6,       -- the strands within this much of its core radius, the glow as wide again
+    rate = 12,        -- strands a second at first, falling (as the sample) to
+    rate_end = 0.5,   -- at the end
+    long = { 3, 7 },  -- tiles a strand is long for the tungsten rod (its core radius 20), a smaller rod's as much smaller
+    strand_ticks = 12,
+    glow = { { ttl = 60, bright = 0.2 }, { ttl = 120, bright = 0.15 }, { ttl = 198, bright = 0.12 } },
+  },
   rods = {
     ["iosys-tungsten-impact-rod"] = {
       item = "iosys-accelerated-tungsten-impact-rod", -- display-only ammo item (tooltip, bonus window, the HUD's icon)
@@ -562,6 +576,7 @@ S.ACCEL = {
       -- the edge as the physical damage; in the band beyond it, where only the dust goes
       electric = { core = 10000, edge = 1000, band = 1000 },
       arcs = 10,      -- strands drawn each time the wave goes by a ring (the damage is dealt to everything)
+      sound_rail = "iosys-rod-rail-tungsten", -- heard with its blast (prototypes/effects.lua)
       streak_tint = { 1, 0.3, 0.35, 1 }, glow_color = { 1, 0.25, 0.3 },
     },
     ["iosys-carbon-steel-impact-rod"] = {
@@ -570,6 +585,7 @@ S.ACCEL = {
       kind = "blue",
       electric = { core = 2500, edge = 300, band = 500 },
       arcs = 5,
+      sound_rail = "iosys-rod-rail-carbon-steel",
       streak_tint = { 0.45, 0.7, 1, 1 }, glow_color = { 0.35, 0.65, 1 },
     },
   },
@@ -593,11 +609,12 @@ function S.accel_ammo(name)
   c.fire_radius = a.fire_radius * A.radius
   c.crater_scale, c.sparks_radius = a.crater_scale * A.radius, a.sparks_radius * A.radius
   c.flash_radius = (a.flash_radius or 8) * A.radius
-  -- (the wave takes as long to reach twice the radius; twice the dust on twice the ring)
-  c.shock_speed, c.shock_dust = a.shock_speed * A.radius, a.shock_dust * A.radius
+  -- (the wave takes as long to reach twice the radius; on twice the ring twice the dust, and A.dust times that)
+  c.shock_speed, c.shock_dust = a.shock_speed * A.radius, math.floor(a.shock_dust * A.radius * A.dust + 0.5)
   c.scatter = { count = a.scatter.count * 2, spread = a.scatter.spread, names = a.scatter.names }
   c.effect, c.fire_effect, c.splash = a.effect .. "-accel", a.fire_effect .. "-accel", a.splash .. "-accel"
   c.fall_sprite, c.sound_fall = a.fall_sprite .. "-accel", a.sound_fall .. "-accel"
+  c.sound_impact, c.sound_rail = a.sound_impact .. "-accel", x.sound_rail
   c.streak_tint, c.glow_color = x.streak_tint, x.glow_color
   accel_cache[name] = c
   return c
