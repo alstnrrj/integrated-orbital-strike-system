@@ -646,12 +646,13 @@ do
     variations[i] = { filename = "__space-age__/sound/entity/tesla-turret/tesla-turret-beam-deflection-" .. i .. ".ogg", volume = 0.6 }
   end
   data:extend({ { type = "sound", name = "iosys-core-discharge", variations = variations, category = "game-effect" } })
-  -- the arcs between the coils of a discharging core, for the HUD camera (the arcs' own sound is heard
-  -- only on the platform)
-  data:extend({ {
-    type = "sound", name = "iosys-coil-arc", category = "game-effect",
-    filename = "__space-age__/sound/entity/tesla-turret/tesla-turret-chain-beam.ogg", volume = 0.8,
-  } })
+  -- the end of a core's discharge heard through the HUD camera (its start: the discharge above; the
+  -- arcs' own sound is heard only on the platform): the lightning attractor taking a bolt
+  local ends = {}
+  for i = 1, 5 do
+    ends[i] = { filename = "__space-age__/sound/entity/lightning-attractor/lightning-attractor-charge-" .. i .. ".ogg", volume = 0.8 }
+  end
+  data:extend({ { type = "sound", name = "iosys-core-discharge-end", variations = ends, category = "game-effect" } })
   -- thunderstorm induction turned on by its button (turned off: the discharge above)
   data:extend({ {
     type = "sound", name = "iosys-storm-on", category = "gui-effect",
