@@ -8,14 +8,17 @@
 -- with what is left. The button beside the condenser's window swaps its body for one of the next
 -- quality (the replacing site): the photons, the activity, the second sun's switches and the
 -- leaves are kept through the work, and the old body goes to the hub.
+-- Bodies and sites stand in the links of the condensers (scripts/link.lua): from the second on they
+-- are built exactly against another, and a link's leaves stay while a body in it is being swapped.
 --
--- storage.condenser_sites[unit number] = { entity, kind = "implant" or "replace", and for a replacing
--- site: from_quality, target, direction, photons, activity, settings (CS.SETTINGS), leaves }
+-- storage.condenser_sites[unit number] = { entity, kind = "implant" or "replace", link (its link's id),
+-- and for a replacing site: from_quality, target, direction, photons, activity, settings (CS.SETTINGS) }
 local flib_gui = require("__flib__.gui")
 local S = require("shared")
 local U = require("scripts.util")
 local SITE = require("scripts.site")
 local CH = require("scripts.chelios")
+local L = require("scripts.link")
 
 local CS = {}
 local SC = S.BODY_CFG
@@ -162,21 +165,13 @@ end
 ------------------------------------------------------------------------------------------------
 -- Records
 ------------------------------------------------------------------------------------------------
--- The site or the condenser on this platform (one of them in all), other than the entity.
-local function other_on(surface, entity)
-  for _, site in pairs(storage.condenser_sites) do
-    if site.entity.valid and site.entity.surface == surface and site.entity ~= entity then return site.entity end
-  end
-  local rec = CH.condenser_on(surface)
-  if rec and rec.entity ~= entity then return rec.entity end
-end
-
--- Leaves wait while a body is being replaced on that platform (scripts/chelios.lua settle).
-function CS.leaves_held(surface)
-  for _, site in pairs(storage.condenser_sites) do
-    if site.kind == "replace" and site.entity.valid and site.entity.surface == surface then return true end
-  end
-  return false
+-- A site's record kept (link: the link it was part of as a condenser, so that link goes on as it is).
+local function keep(site, link)
+  site.link = link
+  site.si = site.entity.surface.index
+  storage.condenser_sites[site.entity.unit_number] = site
+  L.mark(site.si)
+  return site
 end
 
 -- A site on the map without a record: a body, or a replacing site (to the quality its recipe has).
@@ -188,13 +183,14 @@ function CS.on_found(entity)
     site.from_quality = entity.quality.name
     site.target = (recipe and q and q.name) or (nxt and nxt.name) or entity.quality.name
     site.direction = entity.direction
-    site.photons, site.activity, site.leaves = 0, 1, {}
+    site.photons, site.activity = 0, 1
     if not recipe then
       entity.set_recipe(SC.replace, site.target)
       entity.recipe_locked = true
     end
   end
-  storage.condenser_sites[entity.unit_number] = site
+  keep(site)
+  L.flush()
   return site
 end
 
@@ -243,7 +239,7 @@ local function give_back(entity, player, spoil)
 end
 
 local function refuse(entity, player, back)
-  local msg = { "iosys-msg.condenser-limit" }
+  local msg = { "iosys-msg.condenser-attach" }
   if player then player.create_local_flying_text({ text = msg, create_at_cursor = true }) else entity.force.print(msg) end
   back(entity, player)
 end
@@ -253,12 +249,12 @@ function CS.on_built(entity, player, return_item, ev)
   local name = entity.name
   if S.is_condenser_site(name) then
     if storage.condenser_sites[entity.unit_number] then return end
-    if other_on(entity.surface, entity) then refuse(entity, player, return_item); return end
+    -- (from the second on: exactly against another one, a condenser or the ghost of one)
+    if not L.can_attach(entity) then refuse(entity, player, return_item); return end
     CS.on_found(entity)
   elseif name == S.CONDENSER then
     local spoil = spoil_of(ev)
     local back = function(e, p) give_back(e, p, spoil) end
-    if other_on(entity.surface, entity) then refuse(entity, player, back); return end
     CH.on_built(entity, player, back, math.max(MIN_ACTIVITY, 1 - spoil))
   else
     CH.on_built(entity, player, return_item)
@@ -268,8 +264,11 @@ end
 local function forget_site(unit)
   local site = storage.condenser_sites[unit]
   storage.condenser_sites[unit] = nil
-  -- (the leaves it kept: back to panels, now that nothing holds them)
-  if site and site.leaves then CH.requeue(site.leaves) end
+  -- (its link is worked out again: the leaves it kept turn back if nothing else holds them)
+  if site then
+    local link = L.of(site)
+    L.mark(site.si or link and link.surface)
+  end
 end
 
 -- Removed (registry.lua; buffer: what the one who mined it gets, nil when it died).
@@ -283,7 +282,7 @@ function CS.on_removed(entity, buffer)
         local st = buffer[i]
         if st.valid_for_read then
           if st.name == SC.done then st.clear()
-          elseif st.name == S.CONDENSER and site and site.activity then set_spoil(st, 1 - site.activity) end
+          elseif st.name == S.CONDENSER and site and site.activity then set_spoil(st, 1 - math.min(1, site.activity)) end
         end
       end
     end
@@ -294,7 +293,8 @@ function CS.on_removed(entity, buffer)
       if rec then
         for i = 1, #buffer do
           local st = buffer[i]
-          if st.valid_for_read and st.name == S.CONDENSER then set_spoil(st, 1 - rec.activity) end
+          -- (an overgrown one: fresh, what is above 100 % is lost)
+          if st.valid_for_read and st.name == S.CONDENSER then set_spoil(st, 1 - math.min(1, rec.activity)) end
         end
       end
     end
@@ -315,17 +315,21 @@ local function empty_input(e)
   give(e.surface, e.position, e.force, list)
 end
 
--- The condenser again after a replacing site, with what it kept.
+-- The condenser again after a replacing site, with what it kept. (Its link's activity becomes the
+-- mean of its condensers' with it; with others in its link it takes their second sun's switches.)
 local function restore(built, site)
-  local rec = CH.record_condenser(built, math.max(MIN_ACTIVITY, site.activity or 1))
+  local rec = CH.record_condenser(built, math.max(MIN_ACTIVITY, site.activity or 1), site.link)
   if not built.valid then return nil end
   if (site.photons or 0) > 0 then
     built.insert_fluid({ name = S.PHOTONS, amount = math.min(site.photons, CH.capacity(rec)) })
   end
-  for _, k in ipairs(CS.SETTINGS) do rec[k] = site[k] end
-  if site.sun_circuit then rec.sun_wires = { red = true, green = true } end -- (a site from before)
+  local link = L.of(rec)
+  local alone = not link or #(link.live or {}) <= 1
+  for _, k in ipairs(CS.SETTINGS) do
+    if alone or k == "activity_wires" then rec[k] = site[k] end
+  end
+  if alone and site.sun_circuit then rec.sun_wires = { red = true, green = true } end -- (a site from before)
   CH.wire_activity(rec)
-  CH.requeue(site.leaves)
   CH.update_one(rec, 0)
   return rec
 end
@@ -337,10 +341,12 @@ function CS.become_body(rec)
   if not e.valid or rec.infinite then return end
   local surface, position, force = e.surface, e.position, e.force
   local viewers = SITE.viewers(e)
+  local link = rec.link
   CH.on_removed(e)
   local body = SITE.replace(e, S.BODY, e.quality.name, e.direction)
   if not body then return end
-  storage.condenser_sites[body.unit_number] = { entity = body, kind = "implant" }
+  -- (it stays in its link: the others still stand together through it)
+  keep({ entity = body, kind = "implant" }, link)
   for _, player in pairs(viewers) do player.opened = body end
   force.print({ "iosys-msg.condenser-died", U.gps(position, surface) })
 end
@@ -373,11 +379,15 @@ function CS.start(rec)
   }
   for _, k in ipairs(CS.SETTINGS) do site[k] = rec[k] end
   if rec.sun_circuit then site.sun_wires = { red = true, green = true } end
-  site.leaves = CH.forget_keep_leaves(e.unit_number, rec)
-  local built = SITE.replace(e, S.BODY_REPLACE, site.from_quality)
-  if not built then CH.requeue(site.leaves); return nil end
+  local link = rec.link
+  CH.on_removed(e)
+  -- (as it stood: its water and photon connections stay where the linked ones beside it meet them)
+  local built = SITE.replace(e, S.BODY_REPLACE, site.from_quality, site.direction)
+  if not built then return nil end
   site.entity = built
-  storage.condenser_sites[built.unit_number] = site
+  -- (in its link, which keeps its leaves while the body is swapped)
+  keep(site, link)
+  L.flush()
   built.set_recipe(SC.replace, site.target)
   built.recipe_locked = true
   return site
@@ -401,6 +411,7 @@ function CS.cancel(site)
   empty_input(e)
   give(e.surface, e.position, e.force, e.set_recipe(nil) or {})
   storage.condenser_sites[e.unit_number] = nil
+  L.mark(site.si)
   local built = SITE.replace(e, S.CONDENSER, site.from_quality, site.direction)
   if built then return restore(built, site) end
   return nil
@@ -414,10 +425,11 @@ local function finish(unit, site)
   if site.kind == "replace" then give(surface, position, force, e.set_recipe(nil) or {}) end
   empty_input(e)
   storage.condenser_sites[unit] = nil
+  L.mark(site.si)
   local quality = site.kind == "replace" and site.target or e.quality.name
   local direction = site.kind == "replace" and site.direction or e.direction
   local built = SITE.replace(e, S.CONDENSER, quality, direction)
-  if not built then CH.requeue(site.leaves); return end
+  if not built then return end
   local rec
   if site.kind == "replace" then
     rec = restore(built, site)
@@ -425,7 +437,7 @@ local function finish(unit, site)
     give(surface, position, force, { { name = S.BODY, count = 1, quality = site.from_quality } })
     force.print({ "iosys-msg.body-replaced", U.gps(position, surface) })
   else
-    rec = CH.record_condenser(built, 1)
+    rec = CH.record_condenser(built, 1, site.link)
     force.print({ "iosys-msg.condenser-built", U.gps(position, surface) })
   end
   if rec and built.valid then
@@ -474,6 +486,7 @@ function CS.rescan()
       end
     end
   end
+  L.rescan()
 end
 
 ------------------------------------------------------------------------------------------------

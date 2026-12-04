@@ -678,9 +678,13 @@ body.energy_source = {
 }
 body.energy_usage = string.format("%.0fW", SC.implant_cheliophyll * SC.fuel_value / SC.implant_seconds / SC.implant_margin)
 body.allowed_effects = nil
+-- (its photon box only lets photons by, between the condensers linked north and south of it: as the
+-- condenser's connections, so a row of linked condensers is not cut where one died)
 body.fluid_boxes = {
   { production_type = "input", volume = SC.implant_water, filter = "water", draw_only_when_connected = true,
     pipe_picture = BOTTOM_ONLY, pipe_connections = { pipe(-3, 0, "west"), pipe(3, 0, "east") } },
+  { production_type = "output", volume = SC.pass_box, filter = S.PHOTONS, draw_only_when_connected = true,
+    pipe_picture = BOTTOM_ONLY, pipe_connections = { pipe(0, -3, "north"), pipe(0, 3, "south") } },
 }
 body.graphics_set = site_pictures()
 body.working_sound = {
@@ -703,7 +707,13 @@ replacing.hidden_in_factoriopedia = true
 replacing.fixed_recipe = nil
 replacing.energy_source = { type = "electric", usage_priority = "secondary-input" }
 replacing.energy_usage = tostring(SC.usage) .. "W"
-replacing.fluid_boxes = nil
+-- (water and photons only go by, between the condensers linked on each side: its recipe takes neither)
+replacing.fluid_boxes = {
+  { production_type = "input", volume = SC.pass_box, filter = "water", draw_only_when_connected = true,
+    pipe_picture = BOTTOM_ONLY, pipe_connections = { pipe(-3, 0, "west"), pipe(3, 0, "east") } },
+  { production_type = "output", volume = SC.pass_box, filter = S.PHOTONS, draw_only_when_connected = true,
+    pipe_picture = BOTTOM_ONLY, pipe_connections = { pipe(0, -3, "north"), pipe(0, 3, "south") } },
+}
 replacing.allow_copy_paste = false
 replacing.graphics_set = site_pictures()
 replacing.working_sound = {
@@ -728,7 +738,7 @@ data:extend({
     enabled = true, hidden = true, hidden_in_factoriopedia = true, hide_from_player_crafting = true,
     auto_recycle = false, allow_productivity = false, energy_required = SC.implant_seconds,
     ingredients = { { type = "fluid", name = "water", amount = SC.implant_water } },
-    results = { stack(SC.done, 1) },
+    results = { stack(SC.done, 1), { type = "fluid", name = S.PHOTONS, amount = 0 } },
   },
   {
     type = "recipe", name = SC.replace, categories = { SC.category },

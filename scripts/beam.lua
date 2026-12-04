@@ -42,6 +42,7 @@ local AC = require("scripts.achievements")
 local G = require("scripts.gazer")
 local LK = require("scripts.beam_look")
 local EV = require("scripts.evaporate")
+local LN = require("scripts.link")
 
 local BM = {}
 local C = S.CHELIOS
@@ -99,7 +100,7 @@ local function virtual_cannons(rec, n)
 end
 
 -- The platforms over a planet with photon cannons of a force: { surface, cannons = { record ... },
--- cap = photons a second (its condenser's strength; a normal one's without a condenser) } each.
+-- cap = photons a second (its linked condensers' strength; a normal one's without a condenser) } each.
 function BM.sources(force, planet)
   local by, list = {}, {}
   for _, k in pairs(storage.cannons or {}) do
@@ -110,8 +111,8 @@ function BM.sources(force, planet)
       if src == nil then
         src = false
         if U.orbit_planet(s) == planet then
-          local rec = CH.condenser_on(s)
-          src = { surface = s, cannons = {}, cap = S.condenser_rate(rec and rec.entity.quality.level or 0) }
+          -- (its linked condensers' strength: scripts/link.lua)
+          src = { surface = s, cannons = {}, cap = LN.cap(s.index) }
           list[#list + 1] = src
         end
         by[s.index] = src
@@ -158,13 +159,17 @@ function BM.available(force, planet)
       if not k.virtual then photons = photons + k.entity.get_fluid_count(S.PHOTONS) end
     end
   end
+  local tanks = {}
   for _, rec in pairs(storage.condensers or {}) do
     local e = rec.entity
     if e.valid and on[e.surface.index] then
       photons = photons + e.get_fluid_count(S.PHOTONS)
-      -- (and the storage tanks of its platform; one condenser a platform)
-      for _, tank in pairs(CH.tanks(e.surface)) do
-        if tank.valid then photons = photons + tank.get_fluid_count(S.PHOTONS) end
+      -- (and the storage tanks of its platform, once for all its condensers)
+      if not tanks[e.surface.index] then
+        tanks[e.surface.index] = true
+        for _, tank in pairs(CH.tanks(e.surface)) do
+          if tank.valid then photons = photons + tank.get_fluid_count(S.PHOTONS) end
+        end
       end
     end
   end

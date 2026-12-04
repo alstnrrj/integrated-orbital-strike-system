@@ -6,6 +6,7 @@
 -- artificial leaves that send it light (through the platform, no pipe). The beam comes later.
 local S = require("shared")
 local U = require("scripts.util")
+local L = require("scripts.link")
 
 local CH = {}
 local C = S.CHELIOS
@@ -17,7 +18,9 @@ local DOT = { green = "[img=utility/status_working]", yellow = "[img=utility/sta
 function CH.init()
   storage.condensers = storage.condensers or {}
   storage.cannons = storage.cannons or {}
-  storage.leaf_owner = storage.leaf_owner or {}           -- leaf unit number -> its condenser's unit number
+  L.init()
+  storage.leaf_owner = storage.leaf_owner or {}           -- leaf unit number -> its link's id (scripts/link.lua)
+  storage.link_outline = storage.link_outline or {}       -- player index -> the frames drawn around a link under the mouse
   storage.leaf_jobs = storage.leaf_jobs or { first = 1, last = 0 } -- panels and leaves to settle, a few each tick
   -- the storage tanks of the platforms that have a condenser: surface index -> { [unit number] = entity }
   -- (CH.tanks; photons are only where a condenser is: they cannot be barrelled)
@@ -93,12 +96,17 @@ local CONDENSER_FRAMES, CONDENSER_SPEED = 60, 0.5
 local RING_SPEED = 0.5 -- (the twinkles along the condenser's ring: 120 frames, on their own)
 local CANNON_FRAMES, CANNON_SPEED = 80, 0.5
 
--- The platform's condenser record (one per platform), or nil.
+-- A condenser record of the platform's running link (its first living one; else any condenser
+-- there, a test one too), or nil.
 function CH.condenser_on(surface)
-  for _, rec in pairs(storage.condensers) do
-    if rec.entity.valid and rec.entity.surface == surface then return rec end
+  local link = L.running(surface.index)
+  local rec = link and L.recs(link)[1]
+  if rec then return rec end
+  for _, other in pairs(storage.condensers) do
+    if other.entity.valid and other.entity.surface == surface then return other end
   end
 end
+CH.link_of = L.of
 
 -- Photons the condenser holds at the most, by its quality (its box is as large as a legendary one's).
 function CH.capacity(rec)
@@ -113,19 +121,22 @@ local function cannons_on(surface, except)
   return n
 end
 
--- Cannons this platform may have: by its condenser's quality (a normal condenser's number without one).
+-- Cannons this platform may have: by its linked condensers' beam strength (scripts/link.lua; a
+-- normal condenser's number without one).
 function CH.cannon_limit(surface)
-  local rec = CH.condenser_on(surface)
-  return S.max_cannons(rec and rec.entity.quality.level or 0)
+  L.flush()
+  return L.cannon_limit(surface.index)
 end
 
 ------------------------------------------------------------------------------------------------
 -- Artificial leaves
 ------------------------------------------------------------------------------------------------
--- A condenser's roster: rec.leaves = { { entity, unit, power, mark } ... } (power = the panel's J/tick
--- on the ground, mark = the leaf drawn over it in alt mode), rec.leaf_at = unit -> index, rec.leaf_power = their sum.
--- rec.chain = { ["x,y"] = true }: where the panels joined to it are (CH.survey: when it is built, and a
--- little after a solar panel on its platform is built or removed).
+-- A link's roster (its condensers share their leaves): link.leaves = { { entity, unit, power, mark } ... }
+-- (power = the panel's J/tick on the ground, mark = the leaf drawn over it in alt mode), link.leaf_at =
+-- unit -> index, link.leaf_power = their sum. link.chain = { ["x,y"] = true }: where the panels joined
+-- to it are (CH.survey: when the link changes, and a little after a solar panel on its platform is
+-- built or removed). Only the running link of a platform has leaves, while it has a living condenser
+-- or a body being swapped. (In the functions below `rec` is the link where it holds the roster.)
 local LIGHT_BOX = C.condense_batch * 4 -- the light box holds 4 times the recipe's amount (80)
 local SHORT_WINDOW = 10 -- seconds what a condenser made is summed over before it is held against its light
                         -- (it makes 20 photons at a time: over 5 s a weak light made too few crafts to tell)
@@ -134,12 +145,12 @@ local SHORT_SHOWN = 720 -- ticks the info panel says "not enough water" after it
 
 local function ensure(rec)
   rec.unit = rec.unit or rec.entity.unit_number
-  rec.leaves = rec.leaves or {}
-  rec.leaf_at = rec.leaf_at or {}
-  rec.leaf_power = rec.leaf_power or 0
+  rec.si = rec.si or rec.entity.surface.index
   rec.rate = rec.rate or 0
   rec.owed = rec.owed or 0
 end
+
+local function leafy(link) return link.running == true and (#(link.live or {}) > 0 or (link.replacing or 0) > 0) end
 
 local power_cache = {}
 local function panel_power(leaf)
@@ -159,7 +170,7 @@ local function drop_leaf(unit)
   local owner = storage.leaf_owner[unit]
   if not owner then return end
   storage.leaf_owner[unit] = nil
-  local rec = storage.condensers[owner]
+  local rec = storage.links[owner]
   local i = rec and rec.leaf_at and rec.leaf_at[unit]
   if not i then return end
   local list = rec.leaves
@@ -175,7 +186,7 @@ end
 
 local function add_leaf(rec, e)
   local unit = e.unit_number
-  if storage.leaf_owner[unit] == rec.unit and rec.leaf_at[unit] then return end
+  if storage.leaf_owner[unit] == rec.id and rec.leaf_at[unit] then return end
   drop_leaf(unit)
   local l = { entity = e, unit = unit, power = panel_power(e) }
   -- (it goes with the leaf by itself when the leaf is gone)
@@ -189,7 +200,7 @@ local function add_leaf(rec, e)
   rec.leaves[#rec.leaves + 1] = l
   rec.leaf_at[unit] = #rec.leaves
   rec.leaf_power = rec.leaf_power + l.power
-  storage.leaf_owner[unit] = rec.unit
+  storage.leaf_owner[unit] = rec.id
 end
 
 local function place_key(e) local p = e.position; return p.x .. "," .. p.y end
@@ -204,16 +215,18 @@ CH.footprint = footprint
 
 local function tile_key(x, y) return x * 1048576 + y end
 
--- The solar panels (and leaves) of the list joined to the condenser side by side: by their tiles,
--- from the condenser outwards (the tiles next to each side; corners do not join). A set of indexes.
-function CH.joined(condenser, panels)
+-- The solar panels (and leaves) of the list joined to the buildings (a link's condensers, bodies and
+-- sites) side by side: by their tiles, from them outwards (the tiles next to each side; corners do
+-- not join). A set of indexes.
+function CH.joined_to(starts, panels)
   local at = {}
   for i, p in ipairs(panels) do
     local x0, y0, x1, y1 = footprint(p)
     for x = x0, x1 do for y = y0, y1 do at[tile_key(x, y)] = i end end
   end
-  local joined, todo = {}, { condenser }
-  local n = 1
+  local joined, todo = {}, {}
+  local n = #starts
+  for i = 1, n do todo[i] = starts[i] end
   while n > 0 do
     local e = todo[n]
     todo[n] = nil
@@ -232,15 +245,16 @@ function CH.joined(condenser, panels)
   end
   return joined
 end
+function CH.joined(condenser, panels) return CH.joined_to({ condenser }, panels) end
 
--- The condenser whose light this panel (or leaf) should gather, or nil.
+-- The link whose light this panel (or leaf) should gather, or nil.
 local function covering(e)
   local surface = e.surface
   if not surface.platform then return end
   -- (preparing for the mod's removal: no panel is a leaf, so every leaf turns back)
   if U.setting(S.UNINSTALL) == true then return end
-  local rec = CH.condenser_on(surface)
-  if not rec or rec.infinite or rec.dead then return end
+  local rec = L.running(surface.index)
+  if not rec or not leafy(rec) then return end
   if rec.chain and rec.chain[place_key(e)] then return rec end
 end
 
@@ -315,8 +329,6 @@ local function settle(e)
       if see then scatter(n, S.LEAF_BURST, 10, true) end
     end
   elseif leaf then
-    -- (a condenser's body is being replaced there: its leaves wait for it)
-    if CH.leaves_held and CH.leaves_held(e.surface) then return end
     local see = watched(e.surface, e.position)
     local n = swap(e, S.leaf_panel(e.name))
     if n and see then scatter(n, S.LEAF_WITHER, 8, false) end
@@ -333,21 +345,26 @@ local function queue_leaves(rec)
   for _, l in pairs(rec.leaves or {}) do queue(l.entity) end
 end
 
--- The panels joined to the condenser become leaves, and the leaves no longer joined (or all of them
--- when the cheliophyll is dead) turn back. Only those that change are queued.
+-- The panels joined to the link (to any of its condensers, bodies or sites) become leaves, and the
+-- leaves no longer joined (or all of them when it has no living condenser, or is stopped) turn back.
+-- Only those that change are queued.
 function CH.survey(rec)
-  local e = rec.entity
-  if not e.valid or rec.infinite then return end
-  ensure(rec)
-  storage.leaf_surveys[e.surface.index] = nil
-  local panels = panels_on(e.surface)
-  local joined = rec.dead and {} or CH.joined(e, panels)
+  local surface = game.surfaces[rec.surface]
+  if not (surface and surface.valid) then return end
+  if not leafy(rec) then
+    rec.chain = {}
+    queue_leaves(rec)
+    return
+  end
+  storage.leaf_surveys[rec.surface] = nil
+  local panels = panels_on(surface)
+  local joined = CH.joined_to(L.entities(rec), panels)
   local chain = {}
   for i, p in ipairs(panels) do
     local leaf = S.is_leaf(p.name)
     if joined[i] then
       chain[place_key(p)] = true
-      if not leaf or storage.leaf_owner[p.unit_number] ~= rec.unit then queue(p) end
+      if not leaf or storage.leaf_owner[p.unit_number] ~= rec.id then queue(p) end
     elseif leaf then
       queue(p)
     end
@@ -357,7 +374,7 @@ end
 
 -- The leaves of a platform looked at again a little later (many panels built at once: once).
 local function survey_later(surface)
-  if not (surface.platform and CH.condenser_on(surface)) then return end
+  if not (surface.platform and L.running(surface.index)) then return end
   local list = storage.leaf_surveys
   list[surface.index] = list[surface.index] or game.tick + C.survey_delay
 end
@@ -366,8 +383,7 @@ local function surveys_due(tick)
   for index, due in pairs(storage.leaf_surveys) do
     if due <= tick then
       storage.leaf_surveys[index] = nil
-      local surface = game.surfaces[index]
-      local rec = surface and surface.valid and CH.condenser_on(surface)
+      local rec = L.running(index)
       if rec then CH.survey(rec) end
     end
   end
@@ -411,28 +427,33 @@ local function sunlight(surface)
 end
 
 -- The sunlight where the condenser is (%) and its efficiency (that sunlight / Nauvis's, when stronger).
-function CH.light(rec)
-  local sun = sunlight(rec.entity.surface)
+local function light_on(surface)
+  local sun = sunlight(surface)
   local loc = prototypes.space_location and prototypes.space_location.nauvis
   local nauvis = loc and loc.solar_power_in_space or 300
   return sun, math.max(1, sun / nauvis)
 end
+function CH.light(rec) return light_on(rec.entity.surface) end
 
--- The light of the leaves in that orbit (MW): all they gather, and what the condenser condenses at
--- the most (the leaves' power as panels on the ground up to its quality's S.leaf_cap, in that sunlight).
+-- The light of the leaves in that orbit (MW): this condenser's part of what its link's leaves gather
+-- (by its share of what the link's condensers condense at the most), and what it condenses at the
+-- most (the leaves' power as panels on the ground up to its quality's S.leaf_cap, in that sunlight).
 function CH.leaf_light(rec)
   local e = rec.entity
   local sun = CH.light(rec)
   local k = sun / 100 * (e.surface.solar_power_multiplier or 1)
-  return (rec.leaf_power or 0) * 60 / 1e6 * k, S.leaf_cap(e.quality.level) * k
+  local link = L.of(rec)
+  local power = link and not rec.stopped and (link.leaf_power or 0) * (rec.share or 0) or 0
+  return power * 60 / 1e6 * k, S.leaf_cap(e.quality.level) * k
 end
 
 -- Photons a second the leaves gather: the light the condenser condenses (1 MW = 1 photon a second) x
 -- efficiency x the cheliophyll's activity.
 local function gather_rate(rec)
-  if rec.dead or rec.leaf_power <= 0 then return 0 end
-  local _, efficiency = CH.light(rec)
+  if rec.dead or rec.stopped then return 0 end
   local gathered, most = CH.leaf_light(rec)
+  if gathered <= 0 then return 0 end
+  local _, efficiency = CH.light(rec)
   return math.min(gathered, most) * efficiency * rec.activity
 end
 
@@ -451,10 +472,11 @@ end
 
 -- Every 5 ticks: sunlight twinkling on random leaves, while someone looks.
 local function sparkle()
-  for _, rec in pairs(storage.condensers) do
+  for _, rec in pairs(storage.links) do
     local list = rec.leaves
-    local e = rec.entity
-    if list and list[1] and (rec.rate or 0) > 0 and e.valid and watched(e.surface, e.position) then
+    local surface = list and list[1] and (rec.rate or 0) > 0 and game.surfaces[rec.surface]
+    local e = surface and surface.valid and { surface = surface, position = { x = rec.cx, y = rec.cy } }
+    if e and watched(e.surface, e.position) then
       local n = math.min(#list / C.sparkle_every, C.sparkles_max) / 12 -- (12 calls a second)
       n = math.floor(n) + (math.random() < n % 1 and 1 or 0)
       for _ = 1, n do
@@ -486,6 +508,9 @@ function CH.on_tick(tick)
     end
     if q.first > q.last then q.first, q.last = 1, 0 end
   end
+  -- (a save of this version from before the links)
+  if not storage.links then CH.rescan() end
+  if next(storage.link_dirty) then L.flush() end
   if not next(storage.condensers) then return end
   if next(storage.leaf_surveys) then surveys_due(tick) end
   if tick % C.gather_ticks == 0 then gather() end
@@ -548,14 +573,42 @@ function CH.on_setup_blueprint(e)
   end
 end
 
+-- The mouse over a condenser, a body or a site of a link of several: a frame around each of them, seen
+-- by that player only (pale gold; red around the condensers of a stopped link). Gone when the mouse leaves.
+local OUTLINE, OUTLINE_STOPPED = { 1, 0.85, 0.5, 1 }, { 1, 0.25, 0.2, 1 }
+local function outline(player, e)
+  storage.link_outline = storage.link_outline or {}
+  local old = storage.link_outline[player.index]
+  if old then
+    for _, o in pairs(old) do if o.valid then o.destroy() end end
+    storage.link_outline[player.index] = nil
+  end
+  if not (e and e.valid and e.unit_number and (S.is_condenser(e.name) or S.is_condenser_site(e.name))) then return end
+  local rec = storage.condensers[e.unit_number] or storage.condenser_sites and storage.condenser_sites[e.unit_number]
+  local link = L.of(rec)
+  if not link or (link.count or 1) < 2 then return end
+  local list = {}
+  local h = C.condenser_half
+  for _, m in pairs(L.entities(link)) do
+    local p = m.position
+    local stopped = not link.running and link.members[m.unit_number] == "condenser"
+    list[#list + 1] = rendering.draw_rectangle({
+      color = stopped and OUTLINE_STOPPED or OUTLINE, width = 3, filled = false, surface = m.surface, players = { player },
+      left_top = { p.x - h, p.y - h }, right_bottom = { p.x + h, p.y + h }, draw_on_ground = false,
+    })
+  end
+  storage.link_outline[player.index] = list
+end
+
 -- The mouse over a leaf: its status shows the light it gathers now (its power as a panel on the
 -- ground in this orbit's sunlight). Only the one under the mouse, when it comes under it.
 function CH.on_selected(player)
   local e = player.selected
+  outline(player, e)
   if not (e and e.valid and S.is_leaf(e.name)) then return end
-  local rec = storage.condensers[storage.leaf_owner[e.unit_number] or 0]
-  if not (rec and rec.entity.valid) then return end
-  local sun = CH.light(rec)
+  local rec = storage.links[storage.leaf_owner[e.unit_number] or 0]
+  if not rec then return end
+  local sun = light_on(e.surface)
   local w = panel_power(e) * 60 * sun / 100 * (e.surface.solar_power_multiplier or 1)
   local n = U.game_number(w)
   local num, unit = n:match("^(.-)([kMGT]?)$")
@@ -719,13 +772,16 @@ local function record_cannon(e)
   return k
 end
 
--- activity (optional): the cheliophyll's at the start (1: fresh).
-local function record_condenser(e, activity)
-  local rec = { entity = e, activity = activity or 1, infinite = e.name == S.INF_CONDENSER or nil, born = game.tick }
+-- activity (optional): the cheliophyll's at the start (1: fresh). It joins the link it stands
+-- against (or makes one of its own); the link's activity becomes the mean of its condensers'.
+-- link (optional): the id of the link it was part of before (a site that became it), which goes on.
+local function record_condenser(e, activity, link)
+  local rec = { entity = e, activity = activity or 1, infinite = e.name == S.INF_CONDENSER or nil, born = game.tick, link = link }
   storage.condensers[e.unit_number] = rec
   setup(rec)
-  CH.update_one(rec, C.interval / 60)
-  CH.survey(rec)
+  L.mark(rec.si)
+  L.flush()
+  CH.update_one(rec, 0)
   return rec
 end
 CH.record_condenser = record_condenser
@@ -740,9 +796,9 @@ end
 function CH.on_built(entity, player, return_item, activity)
   local name = entity.name
   if S.is_condenser(name) then
-    local other = CH.condenser_on(entity.surface)
-    if other and other.entity ~= entity then
-      refuse(entity, player, { "iosys-msg.condenser-limit" }, return_item)
+    -- (from the second on: exactly against another one, a body or the ghost of one)
+    if not L.can_attach(entity) then
+      refuse(entity, player, { "iosys-msg.condenser-attach" }, return_item)
       return
     end
     record_condenser(entity, activity)
@@ -756,35 +812,35 @@ function CH.on_built(entity, player, return_item, activity)
   end
 end
 
--- A condenser record goes: its leaves turn back into panels (unless another condenser takes them).
+-- A condenser record goes: its link is worked out again (L.flush, on the next tick at the latest),
+-- and with it whose leaves are whose (CH.link_changed).
 local function forget(unit, rec)
   destroy(rec.glow); destroy(rec.alt_text); destroy(rec.alt_text0); destroy(rec.alt_text2); destroy(rec.signal); destroy(rec.hum); destroy(rec.sun_light)
   destroy(rec.body); destroy(rec.flow); destroy(rec.ring); destroy(rec.feeder)
   destroy(rec.sun_halo); destroy(rec.sun_halo2); destroy(rec.sun_halo_w); destroy(rec.sun_halo2_w)
   storage.condensers[unit] = nil
-  queue_leaves(rec)
+  local link = L.of(rec)
+  L.mark(rec.si or link and link.surface)
 end
+CH.forget = forget
 
--- A condenser record goes, but its leaves stay leaves (its body is being replaced: CH.leaves_held).
--- Returns the leaves, to give back to the condenser that comes, or to turn back if none does.
-function CH.forget_keep_leaves(unit, rec)
-  destroy(rec.glow); destroy(rec.alt_text); destroy(rec.alt_text0); destroy(rec.alt_text2); destroy(rec.signal); destroy(rec.hum); destroy(rec.sun_light)
-  destroy(rec.body); destroy(rec.flow); destroy(rec.ring); destroy(rec.feeder)
-  destroy(rec.sun_halo); destroy(rec.sun_halo2); destroy(rec.sun_halo_w); destroy(rec.sun_halo2_w)
-  storage.condensers[unit] = nil
-  local list = {}
-  for _, l in pairs(rec.leaves or {}) do
-    destroy(l.mark)
-    storage.leaf_owner[l.unit] = nil
-    if l.entity.valid then list[#list + 1] = l.entity end
+-- A link changed (L.flush: a condenser, body or site built, removed, died or done): its leaves are
+-- looked at again, and its condensers show what they are now.
+function CH.link_changed(link)
+  CH.survey(link)
+  local rate = 0
+  for _, rec in ipairs(L.recs(link)) do
+    if rec.photons then -- (not one being recorded just now: CH.update_one follows)
+      if rec.stopped then rec.rate = 0 end
+      rate = rate + (rec.rate or 0)
+      CH.show(rec)
+    end
   end
-  return list
+  link.rate = rate
 end
-
--- Leaves (or panels) to be looked at again: they become the condenser's there, or turn back.
-function CH.requeue(list)
-  for _, e in pairs(list or {}) do queue(e) end
-end
+-- A link is no more: its leaves turn back (or become another link's: settle).
+function CH.link_gone(link) queue_leaves(link) end
+L.on_change, L.on_gone = CH.link_changed, CH.link_gone
 
 function CH.on_removed(entity)
   local unit = entity.unit_number
@@ -820,13 +876,20 @@ function CH.leaves_left()
 end
 
 function CH.rescan()
+  L.init()
   local names = CH.names()
   if not next(names) then return end
   storage.leaf_owner = {}
   storage.tanks_on = {} -- (looked for again when a condenser asks)
   for _, rec in pairs(storage.condensers) do
+    -- (a save from before the links: each condenser had its own leaves and its second sun's halos)
     for _, l in pairs(rec.leaves or {}) do destroy(l.mark) end
-    rec.leaves, rec.leaf_at, rec.leaf_power = {}, {}, 0
+    rec.leaves, rec.leaf_at, rec.leaf_power, rec.chain = nil, nil, nil, nil
+    for _, k in ipairs({ "sun_halo", "sun_halo2", "sun_halo_w", "sun_halo2_w" }) do destroy(rec[k]); rec[k] = nil end
+  end
+  for _, link in pairs(storage.links) do
+    for _, l in pairs(link.leaves or {}) do destroy(l.mark) end
+    link.leaves, link.leaf_at, link.leaf_power = {}, {}, 0
   end
   for _, surface in pairs(game.surfaces) do
     if surface.platform then
@@ -836,7 +899,7 @@ function CH.rescan()
       for _, e in pairs(surface.find_entities_filtered({ name = names })) do
         local unit = e.unit_number
         if S.is_condenser(e.name) then
-          if storage.condensers[unit] then setup(storage.condensers[unit]); CH.survey(storage.condensers[unit]) else record_condenser(e) end
+          if storage.condensers[unit] then setup(storage.condensers[unit]) else record_condenser(e) end
         elseif storage.cannons[unit] then
           cannon_setup(storage.cannons[unit])
         else
@@ -845,6 +908,8 @@ function CH.rescan()
       end
     end
   end
+  -- every link again (and their leaves: CH.link_changed)
+  L.rescan()
 end
 
 ------------------------------------------------------------------------------------------------
@@ -856,6 +921,7 @@ local function pct(activity) return math.floor(activity * 100 + 0.5) end
 function CH.state(rec)
   if rec.infinite then return "test" end
   if rec.dead then return "dead" end
+  if rec.stopped then return "unlinked" end
   if rec.no_power then return "no-power" end
   if rec.dry then return "dry" end
   if rec.activity < 1 then return "recovering" end
@@ -869,6 +935,7 @@ end
 local STATE = {
   test = { DOT.green, "chelios-state-test", "green" },
   dead = { DOT.red, "chelios-state-dead", "red" },
+  unlinked = { DOT.red, "chelios-state-unlinked", "red" },
   ["no-power"] = { DOT.red, "chelios-state-no-power", "red" },
   dry = { DOT.yellow, "chelios-state-dry", "yellow" },
   recovering = { DOT.yellow, "chelios-state-recovering", "yellow" },
@@ -967,7 +1034,7 @@ function CH.die(rec)
   local l = e.get_fluid_count(S.LIGHT)
   if l > 0 then e.remove_fluid(BOX.light, l) end
   rec.rate, rec.owed = 0, 0
-  queue_leaves(rec) -- (the leaves wither back into panels)
+  L.mark(rec.si) -- (its link has one living condenser fewer: its leaves are looked at again)
   -- the cheliophyll is gone: only the body is left (photons lost, leaves back to panels)
   if CH.become_body then CH.become_body(rec) end
 end
@@ -979,46 +1046,76 @@ local function take_water(e, amount)
   return type(f) == "table" and (f.amount or 0) or (tonumber(f) or 0)
 end
 
--- Eats the overgrown cheliophyll in its feeder: each adds C.over_step to its activity (below 100 % too),
+-- Eats the overgrown cheliophyll in the feeders of a link's condensers: each adds C.over_step to the
+-- link's activity (below 100 % too) divided by its living condensers (whichever feeder it went into),
 -- up to C.over_max; what comes in past that is eaten all the same (and anything else that got in or
--- spoiled there is thrown out). The feeder is closed (its bar) only at the highest activity, and only
--- touched when that changes.
-function CH.feed(rec)
-  local box = rec.feeder
-  if not (box and box.valid) then return end
-  local inv = box.get_inventory(defines.inventory.chest)
-  if not inv then return end
-  if not inv.is_empty() then
-    local n = 0
-    for _, it in pairs(inv.get_contents()) do
-      if it.name == S.OVERGROWN then n = n + it.count end
+-- spoiled there is thrown out). The feeders are closed (their bar) only at the highest activity, and
+-- only touched when that changes.
+local function feed(link, recs)
+  local n = 0
+  for _, rec in ipairs(recs) do
+    local box = rec.feeder
+    local inv = box and box.valid and box.get_inventory(defines.inventory.chest)
+    if inv and not inv.is_empty() then
+      for _, it in pairs(inv.get_contents()) do
+        if it.name == S.OVERGROWN then n = n + it.count end
+      end
+      inv.clear()
     end
-    inv.clear()
-    if n > 0 and not rec.dead then rec.activity = math.min(C.over_max, rec.activity + n * C.over_step) end
   end
-  local closed = rec.activity >= C.over_max - 1e-9
-  if (rec.feeder_closed == true) ~= closed then -- (a new feeder is open)
-    if closed then inv.set_bar(1) else inv.set_bar() end
-    rec.feeder_closed = closed
+  if n > 0 then link.activity = math.min(C.over_max, link.activity + n * C.over_step / #recs) end
+  local closed = link.activity >= C.over_max - 1e-9
+  for _, rec in ipairs(recs) do
+    if (rec.feeder_closed == true) ~= closed then -- (a new feeder is open)
+      local box = rec.feeder
+      local inv = box and box.valid and box.get_inventory(defines.inventory.chest)
+      if inv then
+        if closed then inv.set_bar(1) else inv.set_bar() end
+        rec.feeder_closed = closed
+      end
+    end
   end
 end
+-- (one condenser's link fed now)
+function CH.feed(rec)
+  local link = L.of(rec)
+  if not link or rec.dead or rec.infinite then return end
+  feed(link, L.recs(link))
+  for _, other in ipairs(L.recs(link)) do other.activity = link.activity end
+end
 
--- dt: seconds since the last update.
-function CH.update_one(rec, dt)
+-- Water for a link: each condenser gives what it needs from its own box, and what one lacks comes
+-- from the others' (needs[i] of recs[i]). Returns what was got in all and what was needed.
+local function pool_water(recs, needs)
+  local need, got = 0, 0
+  for i, rec in ipairs(recs) do
+    need = need + needs[i]
+    got = got + take_water(rec.entity, needs[i])
+  end
+  local short = need - got
+  if short > 1e-6 then
+    for _, rec in ipairs(recs) do
+      if short <= 1e-6 then break end
+      local more = take_water(rec.entity, short)
+      got, short = got + more, short - more
+    end
+  end
+  return got, need
+end
+
+-- The test condenser: always full.
+local function update_test(rec)
   local e = rec.entity
-  if not e.valid then return end
-  if rec.infinite then
-    local room = CH.capacity(rec) - e.get_fluid_count(S.PHOTONS)
-    if room > 0 then e.insert_fluid({ name = S.PHOTONS, amount = room }) end
-    rec.photons = e.get_fluid_count(S.PHOTONS)
-    show(rec)
-    return
-  end
-  -- (one that died in a save from before the bodies)
-  if rec.dead then
-    if CH.become_body then CH.become_body(rec) end
-    if not e.valid then return end
-  end
+  local room = CH.capacity(rec) - e.get_fluid_count(S.PHOTONS)
+  if room > 0 then e.insert_fluid({ name = S.PHOTONS, amount = room }) end
+  rec.photons = e.get_fluid_count(S.PHOTONS)
+  show(rec)
+end
+
+-- One condenser of a link, before the link's water: its power, what it made against its light, its
+-- photons without power and past its store.
+local function update_machine(rec, dt)
+  local e = rec.entity
   local status = e.status
   rec.no_power = status == defines.entity_status.no_power
   rec.making = status == defines.entity_status.working or status == defines.entity_status.low_power
@@ -1031,70 +1128,110 @@ function CH.update_one(rec, dt)
   -- at a time (seen in the game: with half its water a 30 a second condenser makes 10 or 20 a
   -- second, which one second alone does not tell from enough). Not counted without power, nor near
   -- its store's end (no light is put in once it is full): the sum begins again then.
-  do
-    local done = e.products_finished
-    local made = rec.done and done and (done - rec.done) * C.condense_batch
-    rec.done = done
-    local due = math.min(rec.rate or 0, S.condense_cap()) * dt -- (the machine makes no more than that)
-    if made and not rec.dead and not rec.no_power and due > 0
-      and e.get_fluid_count(S.PHOTONS) < CH.capacity(rec) - due - LIGHT_BOX then
-      rec.due_sum, rec.made_sum, rec.sum_time = (rec.due_sum or 0) + due, (rec.made_sum or 0) + made, (rec.sum_time or 0) + dt
-      if rec.sum_time >= SHORT_WINDOW - 1e-6 then
-        if rec.due_sum - rec.made_sum > math.max(2 * C.condense_batch, rec.due_sum * 0.1) then rec.short_tick = game.tick end
-        rec.due_sum, rec.made_sum, rec.sum_time = nil, nil, nil
-      end
-    else
+  local done = e.products_finished
+  local made = rec.done and done and (done - rec.done) * C.condense_batch
+  rec.done = done
+  local due = math.min(rec.rate or 0, S.condense_cap()) * dt -- (the machine makes no more than that)
+  if made and not rec.no_power and due > 0
+    and e.get_fluid_count(S.PHOTONS) < CH.capacity(rec) - due - LIGHT_BOX then
+    rec.due_sum, rec.made_sum, rec.sum_time = (rec.due_sum or 0) + due, (rec.made_sum or 0) + made, (rec.sum_time or 0) + dt
+    if rec.sum_time >= SHORT_WINDOW - 1e-6 then
+      if rec.due_sum - rec.made_sum > math.max(2 * C.condense_batch, rec.due_sum * 0.1) then rec.short_tick = game.tick end
       rec.due_sum, rec.made_sum, rec.sum_time = nil, nil, nil
     end
+  else
+    rec.due_sum, rec.made_sum, rec.sum_time = nil, nil, nil
   end
-  if not rec.dead then
-    -- without power the photons are no longer kept in
-    if rec.no_power then
-      local n = e.get_fluid_count(S.PHOTONS)
-      if n > 0 then e.remove_fluid(BOX.photons, n * C.outage_loss * dt) end
-    end
-    -- photons pumped in past its store do not stay
-    local over = e.get_fluid_count(S.PHOTONS) - CH.capacity(rec)
-    if over > 0 then e.remove_fluid(BOX.photons, over) end
-    CH.feed(rec)
-    if rec.activity > 1 + 1e-9 then
-      -- Overgrown: all its water goes by its activity (S.condenser_water); the script takes what the
-      -- recipe does not. Getting less than that, what is above 100 % goes down (to where its water is
-      -- enough, as that needs less and less); with none at all it shows dry as well.
-      local a = rec.activity
+  -- without power the photons are no longer kept in
+  if rec.no_power then
+    local n = e.get_fluid_count(S.PHOTONS)
+    if n > 0 then e.remove_fluid(BOX.photons, n * C.outage_loss * dt) end
+  end
+  -- photons pumped in past its store do not stay
+  local over = e.get_fluid_count(S.PHOTONS) - CH.capacity(rec)
+  if over > 0 then e.remove_fluid(BOX.photons, over) end
+end
+
+-- A link's living condensers, once every C.interval ticks: they have one cheliophyll activity. Their
+-- water is counted together (what one lacks is taken from the others); with too little they all
+-- weaken, and at nothing they all die (each becomes its body, still standing together).
+-- A stopped link (fallen off the platform's running one) only drinks what an idle one does, gathers
+-- no light and keeps what it has.
+-- dt: seconds since the last update.
+function CH.update_link(link, dt)
+  local recs = L.recs(link)
+  if not recs[1] then link.rate = 0; return end
+  for _, rec in ipairs(recs) do update_machine(rec, dt) end
+  feed(link, recs)
+  local a = link.activity
+  local needs = {}
+  if a > 1 + 1e-9 and link.running then
+    -- Overgrown: all its water goes by its activity (S.condenser_water); the script takes what the
+    -- recipe does not. Getting less than that, what is above 100 % goes down (to where its water is
+    -- enough, as that needs less and less); with none at all it shows dry as well.
+    local grace = false
+    for i, rec in ipairs(recs) do
+      local e = rec.entity
       local condensing = not rec.no_power and (rec.rate or 0) > 0 and e.get_fluid_count(S.PHOTONS) < CH.capacity(rec)
       local by_recipe = condensing and math.min(rec.rate, S.condense_cap()) * C.condense_water / C.condense_batch or 0
-      local need = (S.condenser_water(rec.rate, a, condensing) - by_recipe) * dt
-      local got = take_water(e, need)
-      local enough = got >= need - 1e-6
+      needs[i] = math.max(0, (S.condenser_water(rec.rate, a, condensing) - by_recipe) * dt)
+      if rec.born and game.tick - rec.born < C.over_grace then grace = true end
+    end
+    local got, need = pool_water(recs, needs)
+    local enough = got >= need - 1e-6
+    for _, rec in ipairs(recs) do
       rec.dry = got <= 1e-6 and not enough and not rec.making
-      if not enough and not (rec.born and game.tick - rec.born < C.over_grace) then
-        rec.activity = math.max(1, a - dt / C.over_dry_seconds)
-        if not rec.dry then rec.short_tick = game.tick end
-      end
+      if not enough and not grace and not rec.dry then rec.short_tick = game.tick end
+    end
+    if not enough and not grace then link.activity = math.max(1, a - dt / C.over_dry_seconds) end
+  else
+    -- the complex drinks a little even while nothing is made (the recipe takes water when it is)
+    for i, rec in ipairs(recs) do needs[i] = rec.making and 0 or C.idle_water * dt end
+    local got, need = pool_water(recs, needs)
+    local watered = got >= need - 1e-6
+    for _, rec in ipairs(recs) do rec.dry = not watered and not rec.making end
+    local step = dt / C.dry_seconds
+    if watered then
+      if a < 1 then link.activity = math.min(1, a + step) end
     else
-      -- the complex drinks a little even while nothing is made (the recipe takes water when it is)
-      local watered = rec.making
-      if not watered then
-        local need = C.idle_water * dt
-        watered = take_water(e, need) >= need - 1e-6
-      end
-      rec.dry = not watered
-      local step = dt / C.dry_seconds
-      if watered then
-        rec.activity = math.min(1, rec.activity + step)
-      else
-        rec.activity = rec.activity - step
-        if rec.activity <= 1e-9 then
-          CH.die(rec)
-          if not e.valid then return end -- (it became its body)
+      link.activity = a - step
+      if link.activity <= 1e-9 then
+        link.activity = 0
+        for _, rec in ipairs(recs) do
+          if rec.entity.valid then
+            CH.die(rec) -- (each becomes its body)
+            if rec.entity.valid then show(rec) end
+          end
         end
+        link.rate = 0
+        return
       end
     end
   end
-  rec.rate = gather_rate(rec)
-  rec.photons = e.get_fluid_count(S.PHOTONS)
-  show(rec)
+  local rate = 0
+  for _, rec in ipairs(recs) do
+    rec.activity = link.activity
+    rec.rate = gather_rate(rec)
+    rate = rate + rec.rate
+    rec.photons = rec.entity.get_fluid_count(S.PHOTONS)
+    show(rec)
+  end
+  link.rate = rate
+end
+
+-- One condenser's link updated (its test condenser by itself). dt: seconds since the last update.
+function CH.update_one(rec, dt)
+  local e = rec.entity
+  if not e.valid then return end
+  if rec.infinite then update_test(rec); return end
+  -- (one that died in a save from before the bodies)
+  if rec.dead then
+    if CH.become_body then CH.become_body(rec) end
+    return
+  end
+  if next(storage.link_dirty) then L.flush() end
+  local link = L.of(rec)
+  if link then CH.update_link(link, dt) end
 end
 
 -- Damage a second of a beam of n photons a second, with the force's research.
@@ -1111,13 +1248,13 @@ function CH.info(rec)
   local e = rec.entity
   local st = STATE[CH.state(rec)]
   local sun, efficiency = CH.light(rec)
-  local leaves = rec.leaves or {}
   local gathered, most = CH.leaf_light(rec)
   -- (its beam is as strong as its cannons make it: C.cannon_rate each, up to its own strength)
   -- (a test condenser: also as many cannons as set beside its window, with no limit)
   local virtual = rec.infinite and rec.test_cannons or 0
   local beam_rate = (cannons_on(e.surface) + virtual) * C.cannon_rate
-  if virtual == 0 then beam_rate = math.min(S.condenser_rate(e.quality.level), beam_rate) end
+  if virtual == 0 then beam_rate = math.min(L.cap(e.surface.index), beam_rate) end
+  local link = L.of(rec)
   -- Water a second it needs now (what to supply): a tenth of a photon's worth for the photons it makes
   -- (the recipe), and the little the complex drinks between crafts and while nothing is made. And
   -- whether it got too little lately (CH.update_one: for SHORT_SHOWN ticks after) or has none (dry).
@@ -1138,12 +1275,17 @@ function CH.info(rec)
     -- the beam at its strongest: photons a second, and their damage a second with the research
     beam_rate = beam_rate, beam_dps = CH.beam_dps(e.force, beam_rate),
     -- the leaves' light in this sunlight (as panels), and what of it the condenser condenses now and at the most
-    leaves = #leaves, leaf_mw = gathered, condense_mw = rec.dead and 0 or math.min(gathered, most) * rec.activity, condense_max = most,
+    leaves = link and not rec.stopped and #(link.leaves or {}) or 0, leaf_mw = gathered, condense_mw = rec.dead and 0 or math.min(gathered, most) * rec.activity, condense_max = most,
     sun = sun, efficiency = efficiency, activity = pct(rec.activity),
     water_use = water_use, water_full = water_full, water_short = water_short or false,
     -- none at all (the panel says so instead of "not enough"); overgrown (its numbers in vermilion)
     dry = water_short and rec.dry == true, over = not rec.dead and pct(rec.activity) > 100,
-    cannons = cannons_on(e.surface), cannon_limit = S.max_cannons(e.quality.level), virtual = virtual,
+    cannons = cannons_on(e.surface), cannon_limit = L.cannon_limit(e.surface.index), virtual = virtual,
+    -- its link: how many stand together (bodies and sites too), and what that adds to the beam's
+    -- strength (nil alone); stopped: fallen off the platform's running link
+    linked = link and (link.count or 1) > 1 and link.count or nil,
+    link_bonus = link and link.running and math.floor((link.bonus or 0) * 100 + 0.5) or 0,
+    stopped = rec.stopped == true,
   }
 end
 
@@ -1247,13 +1389,18 @@ end
 
 function CH.tick()
   local dt = C.interval / 60
+  if not storage.links then CH.rescan() end -- (a save of this version from before the links)
   for unit, rec in pairs(storage.condensers) do
-    if rec.entity.valid then
-      CH.update_one(rec, dt)
-    else
+    if not rec.entity.valid then
       forget(unit, rec)
+    elseif rec.infinite or rec.dead then
+      CH.update_one(rec, dt)
     end
   end
+  -- the living condensers: link by link (scripts/link.lua)
+  L.flush()
+  for _, link in pairs(storage.links) do CH.update_link(link, dt) end
+  if next(storage.link_dirty) then L.flush() end -- (some died)
   for unit, k in pairs(storage.cannons) do
     if k.entity.valid then
       CH.show_cannon(k)

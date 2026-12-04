@@ -65,7 +65,6 @@ R.on_site_found = P.on_found
 R.on_chelios_built = CS.on_built
 R.on_chelios_removed = CS.on_removed
 CH.become_body = CS.become_body
-CH.leaves_held = CS.leaves_held
 -- preparing for the mod's removal (the startup setting): leaves looked at again, radars run
 UN.rescan_leaves = CH.rescan
 UN.leaves_left = CH.leaves_left

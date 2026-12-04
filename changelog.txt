@@ -17,6 +17,8 @@ Date: 2026-12-02
     - Thunderstrike inductor core and C.H.E.L.I.O.S. photon cannon now show with their strikes in Factoriopedia and the bonus window.
     - Thunderstrike inductor cores are no longer limited to one per platform; each coil links to only one core.
     - Thunderstrike inductor coils and cores show what they are linked to.
+    - C.H.E.L.I.O.S. photon condensers are no longer limited to one per platform: built side by side they link and work as one, sharing one second sun.
+    - Each linked neighbour raises a C.H.E.L.I.O.S. photon condenser's beam strength limit by 25%; the photon cannon limit now follows the beam strength limit.
     - C.H.E.L.I.O.S. hunt renamed to selective strike; it now warns when a demolisher heals faster than the beam.
     - Demolishers glow as C.H.E.L.I.O.S. beams heat them.
     - C.H.E.L.I.O.S. photon cannon merging is kept for each planet.

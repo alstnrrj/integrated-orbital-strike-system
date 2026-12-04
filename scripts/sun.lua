@@ -12,16 +12,20 @@
 --   * A planet another mod made always day is left alone (no photons taken).
 --   * Lightning stops by day: under a sun the script makes up what the night would have brought
 --     (per generated chunk, by the planet's lightning numbers from the data stage).
---   * Plant growth (each condenser's own switch and strength, or the signal S.SIGNAL_PLANT): while its
+--   * Plant growth (each sun's own switch and strength, or the signal S.SIGNAL_PLANT): while its
 --     sun is up, the game's own plants near agricultural towers and those planted by hand or by robots
---     grow faster by the strengths of the planet's condensers added up, each paying S.SUN.plant_cost
+--     grow faster by the strengths of the planet's suns added up, each paying S.SUN.plant_cost
 --     photons a second a percent (brought on a little every S.SUN.plant_every ticks, so they do not jump).
+--   * Linked condensers (scripts/link.lua) have one sun between them: one place in the order, one
+--     plant growth, the same switches (set on one, copied to all), a signal on any of them; they pay
+--     by the photons each holds. A stopped link has none. Its halos are drawn once, in its middle.
 --   * The condenser's cheliophyll activity goes out as a signal on the wires chosen (scripts/chelios.lua).
 -- Every C.interval ticks (after the condensers, CH.tick), and the lightning and fades every tick.
 local flib_gui = require("__flib__.gui")
 local S = require("shared")
 local U = require("scripts.util")
 local CH = require("scripts.chelios")
+local L = require("scripts.link")
 local AC = require("scripts.achievements")
 
 local SU = {}
@@ -39,7 +43,7 @@ function SU.init()
   storage.sun_warned = storage.sun_warned or {} -- "force index:planet" -> true (told of other mods' things once)
   storage.sun_fades = storage.sun_fades or {}   -- darkenings fading out: { obj, start, ticks }
   storage.sun_planted = storage.sun_planted or {} -- plants planted under a sun this tick (hastened on the next)
-  storage.sun_lit = storage.sun_lit or {}       -- condenser unit -> its record, while its sun is up (halos drawn)
+  storage.sun_lit = storage.sun_lit or {}       -- sun key -> what holds its halos (a link, or a test condenser's record), while it is up
   storage.sun_tints = storage.sun_tints or {}   -- platform surface index -> the white over it while a sun of it is up
   storage.sun_viewers = nil                     -- (who chose which strength of its light: counted again when needed)
 end
@@ -156,8 +160,15 @@ local function migrate(rec)
   end
 end
 
-local function wanted(rec)
-  if SU.by_circuit(rec.sun_wires) then return circuit_value(rec.entity, rec.sun_wires, S.SIGNAL_SUN) > 0 end
+-- g: the condensers that have one sun between them ({ key, recs, lead, holder }; SU.groups).
+local function wanted(g)
+  local rec = g.lead
+  if SU.by_circuit(rec.sun_wires) then
+    for _, r in ipairs(g.recs) do
+      if circuit_value(r.entity, rec.sun_wires, S.SIGNAL_SUN) > 0 then return true end
+    end
+    return false
+  end
   return rec.sun_switch == true
 end
 
@@ -166,16 +177,20 @@ function SU.boost_of(rec) return rec.plant_boost or CFG.plant_default end
 
 -- The plant growth this condenser wants now (percent; 0: none). By the circuit: the signal's value,
 -- up to the most.
-local function plant_wanted(rec)
+local function plant_wanted(g)
+  local rec = g.lead
   if SU.by_circuit(rec.plant_wires) then
-    local v = math.floor(circuit_value(rec.entity, rec.plant_wires, S.SIGNAL_PLANT))
+    local v = 0
+    for _, r in ipairs(g.recs) do
+      v = math.max(v, math.floor(circuit_value(r.entity, rec.plant_wires, S.SIGNAL_PLANT)))
+    end
     return math.max(0, math.min(CFG.plant_max, v))
   end
   return rec.plant_on and SU.boost_of(rec) or 0
 end
 
 -- Why the condenser's sun cannot be up (nil: it can), and the planet and its surface.
--- ("research", "moving", "excluded", "no-surface", "already-day", "dead", "no-power")
+-- ("research", "moving", "excluded", "no-surface", "already-day", "dead", "unlinked", "no-power")
 function SU.blocked(rec, excluded)
   local e = rec.entity
   if not U.researched(e.force, S.TECH_SUN) then return "research" end
@@ -189,18 +204,42 @@ function SU.blocked(rec, excluded)
   if surface.always_day and not (sun and sun.ours) then return "already-day", planet end
   if not rec.infinite then
     if rec.dead then return "dead", planet end
+    if rec.stopped then return "unlinked", planet end -- (fallen off its platform's running link)
     if rec.no_power then return "no-power", planet end
   end
   return nil, planet, surface
 end
 
--- Takes its share of photons; false when it does not hold that many.
-local function pay(rec, n)
-  if rec.infinite then return true end
-  local e = rec.entity
-  if e.get_fluid_count(S.PHOTONS) < n then return false end
-  if n > 0 then e.remove_fluid(CH.BOX.photons, n) end
-  rec.photons = e.get_fluid_count(S.PHOTONS)
+-- The condensers that have one sun between them: each link's living condensers, and each test
+-- condenser by itself. { key (a link: minus its id; a test condenser: its unit number), recs, lead
+-- (its first: what the sun is set to), holder (what keeps its halos: the link, or the record) } each.
+function SU.groups()
+  local list = {}
+  for id, link in pairs(storage.links or {}) do
+    local recs = L.recs(link)
+    if recs[1] then list[#list + 1] = { key = -id, recs = recs, lead = recs[1], holder = link, link = link } end
+  end
+  for unit, rec in pairs(storage.condensers or {}) do
+    if rec.infinite and rec.entity.valid then list[#list + 1] = { key = unit, recs = { rec }, lead = rec, holder = rec } end
+  end
+  return list
+end
+
+-- Takes photons from the group, from each condenser by what it holds; false when they do not hold
+-- that many together.
+local function pay(g, n)
+  if g.lead.infinite then return true end
+  local total = 0
+  for _, rec in ipairs(g.recs) do total = total + rec.entity.get_fluid_count(S.PHOTONS) end
+  if total < n then return false end
+  if n > 0 then
+    for _, rec in ipairs(g.recs) do
+      local e = rec.entity
+      local have = e.get_fluid_count(S.PHOTONS)
+      if have > 0 then e.remove_fluid(CH.BOX.photons, n * have / total) end
+      rec.photons = e.get_fluid_count(S.PHOTONS)
+    end
+  end
   return true
 end
 
@@ -511,11 +550,21 @@ local LEVELS = { normal = { inner = "sun_halo", outer = "sun_halo2", light = 1 }
 
 local function drop(obj) if obj and obj.valid then obj.destroy() end end
 
-local function halo(e, tiles, tint)
+-- at: { target, surface } (a test condenser itself; a link's middle)
+local function halo(at, tiles, tint)
   return rendering.draw_animation({
-    animation = "iosys-sun-halo", target = { entity = e }, surface = e.surface, render_layer = "light-effect",
+    animation = "iosys-sun-halo", target = at.target, surface = at.surface, render_layer = "light-effect",
     x_scale = tiles / HALO_TILES, y_scale = tiles / HALO_TILES, tint = tint,
   })
+end
+
+-- Where a group's halos are drawn and how much wider than one condenser's (tiles): a link's once in
+-- its middle, wider by what it is across beyond one condenser.
+local function halo_place(g)
+  local link = g.link
+  local e = g.lead.entity
+  if not link then return { target = { entity = e }, surface = e.surface }, 0 end
+  return { target = { link.cx, link.cy }, surface = e.surface }, math.max(0, (link.span or 0) - S.CHELIOS.condenser_half * 2)
 end
 
 local function shade(tint, k) return { tint[1] * k, tint[2] * k, tint[3] * k, k } end
@@ -554,31 +603,45 @@ local function drop_halos(rec)
   end
 end
 
--- (at each update: the condensers whose sun came up or went down since the last)
-local function platform_light()
+-- (at each update: the suns that came up or went down since the last; groups: SU.groups)
+local function platform_light(groups)
   -- (a save of the same version from before these: made here)
   storage.sun_lit = storage.sun_lit or {}
   storage.sun_tints = storage.sun_tints or {}
   local v = light_viewers()
-  local lit, flashed, gone = {}, {}, {}
-  for unit, rec in pairs(storage.condensers or {}) do
-    local e = rec.entity
-    if e.valid and rec.sun and rec.sun.state == "up" then
-      lit[e.surface.index] = e.surface
-      if not (rec.sun_halo and rec.sun_halo.valid) then
-        drop_halos(rec)
+  local lit, flashed, gone, up = {}, {}, {}, {}
+  for _, g in ipairs(groups) do
+    local s = g.lead.sun
+    if s and s.state == "up" then
+      local holder = g.holder
+      local surface = g.lead.entity.surface
+      up[g.key] = true
+      lit[surface.index] = surface
+      local drawn = holder.sun_halo and holder.sun_halo.valid
+      -- (a link that changed: drawn again where its middle is now, without the flash)
+      if not drawn or holder.stale then
+        drop_halos(holder)
+        local at, extra = halo_place(g)
+        holder.halo_extra = extra
         for _, k in pairs(LEVELS) do
-          rec[k.outer] = halo(e, CFG.halo_outer, shade(CFG.halo_outer_tint, k.light))
-          rec[k.inner] = halo(e, CFG.halo_inner, shade(CFG.halo_inner_tint, k.light))
+          holder[k.outer] = halo(at, CFG.halo_outer + extra, shade(CFG.halo_outer_tint, k.light))
+          holder[k.inner] = halo(at, CFG.halo_inner + extra, shade(CFG.halo_inner_tint, k.light))
         end
-        show_halos(rec, v)
-        storage.sun_lit[unit] = rec
-        flashed[e.surface.index] = e.surface
+        show_halos(holder, v)
+        holder.halo_surface = surface
+        storage.sun_lit[g.key] = holder
+        if not drawn then flashed[surface.index] = surface end
       end
-    elseif rec.sun_halo then
-      drop_halos(rec)
-      storage.sun_lit[unit] = nil
-      if e.valid then gone[e.surface.index] = e.surface end
+    end
+    g.holder.stale = nil
+  end
+  for key, holder in pairs(storage.sun_lit) do
+    if not up[key] then
+      drop_halos(holder)
+      storage.sun_lit[key] = nil
+      local surface = holder.halo_surface
+      holder.halo_surface = nil
+      if surface and surface.valid then gone[surface.index] = surface end
     end
   end
   for _, surface in pairs(flashed) do flash(surface) end
@@ -620,11 +683,11 @@ local function halos_tick(tick)
       for _, k in pairs(LEVELS) do
         local a, b = rec[k.inner], rec[k.outer]
         if a and a.valid and a.visible then
-          a.x_scale = CFG.halo_inner / HALO_TILES * size; a.y_scale = a.x_scale
+          a.x_scale = (CFG.halo_inner + (rec.halo_extra or 0)) / HALO_TILES * size; a.y_scale = a.x_scale
           a.color = shade(CFG.halo_inner_tint, light * k.light)
         end
         if b and b.valid and b.visible then
-          b.x_scale = CFG.halo_outer / HALO_TILES * size; b.y_scale = b.x_scale
+          b.x_scale = (CFG.halo_outer + (rec.halo_extra or 0)) / HALO_TILES * size; b.y_scale = b.x_scale
           b.color = shade(CFG.halo_outer_tint, light * k.light)
         end
       end
@@ -741,27 +804,46 @@ function SU.update(dt)
   local excluded = SU.excluded()
   -- (preparing for the mod's removal: every sun goes down, whatever its switch)
   local removing = U.setting(S.UNINSTALL) == true
-  local up = {} -- planet -> { [unit] = rec } that may be up and want to
+  local up = {} -- planet -> { [key] = group } that may be up and want to
   local forces = {} -- planet -> { force... } of those
   local surfaces = {} -- planet -> its surface
-  for unit, rec in pairs(storage.condensers or {}) do
-    if rec.entity.valid then
-      migrate(rec)
-      local reason, planet, surface = SU.blocked(rec, excluded)
-      local want = not removing and wanted(rec)
-      local boost = plant_wanted(rec)
-      rec.sun = {
-        state = reason or (want and "up" or "off"), planet = planet, want = want,
-        boost = boost, plant = boost > 0 and "no-sun" or "off",
-      }
-      if not reason and want then
-        up[planet] = up[planet] or {}
-        up[planet][unit] = rec
-        forces[planet] = forces[planet] or {}
-        forces[planet][rec.entity.force.index] = rec.entity.force
-        surfaces[planet] = surface
+  local groups = SU.groups()
+  for _, g in ipairs(groups) do
+    local lead = g.lead
+    for _, rec in ipairs(g.recs) do migrate(rec) end
+    local reason, planet, surface = SU.blocked(lead, excluded)
+    -- (without power only when none of them has any)
+    if not reason and not lead.infinite then
+      local powered = false
+      for _, rec in ipairs(g.recs) do if not rec.no_power then powered = true end end
+      if not powered then reason = "no-power" end
+    elseif reason == "no-power" then
+      for _, rec in ipairs(g.recs) do if not rec.no_power then reason = nil end end
+      if not reason then
+        local p = game.planets[planet]
+        surface = p and p.surface
       end
     end
+    local want = not removing and wanted(g)
+    local boost = plant_wanted(g)
+    -- (one sun for all of them: the same table on each record)
+    local s = {
+      state = reason or (want and "up" or "off"), planet = planet, want = want,
+      boost = boost, plant = boost > 0 and "no-sun" or "off",
+    }
+    g.sun = s
+    for _, rec in ipairs(g.recs) do rec.sun = s end
+    if not reason and want then
+      up[planet] = up[planet] or {}
+      up[planet][g.key] = g
+      forces[planet] = forces[planet] or {}
+      forces[planet][lead.entity.force.index] = lead.entity.force
+      surfaces[planet] = surface
+    end
+  end
+  -- (one whose cheliophyll is dead, until it becomes its body: no sun)
+  for _, rec in pairs(storage.condensers or {}) do
+    if rec.dead and not rec.infinite then rec.sun = { state = "dead", want = false, boost = 0, plant = "off" } end
   end
   -- each planet: the suns still up in their order, then the new ones (paying to come up); they
   -- share the photons by how much of the night it is, then each pays for its plant growth
@@ -770,7 +852,10 @@ function SU.update(dt)
     storage.suns[planet] = storage.suns[planet] or { order = {} }
     local sun = storage.suns[planet]
     local was, order, seen, new = {}, {}, {}, {}
-    for _, unit in ipairs(sun.order) do
+    for i, unit in ipairs(sun.order) do
+      -- (a save from before the links: a condenser's own sun is its link's now)
+      local old = unit > 0 and storage.condensers[unit]
+      if old and not old.infinite and old.link then unit = -old.link; sun.order[i] = unit end
       was[unit] = true
       if recs[unit] then order[#order + 1] = unit; seen[unit] = true end
     end
@@ -790,7 +875,7 @@ function SU.update(dt)
     sun.order = paid
     if paid[1] then
       local owners = {}
-      for _, unit in ipairs(paid) do owners[recs[unit].entity.force.index] = true end
+      for _, unit in ipairs(paid) do owners[recs[unit].lead.entity.force.index] = true end
       AC.suns_up(#paid, owners)
       -- since when each force has held it up without a break (a force that drops out starts again);
       -- held = the forces that have for a whole day of the planet (the sun never sets, the empire)
@@ -847,15 +932,14 @@ function SU.update(dt)
     if held_count >= #needed then AC.empire(held, needed) end
   end
   -- how many suns are up over each planet now, and its plant growth (for the windows)
-  for _, rec in pairs(storage.condensers or {}) do
-    if rec.entity.valid and rec.sun then
-      local sun = rec.sun.planet and storage.suns[rec.sun.planet]
-      rec.sun.count = sun and #sun.order or 0
-      rec.sun.total = sun and sun.boost or 0
-      CH.show(rec)
-    end
+  for _, g in ipairs(groups) do
+    local s = g.sun
+    local sun = s.planet and storage.suns[s.planet]
+    s.count = sun and #sun.order or 0
+    s.total = sun and sun.boost or 0
+    for _, rec in ipairs(g.recs) do CH.show(rec) end
   end
-  platform_light()
+  platform_light(groups)
   SU.refresh_panels()
 end
 
@@ -871,7 +955,7 @@ end
 -- What the windows show
 ------------------------------------------------------------------------------------------------
 local STATE_DOT = {
-  up = "green", ignite = "yellow", ["no-power"] = "red", dead = "red", moving = "yellow",
+  up = "green", ignite = "yellow", ["no-power"] = "red", dead = "red", unlinked = "red", moving = "yellow",
   research = "red", excluded = "red", ["no-surface"] = "red", ["already-day"] = "yellow",
 }
 
@@ -1207,6 +1291,7 @@ handlers.sun_toggle = function(e)
   local player, rec = rec_of(e)
   if not rec then return end
   rec.sun_switch = not rec.sun_switch or nil
+  L.share_settings(rec) -- (the others of its link: the same)
   SU.update(0) -- (at once: it pays to come up, but no time has gone by)
 end
 
@@ -1214,6 +1299,7 @@ handlers.plant_toggle = function(e)
   local player, rec = rec_of(e)
   if not rec then return end
   rec.plant_on = not rec.plant_on or nil
+  L.share_settings(rec)
   SU.update(0)
 end
 
@@ -1222,6 +1308,7 @@ handlers.plant_strength = function(e)
   if not rec then return end
   local v = math.floor(e.element.slider_value / CFG.plant_step + 0.5) * CFG.plant_step
   rec.plant_boost = math.max(0, math.min(CFG.plant_max, v))
+  L.share_settings(rec)
   local percent = e.element.parent.percent
   if percent then percent.caption = { "iosys-gui.plant-percent", rec.plant_boost } end
 end
@@ -1235,7 +1322,7 @@ handlers.wire = function(e)
   local wires = rec[key] or {}
   wires[color] = e.element.state or nil
   rec[key] = SU.by_circuit(wires) and wires or nil
-  if which == "activity" then CH.wire_activity(rec) else SU.update(0) end
+  if which == "activity" then CH.wire_activity(rec) else L.share_settings(rec); SU.update(0) end
 end
 
 handlers.test_cannons = function(e)

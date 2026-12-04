@@ -773,6 +773,7 @@ S.BODY_CFG = {
   implant_seconds = 60,
   implant_cheliophyll = 10000, -- burned as the body's fuel (any quality: quality adds no fuel value)
   implant_water = 1000,
+  pass_box = 1000,       -- the boxes of a body or a replacing site that only let water or photons by (to linked condensers)
   -- the body draws this much less than burning all of it in implant_seconds would take, so what it
   -- holds ahead for the next tick does not leave it one short at the end
   implant_margin = 1.005,
@@ -837,6 +838,10 @@ S.CHELIOS = {
   condense_water = 2,      -- water per craft (a tenth of a photon's worth)
   condense_ticks = 1,      -- one craft: up to 1200 photons per second (S.condense_cap)
   max_cannons = { [0] = 3, [1] = 3, [2] = 4, [3] = 4, [5] = 5 }, -- by the condenser's quality level
+  -- Linked condensers (scripts/link.lua): each living condenser exactly beside another adds this part
+  -- of its own beam strength for each such neighbour; a platform may have as many cannons as its
+  -- beam's strength takes (cannon_rate each), and no fewer than max_cannons of its condensers together.
+  link_bonus = 0.25,
   condenser_half = 3.5,
   cannon_half = 2.5,
   interval = 60,           -- ticks between condenser updates

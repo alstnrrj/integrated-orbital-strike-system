@@ -23,6 +23,7 @@
 local S = require("shared")
 local CI = require("scripts.circuit")
 local CH = require("scripts.chelios")
+local LN = require("scripts.link")
 local U = require("scripts.util")
 
 local P = {}
@@ -141,6 +142,7 @@ function P.apply(entity, s)
     for _, k in ipairs(CONDENSER_KEYS) do rec[k] = s[k] end
     for _, k in ipairs(CONDENSER_WIRES) do rec[k] = copy(s[k]) end
     CH.wire_activity(rec)
+    LN.share_settings(rec) -- (its second sun's switches: the same on the others of its link)
     if test then
       local n = test.cannons
       rec.test_cannons = type(n) == "number" and n >= 1 and math.floor(n) or nil
