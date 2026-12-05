@@ -567,6 +567,15 @@ data:extend({ {
     fade_in_ticks = 8, fade_out_ticks = 20, max_sounds_per_prototype = 2, use_doppler_shift = false,
   },
 }, {
+  -- while its cheliophyll recovers and it still condenses (light coming in, not full): the biochamber at
+  -- work, as loud as the game's (user, 2026-12-05)
+  type = "beam", name = S.CONDENSER_GROW, hidden = true, flags = { "not-on-map" },
+  width = 0.5, damage_interval = 600, graphics_set = { beam = {} },
+  working_sound = {
+    sound = { filename = "__space-age__/sound/entity/biochamber/biochamber-loop.ogg", volume = 0.4 },
+    fade_in_ticks = 20, fade_out_ticks = 30, max_sounds_per_prototype = 2, use_doppler_shift = false,
+  },
+}, {
   type = "beam", name = S.CONDENSER_REACTOR, hidden = true, flags = { "not-on-map" },
   width = 0.5, damage_interval = 600, graphics_set = { beam = {} },
   working_sound = {

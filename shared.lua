@@ -564,9 +564,10 @@ S.ACCEL = {
     rate_end = 2,     -- at the end                                             the wider ground)
     long = { 3, 7 },  -- tiles a strand is long for the tungsten rod (its core radius 20), a smaller rod's as much smaller
     strand_ticks = 12,
-    -- the glow: layers of light that end one after another, so it cools as the sample's (1 - t)^curve without
-    -- being changed every tick (3 layers first: it went out in steps; user, 2026-12-05: smoother and fainter)
-    glow = { layers = 12, bright = 0.28, curve = 1.6, ticks = 198 },
+    -- the glow: one light, dimmed every so many ticks as the sample's (1 - t)^curve (3 layers that ended one
+    -- after another went out in steps; 12 fainter ones showed rings, too faint for the screen's colours to
+    -- fade smoothly; user, 2026-12-05). Full for its delay, then cooling for its ticks; 0.6 times as bright.
+    glow = { bright = 0.28, curve = 1.6, ticks = 198, every = 3 },
   },
   rods = {
     ["iosys-tungsten-impact-rod"] = {
@@ -759,6 +760,7 @@ S.CANNON_GLOW = "iosys-chelios-cannon-glow" -- its light (an animation the scrip
 S.CANNON_BODY = "iosys-chelios-cannon-body" -- its moving body (drawn by the script while it has power)
 S.CANNON_COVER = "iosys-chelios-cannon-cover" -- its south cover, drawn by the script over that body
 S.CONDENSER_HUM = "iosys-condenser-hum"     -- hidden beam: the condenser's fusion sound while condensing
+S.CONDENSER_GROW = "iosys-condenser-grow"   -- hidden beam: the biochamber's sound while its cheliophyll recovers and it condenses
 S.CONDENSER_REACTOR = "iosys-condenser-reactor" -- hidden beam: the condenser's reactor sound while it lives
 S.CANNON_POWER = "iosys-chelios-cannon-power" -- hidden consumer on a cannon: its power draw
 S.PHOTONS = "iosys-superfluid-photons"

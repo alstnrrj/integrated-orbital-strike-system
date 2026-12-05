@@ -868,8 +868,8 @@ end
 -- A link is no more: its leaves turn back (or become another link's: settle).
 function CH.link_gone(link)
   queue_leaves(link)
-  destroy(link.reactor); destroy(link.hum)
-  link.reactor, link.hum = nil, nil
+  destroy(link.reactor); destroy(link.hum); destroy(link.grow)
+  link.reactor, link.hum, link.grow = nil, nil, nil
 end
 L.on_change, L.on_gone = CH.link_changed, CH.link_gone
 
@@ -1022,25 +1022,29 @@ local function sound(holder, key, name, on, surface, x, y)
 end
 
 -- A link's sounds, once for all its condensers, from its middle: the reactor while one of them lives
--- with power, the fusion hum while one is condensing. (One for each crackled: see the prototype.)
+-- with power, the fusion hum while one is condensing, the biochamber while one condenses as its
+-- cheliophyll recovers (as the light drawn into it shows). (One for each crackled: see the prototype.)
 local function link_sounds(link, recs)
-  local alive, making, surface, at = false, false, nil, nil
+  local alive, making, growing, surface, at = false, false, false, nil, nil
   for _, rec in ipairs(recs) do
     if rec.hum then destroy(rec.hum); rec.hum = nil end -- (a save from when each had its own)
     if rec.entity.valid and not rec.dead then
       surface, at = surface or rec.entity.surface, at or rec.entity.position
       if not rec.no_power then alive = true end
-      if CH.state(rec) == "making" then making = true end
+      local state = CH.state(rec)
+      if state == "making" then making = true
+      elseif state == "recovering" and drawing_light(rec) then growing = true end
     end
   end
   local x, y = link.cx or at and at.x, link.cy or at and at.y
   if link.sound_x ~= x or link.sound_y ~= y then -- (its middle moved)
-    destroy(link.reactor); destroy(link.hum)
-    link.reactor, link.hum, link.sound_x, link.sound_y = nil, nil, x, y
+    destroy(link.reactor); destroy(link.hum); destroy(link.grow)
+    link.reactor, link.hum, link.grow, link.sound_x, link.sound_y = nil, nil, nil, x, y
   end
-  if not (surface and x) then alive, making = false, false end
+  if not (surface and x) then alive, making, growing = false, false, false end
   sound(link, "reactor", S.CONDENSER_REACTOR, alive, surface, x, y)
   sound(link, "hum", S.CONDENSER_HUM, making, surface, x, y)
+  sound(link, "grow", S.CONDENSER_GROW, growing, surface, x, y)
 end
 CH.link_sounds = link_sounds
 

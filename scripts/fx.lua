@@ -12,6 +12,7 @@ function FX.init()
   storage.fx_queue = storage.fx_queue or {}
   storage.launches = storage.launches or {}
   storage.sound_queue = storage.sound_queue or {}
+  storage.fx_glows = storage.fx_glows or {}
 end
 
 local function kill(obj) if obj and obj.valid then obj.destroy() end end
@@ -551,19 +552,20 @@ function FX.accel_residual(surface, pos, a)
   local area = a.core_radius * Rs.area
   local scale = area * 2 * 2 / LIGHT_SPRITE_TILES
   local c, G = x.glow_color, Rs.glow
-  local b = G.bright / G.layers -- (each layer as bright; layer i ends when the glow has cooled to 1 - i / layers)
-  for i = 1, G.layers do
-    local ttl = Rs.delay + math.max(1, math.floor(G.ticks * (1 - (1 - i / G.layers) ^ (1 / G.curve)) + 0.5))
-    rendering.draw_sprite({
+  local b, ttl = G.bright, Rs.delay + G.ticks
+  storage.fx_glows = storage.fx_glows or {}
+  storage.fx_glows[#storage.fx_glows + 1] = {
+    start = game.tick + Rs.delay, color = c,
+    sprite = rendering.draw_sprite({
       sprite = "utility/light_medium", target = pos, surface = surface,
       x_scale = scale, y_scale = scale, tint = { c[1] * b, c[2] * b, c[3] * b, 0 },
       render_layer = "air-object", time_to_live = ttl,
-    })
-    rendering.draw_light({
+    }),
+    light = rendering.draw_light({
       sprite = "utility/light_medium", target = pos, surface = surface,
       scale = scale, intensity = b * 3, color = c, time_to_live = ttl,
-    })
-  end
+    }),
+  }
   storage.fx_queue = storage.fx_queue or {}
   local q, start = storage.fx_queue, game.tick + Rs.delay
   local secs, t = Rs.ticks / 60, 0
@@ -915,8 +917,32 @@ function FX.charging_sounds()
   end
 end
 
+-- The glows left over accelerated rods' craters (FX.accel_residual), dimmed every few ticks as they cool.
+local function cool_glows(tick)
+  local G = S.ACCEL.residual.glow
+  if tick % G.every ~= 0 then return end
+  U.keep_if(storage.fx_glows, function(g)
+    local s, l = g.sprite, g.light
+    if not ((s and s.valid) or (l and l.valid)) then return false end
+    local t = tick - g.start
+    if t <= 0 then return true end
+    local k = 1 - t / G.ticks
+    if k <= 0 then
+      if s and s.valid then s.destroy() end
+      if l and l.valid then l.destroy() end
+      return false
+    end
+    local b, c = G.bright * k ^ G.curve, g.color
+    if s and s.valid then s.color = { c[1] * b, c[2] * b, c[3] * b, 0 } end
+    if l and l.valid then l.intensity = b * 3 end
+    return true
+  end)
+end
+FX.cool_glows = cool_glows
+
 function FX.tick(tick)
   run_sweeps(tick)
+  if storage.fx_glows and storage.fx_glows[1] then cool_glows(tick) end
   run_sound_queue(tick)
   update_bolt_texts(tick)
   -- salvo lights slowly brighten and dim (about one second per cycle)

@@ -3,6 +3,7 @@ Version: 2.2.1
 Date: 2026-12-05
   Changes:
     - Changed induction-accelerated impact rod effects and sounds.
+    - C.H.E.L.I.O.S. photon condensers now make a sound while their cheliophyll recovers.
 ---------------------------------------------------------------------------------------------------
 Version: 2.2.0
 Date: 2026-12-02
