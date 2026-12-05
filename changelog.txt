@@ -1,4 +1,9 @@
 ---------------------------------------------------------------------------------------------------
+Version: 2.2.2
+Date: 2026-12-05
+  Bugfixes:
+    - Fixed a load error with HeroTurrets_Redux (Langmans Fork). Orbital weapon buildings no longer get ranked copies.
+---------------------------------------------------------------------------------------------------
 Version: 2.2.1
 Date: 2026-12-05
   Changes:

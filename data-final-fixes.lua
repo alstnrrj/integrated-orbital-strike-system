@@ -177,3 +177,6 @@ require("prototypes.leaves")
 
 -- The impact rods' shockwave dust in the colour of each planet's ground (other mods' planets too)
 require("prototypes.shock_dust").build()
+
+-- HeroTurrets_Redux (Langmans Fork): no ranked copies of the mod's turrets (prototypes/hero_turrets.lua)
+if mods and mods["HeroTurretsReduxFork"] then require("prototypes.hero_turrets").exclude() end
