@@ -1878,7 +1878,8 @@ function BM.pulse(g, surface)
       local take = math.min(need, sum)
       local gave = 0
       -- Only as many cannons as the beams' strength takes fire (their light shows it): the fullest
-      -- first, each up to what it converts in a pulse (as wide as the beams), then the next. What
+      -- first, each up to one cannon's strength in a pulse (as wide as the beams; its quality only
+      -- spends fewer photons for it, so a merged cannon is one lit at any quality), then the next. What
       -- they could not give (photons short in some) is taken from any with photons left.
       local order = {}
       for i = 1, #src.cannons do if can[i] > 0 then order[#order + 1] = i end end
@@ -1899,7 +1900,7 @@ function BM.pulse(g, surface)
         end
       end
       for _, i in ipairs(order) do
-        local w = math.min(take - gave, per * eff[i], can[i])
+        local w = math.min(take - gave, per, can[i])
         if take - gave <= 1e-6 then break end
         if w > 1e-9 then give(i, w) end
       end
