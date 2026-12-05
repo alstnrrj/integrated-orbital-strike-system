@@ -1,4 +1,9 @@
 ---------------------------------------------------------------------------------------------------
+Version: 2.2.3
+Date: 2026-12-06
+  Changes:
+    - C.H.E.L.I.O.S. area strikes no longer evaporate resources. Use selective strike or the held beam instead.
+---------------------------------------------------------------------------------------------------
 Version: 2.2.2
 Date: 2026-12-05
   Bugfixes:
