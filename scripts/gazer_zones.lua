@@ -586,8 +586,9 @@ function GD.preview_info(force, surface, planet, area, mode, shot)
     local plan, err = Z.paint_plan(force, surface, planet, box)
     local rows = plan.grid[1] and G.grid_rects(box, plan.w, plan.grid, PAINT_NAME) or {}
     if err then return G.box_rect(box), rows, err, false end
-    local text = plan.have > 0 and { "iosys-gui.preview-zone-have", plan.new, plan.total, plan.have }
-      or { "iosys-gui.preview-zone", plan.new, plan.total }
+    -- (all of it or nothing: the chunks it marks and the most gaze power they hold, one a chunk)
+    local text = plan.have > 0 and { "iosys-gui.preview-zone-have", plan.new, plan.new, plan.have }
+      or { "iosys-gui.preview-zone", plan.new, plan.new }
     return G.box_rect(box), rows, text, true
   end
   local box = erase_box(area)
