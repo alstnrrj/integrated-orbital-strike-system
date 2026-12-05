@@ -1,6 +1,8 @@
 ---------------------------------------------------------------------------------------------------
 Version: 2.2.2
 Date: 2026-12-05
+  Changes:
+    - C.H.E.L.I.O.S. photon cannons now light up only when they supply the beam.
   Bugfixes:
     - Fixed a load error with HeroTurrets_Redux (Langmans Fork). Orbital weapon buildings no longer get ranked copies.
 ---------------------------------------------------------------------------------------------------

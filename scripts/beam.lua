@@ -1877,20 +1877,36 @@ function BM.pulse(g, surface)
     if sum > 1e-9 and need > 0 then
       local take = math.min(need, sum)
       local gave = 0
-      for i, k in ipairs(src.cannons) do
-        local w = take * can[i] / sum
-        if w > 1e-9 then
-          local raw = k.virtual and w / eff[i] or take_photons(k.entity, w / eff[i])
-          local got = raw * eff[i]
-          drawn = drawn + raw
-          if got > 0 then
-            -- (firing until a little after the next hit: no blinking between hits)
-            if not k.virtual then CH.cannon_fired(k, C.beam_pulse + 8) end
-            total = total + got
-            gave = gave + got
-            shares[#shares + 1] = { k = k, n = got, si = si }
-          end
+      -- Only as many cannons as the beams' strength takes fire (their light shows it): the fullest
+      -- first, each up to what it converts in a pulse (as wide as the beams), then the next. What
+      -- they could not give (photons short in some) is taken from any with photons left.
+      local order = {}
+      for i = 1, #src.cannons do if can[i] > 0 then order[#order + 1] = i end end
+      table.sort(order, function(a, b) if can[a] ~= can[b] then return can[a] > can[b] end return a < b end)
+      local per = C.cannon_rate * dt * wide
+      local function give(i, w)
+        local k = src.cannons[i]
+        local raw = k.virtual and w / eff[i] or take_photons(k.entity, w / eff[i])
+        local got = raw * eff[i]
+        drawn = drawn + raw
+        if got > 0 then
+          -- (firing until a little after the next hit: no blinking between hits)
+          if not k.virtual then CH.cannon_fired(k, C.beam_pulse + 8) end
+          total = total + got
+          gave = gave + got
+          can[i] = math.max(0, can[i] - got)
+          shares[#shares + 1] = { k = k, n = got, si = si }
         end
+      end
+      for _, i in ipairs(order) do
+        local w = math.min(take - gave, per * eff[i], can[i])
+        if take - gave <= 1e-6 then break end
+        if w > 1e-9 then give(i, w) end
+      end
+      for _, i in ipairs(order) do
+        local w = math.min(take - gave, can[i])
+        if take - gave <= 1e-6 then break end
+        if w > 1e-9 then give(i, w) end
       end
       if gave > 0 then
         left = left - gave
