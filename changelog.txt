@@ -4,6 +4,7 @@ Date: 2026-12-05
   Changes:
     - Changed induction-accelerated impact rod effects and sounds.
     - C.H.E.L.I.O.S. photon condensers now make a sound while their cheliophyll recovers.
+    - L.U.M.E.N. area preview now shows the gaze power it uses.
 ---------------------------------------------------------------------------------------------------
 Version: 2.2.0
 Date: 2026-12-02

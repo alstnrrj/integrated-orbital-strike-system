@@ -776,7 +776,8 @@ function GD.preview_info(force, surface, planet, area)
   local rect = G.box_rect(box)
   local rows = G.plan_rects(plan)
   if err then return rect, rows, err, false end
-  return rect, rows, { "iosys-gui.preview-gazer", plan.lit, plan.total }, true
+  -- (all of it or nothing, so only what it lights and the gaze power that takes: one a chunk; short, err says so)
+  return rect, rows, { "iosys-gui.preview-gazer", plan.lit, plan.lit }, true
 end
 
 return G
