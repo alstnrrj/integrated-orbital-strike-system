@@ -467,13 +467,15 @@ end)
 
 -- (the same interval may serve several jobs, so each one is listed once)
 local intervals, seen_interval = {}, {}
-for _, n in ipairs({ S.THUNDER.charge_interval, S.GAZER_CFG.interval, S.QUEUE_INTERVAL, 30, 60, S.SLINGER.roll_ticks }) do
+for _, n in ipairs({ S.THUNDER.charge_interval, S.GAZER_CFG.interval, S.QUEUE_INTERVAL, 30, 60, S.SLINGER.roll_ticks, S.SLINGER_TEST.check_ticks }) do
   if not seen_interval[n] then seen_interval[n] = true; intervals[#intervals + 1] = n end
 end
 script.on_nth_tick(intervals, function(e)
   local n = e.nth_tick
   -- the Asteroid Slinger's empty docks roll for an asteroid
   if n == S.SLINGER.roll_ticks and slinger_on then SL.tick() end
+  -- (the suitable asteroids drifting: nothing to do when none is)
+  if n == S.SLINGER_TEST.check_ticks and slinger_on then SL.drift_tick() end
   if n == S.GAZER_CFG.interval then
     G.tick(e.tick)
     Z.tick(e.tick)

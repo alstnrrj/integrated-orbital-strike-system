@@ -22,6 +22,7 @@
 --     (being caught and being let go: drawn moving every tick, SL.animate; 5단계 3, 5)
 --   settings = { [unit_number] = { on, min } },  (nil: on, from medium; see "Settings")
 --   tests = { [unit_number] = { entity, asteroid, held } },  (test grapplers; see "Test buildings")
+--   drifting = { { entity, asteroid, player }, ... },  (suitable asteroids placed, until caught or gone)
 --   looks = { [unit_number] = { dir, lamp, state, lower = { render, ... } } },  (see "Its look")
 -- }
 -- (held: also texts, its Alt-mode lines over it)
@@ -920,8 +921,8 @@ end
 -- The test grappler is a dock by itself (over the middle of its reach), always holding the asteroid
 -- chosen in its window: the weapon drops it and leaves it held. Asked for the asteroids nothing
 -- rolls: it needs no power and takes no settings. A suitable asteroid (S.SUITABLE) placed in the map
--- editor near a dock is caught there and then (the dock empty and holding its size; no roll, power or
--- settings asked).
+-- editor drifts down as the game's own do, and an empty dock holding its size catches it when it
+-- reaches the dock's middle (no roll, power or settings asked).
 ------------------------------------------------------------------------------------------------
 -- The asteroids a test grappler can hold, smallest size first: { name, ... } (asked once a session).
 local test_list
@@ -1010,21 +1011,84 @@ function SL.test_dock(docks, position, size)
   return best
 end
 
--- A suitable asteroid placed: caught by the nearest dock that can, or taken away with a word why.
+-- A suitable asteroid placed: it drifts down as the game's own asteroids do, as fast as one drawn
+-- coming in to a dock (SL.drift_tick catches it); one placed off a platform is taken away with a word why.
 function SL.test_asteroid_placed(entity, player)
   if not (entity and entity.valid) then return end
   local name = entity.name:sub(#S.SUITABLE + 1)
-  local surface, position = entity.surface, entity.position
-  entity.destroy()
-  local size = size_of(name)
-  local platform = surface.platform
-  local dock = size and platform and SL.test_dock(storage.slinger.docks[surface.index], position, size)
-  if dock then
-    hold(surface, dock, name, platform.force)
-  else
-    local msg = { "iosys-msg.slinger-test-no-dock", "[entity=" .. name .. "]" }
-    if player then player.print(msg) elseif platform then platform.force.print(msg) end
+  local platform = entity.surface.platform
+  if not (platform and size_of(name)) then
+    entity.destroy()
+    if player then player.print({ "iosys-msg.slinger-test-no-dock", "[entity=" .. name .. "]" }) end
+    return
   end
+  entity.force = "neutral" -- (no turret aims at it)
+  entity.set_movement({ 0, 1 }, CA.speed)
+  local st = storage.slinger
+  st.drifting = st.drifting or {}
+  table.insert(st.drifting, { entity = entity, asteroid = name, player = player and player.index or nil })
+end
+
+-- (pure, for the tests) The dock a drifting asteroid of this size is caught by at this position, or
+-- nil: an empty one (nothing being caught or let go there) holding its size, open at the top, that it
+-- has drifted into -- within its sides, past from_y(dock) (nil: not open at the top), above its bottom.
+function SL.drift_dock(docks, position, size, from_y)
+  for _, dock in ipairs(docks or {}) do
+    local b = dock.box
+    if not dock.test and not dock.held and not dock.catch and not dock.drop and size_rank(dock.size) >= size_rank(size)
+      and position.x >= b[1] and position.x <= b[3] and position.y <= b[4] then
+      local y = from_y(dock)
+      if y and position.y >= y then return dock end
+    end
+  end
+  return nil
+end
+
+-- Where a drifting asteroid is taken up by a dock's catch (5단계 3): where an asteroid it drew coming
+-- in would be fully seen (its fade-in over), so the catch goes on from there as any other.
+local function drift_from(dock)
+  local top_open = open_sides(dock)
+  if not top_open then return nil end
+  return dock.center.y - (dock.side / 2 + CA.contact) - CA.ahead + CA.speed * CA.fade_in
+end
+
+-- Every S.SLINGER_TEST.check_ticks: the suitable asteroids drifting; one that has drifted into a
+-- dock is caught there (the asteroid gone, its picture going on from where it was, the arms reaching
+-- out to it); those gone (out of the platform's reach, removed) forgotten.
+function SL.drift_tick()
+  local st = storage.slinger
+  local list = st and st.drifting
+  if not (list and list[1]) then return end
+  local tick = game.tick
+  for i = #list, 1, -1 do
+    local d = list[i]
+    local e = d.entity
+    if not (e and e.valid) then
+      table.remove(list, i)
+    else
+      local surface = e.surface
+      local platform = surface.platform
+      local size = size_of(d.asteroid)
+      local dock = platform and size and SL.drift_dock(st.docks[surface.index], e.position, size, drift_from)
+      if dock then
+        local x, y = e.position.x, e.position.y
+        e.destroy()
+        table.remove(list, i)
+        start_catch(surface, dock, d.asteroid, platform.force, tick)
+        local c = dock.catch
+        if c then
+          -- (as if it had been drawn coming in all along: seen in full now, where the asteroid was)
+          c.start = tick - CA.fade_in
+          c.x0 = x
+          c.yc = math.max(c.yc, y)
+          c.y0 = y - CA.speed * CA.fade_in
+          c.ta = (c.yc - c.y0) / CA.speed
+          show_catch(c, tick)
+        end
+      end
+    end
+  end
+  if not list[1] then st.drifting = nil end
 end
 
 ------------------------------------------------------------------------------------------------

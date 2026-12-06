@@ -541,7 +541,11 @@ S.INF_GRAPPLER = "iosys-infinite-asteroid-grappler"
 S.SUITABLE = "iosys-suitable-"                       -- + asteroid name
 S.SLINGER_TEST = {
   asteroid = "medium-metallic-asteroid", -- what a new test grappler holds (another of its size, or any, if gone)
-  catch_distance = 16,                   -- a suitable asteroid placed is caught by a dock this far from it at most
+  catch_distance = 16,                   -- (unused since the suitable asteroids drift: kept for SL.test_dock)
+  -- A suitable asteroid placed drifts down (+y) as the game's own do, as fast as one drawn coming in
+  -- (S.SLINGER.look.catch.speed), looked at every check_ticks while any drifts: an empty dock open at
+  -- the top that holds its size catches it once it has drifted in (scripts/slinger.lua SL.drift_tick).
+  check_ticks = 10,
 }
 function S.is_grappler(name) return name == S.GRAPPLER or name == S.INF_GRAPPLER end
 S.SLINGER = {
