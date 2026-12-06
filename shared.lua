@@ -657,19 +657,21 @@ S.SLINGER = {
   -- asteroid_spawning_offset's 72 ahead), fading in over its first fade_far tiles (asteroid_fading_range),
   -- at the speed the game's own come at there (user, 2026-12-07): speed a tick (their standard_speed, 1
   -- tile a second) and platform_k x the platform's speed ^ platform_pow, as it is when it comes (measured
-  -- in the game, tools/slinger_probe.ps1 step 5: speed 1, 2, 4 -> 0.034, 0.054, 0.080 tiles a tick more). A dock open at the top: caught side / 2 + contact tiles above the
-  -- middle. Else along the top wall (its x toward an open side by side_x of the side), coming up from
+  -- in the game, tools/slinger_probe.ps1 step 5: speed 1, 2, 4 -> 0.034, 0.054, 0.080 tiles a tick more).
+  -- It comes on a slant (user, 2026-12-07): from up to spread tiles to either side, to where it is caught.
+  -- A dock open at the top: caught side / 2 + contact tiles above the middle, up to as far to either side
+  -- as leaves room tiles between its arm radius and the walls. Else along the top wall (its x toward an open side by side_x of the side), coming up from
   -- under the floor from rise_from to rise_to tiles past the top edge of the dock's square, caught there.
   -- Over the platform's floor it goes under it (dim and small of its brightness and size, over
   -- under_ticks; the floor looked at every floor_check ticks). The arms shoot out over reach, close over
   -- close, reel it in to the middle over pull (not overshooting the middle when it came fast); it stops
   -- turning over spin_stop.
   -- Its marks while it comes (user, 2026-12-07, tools/grappler_tow_preview.py 3): four corners round it
-  -- (S.GRAPPLER_MARK, mark_side of its arm radius) and a dotted line (dash, gap tiles; width px) from the
-  -- dock's mouth, in mark_color, fading in with it, out over mark_fade from the grab.
+  -- (S.GRAPPLER_MARK, mark_side of its arm radius: round its picture) and a dotted line (dash, gap tiles;
+  -- width px) from the dock's middle, where it is to be held, to the corners' edge, in mark_color, fading in with it, out over mark_fade from the grab.
   catch = { speed = 1 / 60, platform_k = 0.035, platform_pow = 0.6, far = 72, fade_far = 16, contact = 1, spin = 0,
-    reach = 48, close = 16, pull = 150, spin_stop = 48, floor_check = 15,
-    mark_color = { 0.43, 1, 0.59 }, mark_side = 2.3, mark_fade = 15, dash = 0.35, gap = 0.35, width = 2,
+    reach = 48, close = 16, pull = 150, spin_stop = 48, floor_check = 15, spread = 8, room = 0.5,
+    mark_color = { 0.43, 1, 0.59 }, mark_side = 3.2, mark_fade = 15, dash = 0.35, gap = 0.35, width = 4,
     -- its sounds: the arms shooting out as they start, the grab as the hands have closed, the arms
     -- coming back retract_sound ticks after that
     retract_sound = 10,

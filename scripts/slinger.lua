@@ -668,7 +668,9 @@ function SL.catch_at(c, tick)
   local t = tick - c.start
   local x, y, o
   if t <= c.ta then
-    x, y = c.x0, c.y0 + v * t
+    -- (on a slant from where it came from, c.xs, to where it is caught)
+    local xs = c.xs or c.x0
+    x, y = xs + (c.x0 - xs) * t / c.ta, c.y0 + v * t
     o = c.o0 + CA.spin * t
   else
     local s = math.min(1, (t - c.ta) / CA.pull)
@@ -927,9 +929,16 @@ local function show_marks(c, x, y, a, out)
     c.corners.color = color
   end
   if c.line and c.line.valid then
+    -- (from the middle to the edge of the corners' square toward it: none once that is past the middle)
     local half = (A.radius[c.size] or A.radius.big) * CA.mark_side / 2
-    c.line.to = { x = c.mx, y = math.min(c.my, y + half) }
-    c.line.color = color
+    local dx, dy = c.mx - x, c.my - y
+    local l = math.max(math.abs(dx), math.abs(dy))
+    if l > half then
+      c.line.to = { x = x + dx * half / l, y = y + dy * half / l }
+      c.line.color = color
+    else
+      c.line.color = { 0, 0, 0, 0 }
+    end
   end
 end
 
@@ -1002,29 +1011,29 @@ local function start_catch(surface, dock, name, force, tick, forced)
   local top_open, left_open, right_open = open_sides(dock)
   local top = dock.box[2]
   if top_open then
-    c.x0 = cx
+    local room = math.max(0, dock.side / 2 - (A.radius[c.size] or A.radius.big) - CA.room)
+    c.x0 = cx + (math.random() * 2 - 1) * room
     c.yc = cy - (dock.side / 2 + CA.contact)
-    c.my = cy - dock.side / 2
   else
     c.x0 = cx + (left_open and -1 or right_open and 1 or 0) * dock.side * CA.side_x
     c.yc = top + CA.rise_to
     c.rise = { top + CA.rise_from, top + CA.rise_to }
-    c.my = top
   end
-  c.mx = c.x0
-  c.y0 = c.my - CA.far
+  c.xs = c.x0 + (math.random() * 2 - 1) * CA.spread
+  c.mx, c.my = cx, cy
+  c.y0 = top - CA.far
   c.ta = (c.yc - c.y0) / c.v
   c.render = rendering.draw_sprite({
-    sprite = look_sprite(name, c.look), target = { x = c.x0, y = c.y0 }, surface = surface,
+    sprite = look_sprite(name, c.look), target = { x = c.xs, y = c.y0 }, surface = surface,
     render_layer = HELD_LAYER, tint = { 0, 0, 0, 0 },
   })
   local side = (A.radius[c.size] or A.radius.big) * CA.mark_side
   c.corners = rendering.draw_sprite({
-    sprite = S.GRAPPLER_MARK, target = { x = c.x0, y = c.y0 }, surface = surface, render_layer = "air-object",
+    sprite = S.GRAPPLER_MARK, target = { x = c.xs, y = c.y0 }, surface = surface, render_layer = "air-object",
     x_scale = side / 2, y_scale = side / 2, tint = { 0, 0, 0, 0 },
   })
   c.line = rendering.draw_line({
-    from = { x = c.mx, y = c.my }, to = { x = c.mx, y = c.y0 }, surface = surface, render_layer = "air-object",
+    from = { x = c.mx, y = c.my }, to = { x = c.xs, y = c.y0 }, surface = surface, render_layer = "air-object",
     color = { 0, 0, 0, 0 }, width = CA.width, dash_length = CA.dash, gap_length = CA.gap,
   })
   show_catch(c, tick, surface)
