@@ -60,11 +60,11 @@ local FORWARD = {
 -- The square a grappler reaches over: { x1, y1, x2, y2 }.
 function SL.reach_box(position, direction, quality_level)
   local f = FORWARD[direction] or FORWARD[defines.direction.north]
-  local mid = C.wall + C.reach / 2
   -- (by quality level; one not listed takes the nearest below, as the game's other numbers here)
   local level, best = quality_level or 0, 0
   for l in pairs(C.reach_level) do if l <= level and l > best then best = l end end
-  local half = C.reach / 2 * C.reach_level[best]
+  local half = C.reach_level[best] / 2
+  local mid = C.wall + half
   local cx, cy = position.x + f[1] * mid, position.y + f[2] * mid
   return { cx - half, cy - half, cx + half, cy + half }
 end
@@ -249,6 +249,7 @@ function SL.refresh(surface, gone)
   for _, dock in ipairs(test_docks(surface, gone)) do docks[#docks + 1] = dock end
   st.docks[si] = docks[1] and docks or nil
   SL.paint(si)
+  SL.reach_redraw(si)
   if SL.on_changed then SL.on_changed(si) end
 end
 
@@ -1190,6 +1191,152 @@ function SL.leave_rocks(surface, pos, asteroid, layout_name)
     end
   end
   return left
+end
+
+------------------------------------------------------------------------------------------------
+-- Reach drawn (user, 2026-12-07): the squares of the grapplers, by quality and over empty space
+-- only (as the game's asteroid collector), to that player alone. Holding a grappler (or its ghost):
+-- those of every grappler on the surface; pointing at one: its own. Drawn again only when what is
+-- held or pointed at changes, or the surface's grapplers do (SL.refresh). The game draws only the
+-- normal quality square under the cursor while placing one (prototypes/slinger.lua).
+-- storage.slinger.reach_views = { [player index] = { si, key, renders = { render, ... } } }
+------------------------------------------------------------------------------------------------
+-- (pure, for the tests) The empty tiles of a set as rectangles: rows of runs, a run going on down
+-- while the next row has the same one. tiles: { [x] = { [y] = true } } -> { { x1, y1, x2, y2 }, ... }
+-- (x2, y2 the tiles past the end)
+function SL.tile_rects(tiles)
+  local rows, ys = {}, {}
+  for x, col in pairs(tiles) do
+    for y in pairs(col) do
+      if not rows[y] then rows[y] = {}; ys[#ys + 1] = y end
+      rows[y][#rows[y] + 1] = x
+    end
+  end
+  table.sort(ys)
+  local out, open = {}, {}
+  local last_y
+  for _, y in ipairs(ys) do
+    local xs = rows[y]
+    table.sort(xs)
+    local runs = {}
+    local i = 1
+    while i <= #xs do
+      local j = i
+      while xs[j + 1] == xs[j] + 1 do j = j + 1 end
+      runs[xs[i] .. ":" .. (xs[j] + 1)] = { xs[i], xs[j] + 1 }
+      i = j + 1
+    end
+    local next_open = {}
+    for k, r in pairs(runs) do
+      local o = open[k]
+      if o and last_y == y - 1 then o[4] = y + 1; next_open[k] = o
+      else
+        o = { r[1], y, r[2], y + 1 }; out[#out + 1] = o; next_open[k] = o
+      end
+    end
+    open, last_y = next_open, y
+  end
+  return out
+end
+
+local function forget_view(view)
+  for _, r in ipairs(view.renders or {}) do if r.valid then r.destroy() end end
+end
+
+-- Whether the player holds a grappler (an item that places one, or its ghost).
+local function holds_grappler(player)
+  local stack = player.cursor_stack
+  if stack and stack.valid_for_read then
+    local place = stack.prototype.place_result
+    return place ~= nil and S.is_grappler(place.name)
+  end
+  local ghost = player.cursor_ghost
+  if ghost and ghost.name then
+    local item = ghost.name
+    if type(item) == "string" then item = prototypes.item[item] end
+    local place = item and item.place_result
+    return place ~= nil and S.is_grappler(place.name)
+  end
+  return false
+end
+
+-- The grapplers whose reach the player should see now, and a key naming them (nil: none).
+local function wanted(player)
+  local st = storage.slinger
+  local surface = player.surface
+  if not (surface and surface.platform) then return nil end
+  local list = {}
+  if holds_grappler(player) then
+    for _, e in pairs(st.grapplers) do if e.valid and e.surface == surface then list[#list + 1] = e end end
+    for _, t in pairs(st.tests) do if t.entity and t.entity.valid and t.entity.surface == surface then list[#list + 1] = t.entity end end
+  else
+    local e = player.selected
+    if e and e.valid and S.is_grappler(e.name) then list[1] = e end
+  end
+  if not list[1] then return nil end
+  local units = {}
+  for i, e in ipairs(list) do units[i] = e.unit_number end
+  table.sort(units)
+  return list, surface.index .. "/" .. table.concat(units, ",")
+end
+
+local function draw_view(player, list)
+  local surface = player.surface
+  local tiles = {}
+  for _, e in ipairs(list) do
+    local b = SL.reach_box(e.position, e.direction, e.name == S.INF_GRAPPLER and 0 or e.quality.level)
+    for x = math.floor(b[1] + 0.5), math.floor(b[3] + 0.5) - 1 do
+      for y = math.floor(b[2] + 0.5), math.floor(b[4] + 0.5) - 1 do
+        if not (tiles[x] and tiles[x][y]) then
+          local t = surface.get_tile(x, y)
+          if t and t.valid and t.collides_with("empty_space") then
+            tiles[x] = tiles[x] or {}
+            tiles[x][y] = true
+          end
+        end
+      end
+    end
+  end
+  local renders = {}
+  for _, r in ipairs(SL.tile_rects(tiles)) do
+    renders[#renders + 1] = rendering.draw_rectangle({
+      color = C.reach_color, filled = true, left_top = { r[1], r[2] }, right_bottom = { r[3], r[4] },
+      surface = surface, players = { player }, draw_on_ground = true,
+    })
+  end
+  return renders
+end
+
+-- What the player holds or points at changed (or their surface): their squares drawn again if
+-- they show other grapplers now. force: drawn again even so (the grapplers changed).
+function SL.reach_view(player, force)
+  local st = storage.slinger
+  if not (st and player and player.valid) then return end
+  st.reach_views = st.reach_views or {}
+  local view = st.reach_views[player.index]
+  local list, key = wanted(player)
+  if view and view.key == key and not force then return end
+  if view then forget_view(view); st.reach_views[player.index] = nil end
+  if list then
+    st.reach_views[player.index] = { si = player.surface.index, key = key, renders = draw_view(player, list) }
+  end
+end
+
+-- The grapplers of a surface changed: the squares of those looking at it drawn again.
+function SL.reach_redraw(si)
+  local st = storage.slinger
+  if not (st and st.reach_views) then return end
+  for pi, view in pairs(st.reach_views) do
+    local player = game.get_player(pi)
+    if not (player and player.valid) then forget_view(view); st.reach_views[pi] = nil
+    elseif view.si == si then SL.reach_view(player, true) end
+  end
+end
+
+function SL.forget_player(pi)
+  local st = storage.slinger
+  local view = st and st.reach_views and st.reach_views[pi]
+  if view then forget_view(view); st.reach_views[pi] = nil end
 end
 
 return SL

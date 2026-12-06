@@ -555,12 +555,13 @@ S.SLINGER = {
   -- (huge: 16 tiles, which no grappler below epic quality reaches round a dock that wide)
   need = { medium = { grapplers = 3, side = 6 }, big = { grapplers = 5, side = 10 }, huge = { grapplers = 7, side = 16 } },
   min_directions = 3,           -- a dock is grapplers facing in at least this many directions
-  -- Each grappler reaches over a square in front of it: from its front edge (wall), reach tiles
-  -- each side, its quality making it larger (about its middle, as the game draws it)
+  -- Each grappler reaches over a square in front of it, set against its front edge (wall): reach
+  -- tiles a side by quality level (a level not listed takes the nearest below). Nothing behind its
+  -- front edge, so a dock is never over the platform (user, 2026-12-07: whole tiles, 10/12/14/16/20).
   wall = 2,                     -- (its front edge: 4 x 4 tiles)
-  reach = 12.5,
-  reach_quality = { uncommon = 14 / 12.5, rare = 15.8 / 12.5, epic = 17.5 / 12.5, legendary = 21 / 12.5 },
-  reach_level = { [0] = 1, [1] = 14 / 12.5, [2] = 15.8 / 12.5, [3] = 17.5 / 12.5, [5] = 21 / 12.5 },
+  reach = 10,                   -- (normal quality; the square the game draws while placing one)
+  reach_level = { [0] = 10, [1] = 12, [2] = 14, [3] = 16, [5] = 20 },
+  reach_color = { 0.05, 0.12, 0.3, 0.3 },  -- its square drawn over empty space (scripts/slinger.lua)
   -- An empty dock rolls for an asteroid every roll_ticks: the chance is the game's own spawn rate of
   -- the sizes it can hold where the platform is, times chance_mult (at most max_chance)
   roll_ticks = 10 * 60,

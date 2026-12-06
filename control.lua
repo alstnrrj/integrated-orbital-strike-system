@@ -600,6 +600,7 @@ script.on_event(defines.events.on_selected_entity_changed, function(e)
     if chelios_on then CH.on_selected(player) end
     -- cracked ore pointed at with the designator: a line in its HUD
     if EV.on_selected(player) then TG.update_hud(player) end
+    if slinger_on then SL.reach_view(player) end -- (a grappler pointed at: its reach)
   end
 end)
 
@@ -675,6 +676,7 @@ script.on_event(defines.events.on_player_cursor_stack_changed, function(e)
     -- (the cracks' circles are shown while the designator is held)
     local stack = player.cursor_stack
     EV.on_cursor(player, (stack and stack.valid_for_read and stack.name == S.DESIGNATOR) or false)
+    if slinger_on then SL.reach_view(player) end -- (a grappler held: every grappler's reach there)
   end
   FI.on_inventory(e.player_index)
 end)
@@ -690,6 +692,7 @@ script.on_event(defines.events.on_player_changed_surface, function(e)
     if physical and physical.platform then grant_base(player.force) end
     GUI.update_coil_ranges(player)
     GUI.refresh(player)
+    if slinger_on then SL.reach_view(player) end
   end
 end)
 
@@ -748,6 +751,7 @@ script.on_event(defines.events.on_player_removed, function(e)
   if storage.achieved then storage.achieved[e.player_index] = nil end
   if storage.zaps then storage.zaps["p" .. e.player_index] = nil end
   FI.forget_player(e.player_index)
+  if slinger_on then SL.forget_player(e.player_index) end
   SU.light_viewers_changed()
 end)
 
