@@ -75,19 +75,18 @@ end
 local no_pipe = { { connection_type = "linked", linked_connection_id = 1, flow_direction = "input",
   direction = defines.direction.north, position = { 0, 0 } } }
 
--- Its reach while placing one, by the quality held: the game draws a square of side 2 x distance
--- about the offset and grows it by quality about that middle, so the middle is put at the start of
--- its reach (C.wall + C.gap in front) and only the top middle quarter of the picture is painted
--- (tools/grappler_reach_vis.py): its reach square in front, nothing behind. Built ones, over empty
--- space only, are drawn by the script (scripts/slinger.lua "Reach drawn").
+-- Its reach while placing one: the game draws the picture as a square of side 2 x distance about the
+-- offset, and moves the offset by its direction but never turns the picture (game, 2026-12-07), so
+-- it is the whole square of normal quality's reach (tools/grappler_reach_vis.py), C.gap in front of
+-- it, in every direction. Higher qualities' larger reach is drawn by the script as soon as one is
+-- built, over empty space only (scripts/slinger.lua "Reach drawn"); the tooltip gives it (◆).
 local reach_spec = {
   sprite = { filename = G .. "reach-visualization.png", width = 64, height = 64, priority = "extra-high-no-scale" },
-  distance = C.reach,
-  offset = { 0, -(C.wall + C.gap) },
+  distance = C.reach / 2,
+  offset = { 0, -(C.wall + C.gap + C.reach / 2) },
   draw_in_cursor = true,
   draw_on_selection = false,
 }
--- (its distance_quality_multiplier: data-final-fixes.lua, every mod's qualities)
 
 local grappler = {
   type = "assembling-machine",
