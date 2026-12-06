@@ -376,6 +376,20 @@ script.on_event(defines.events.on_space_platform_changed_state, function(e)
     G.radars_changed(surface)
   end
 end)
+-- the Asteroid Slinger: floor laid or taken up where grapplers are, their docks worked out again next
+-- tick (a dock's space must be all empty)
+if slinger_on then
+  local function tiles(e)
+    local si = e.surface_index or (e.platform and e.platform.valid and e.platform.surface.index)
+    if si then SL.tiles_changed(game.surfaces[si]) end
+  end
+  for _, ev in ipairs({ defines.events.on_player_built_tile, defines.events.on_robot_built_tile,
+    defines.events.on_space_platform_built_tile, defines.events.on_player_mined_tile,
+    defines.events.on_robot_mined_tile, defines.events.on_space_platform_mined_tile,
+    defines.events.script_raised_set_tiles }) do
+    script.on_event(ev, tiles)
+  end
+end
 script.on_event(defines.events.on_player_rotated_entity, function(e)
   if e.entity and e.entity.valid and e.entity.type == "inserter" then EX.watch(e.entity) end
   -- a grappler turned: its reach, so the docks, and its look
@@ -423,6 +437,8 @@ script.on_event(defines.events.on_tick, function(e)
   if slinger_on and storage.reservoirs and next(storage.reservoirs) then RS.tick(tick) end
   -- and asteroids being caught or let go, with the arms of their docks (only while any is)
   if slinger_on and SL.animating() then SL.animate(tick) end
+  -- and the docks of platforms whose floor changed (only when it did)
+  if slinger_on then SL.tiles_tick() end
 
   -- where the rods landing a second from now come down is lit, out of sight
   if gazer_on then PR.light_landing(tick) end

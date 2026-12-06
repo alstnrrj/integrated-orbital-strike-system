@@ -91,7 +91,7 @@ local function fill(frame, entity)
   if not (box and box.sizes and box.kinds) then return end -- (a panel of an older version: made again when opened)
   local dock = SL.dock_of(entity)
   frame.inner.bar.dock.caption = dock and dock.box and SL.dock_caption(dock)
-    or { "iosys-gui.grappler-no-dock" }
+    or (SL.floor_blocked(entity) and { "iosys-gui.grappler-dock-floor" } or { "iosys-gui.grappler-no-dock" })
   local s = SL.setting(entity.unit_number)
   local can, any = can_of(entity, dock), false
   for _, b in ipairs(box.sizes.children) do

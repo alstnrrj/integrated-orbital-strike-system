@@ -74,11 +74,12 @@ end
 
 local function overlap(a, b) return a[1] < b[3] and b[1] < a[3] and a[2] < b[4] and b[2] < a[4] end
 
--- The docks the grapplers make. list: { { entity, box, dir }, ... }. empty_at(x, y): whether the
--- position is over empty space (nil: not asked). max_size: the largest size a dock may hold (nil: any;
--- the huge ones need their research). Returns { { center, size, side, members }, ... }.
+-- The docks the grapplers make. list: { { entity, box, dir }, ... }. has_floor(box): whether any of the
+-- platform's floor is inside the shared square (nil: not asked). max_size: the largest size a dock may
+-- hold (nil: any; the huge ones need their research). Returns { { center, size, side, members, box }, ... },
+-- and those with floor inside, made no dock (user, 2026-12-07: the dock's space all empty), the same way.
 -- (Pure, for the tests.)
-function SL.find_docks(list, empty_at, max_size)
+function SL.find_docks(list, has_floor, max_size)
   -- groups of overlapping squares
   local n = #list
   local parent = {}
@@ -98,7 +99,7 @@ function SL.find_docks(list, empty_at, max_size)
     groups[r] = groups[r] or {}
     table.insert(groups[r], list[i])
   end
-  local docks = {}
+  local docks, blocked = {}, {}
   for _, g in pairs(groups) do
     if #g >= C.need.medium.grapplers then
       -- the bounding box of each direction's squares, then where they all meet
@@ -130,15 +131,38 @@ function SL.find_docks(list, empty_at, max_size)
             if side >= need.side and #members >= need.grapplers then size = s end
             if s == max_size then break end
           end
-          if size and (not empty_at or empty_at(center.x, center.y)) then
-            docks[#docks + 1] = { center = center, size = size, side = side, members = members, box = shared }
+          if size then
+            local dock = { center = center, size = size, side = side, members = members, box = shared }
+            if has_floor and has_floor(shared) then
+              blocked[#blocked + 1] = dock
+            else
+              docks[#docks + 1] = dock
+            end
           end
         end
       end
     end
   end
-  table.sort(docks, function(a, b) return a.center.y < b.center.y or (a.center.y == b.center.y and a.center.x < b.center.x) end)
-  return docks
+  local function order(a, b) return a.center.y < b.center.y or (a.center.y == b.center.y and a.center.x < b.center.x) end
+  table.sort(docks, order)
+  table.sort(blocked, order)
+  return docks, blocked
+end
+
+-- Whether any tile of a surface's floor is inside a square { x1, y1, x2, y2 } (its tiles' middles
+-- inside; the first one found ends it).
+function SL.floor_in(surface, b)
+  for x = math.floor(b[1]) + 0.5, b[3], 1 do
+    if x > b[1] and x < b[3] then
+      for y = math.floor(b[2]) + 0.5, b[4], 1 do
+        if y > b[2] and y < b[4] then
+          local t = surface.get_tile(math.floor(x), math.floor(y))
+          if t and t.valid and not t.collides_with("empty_space") then return true end
+        end
+      end
+    end
+  end
+  return false
 end
 
 local function size_rank(size)
@@ -160,17 +184,17 @@ function SL.dock_caption(dock)
 end
 
 -- The shared square of each dock drawn on the platform, with the largest size it holds (draft: so it
--- can be seen whether the grapplers make one).
-local function mark_dock(surface, dock)
+-- can be seen whether the grapplers make one). floor: one made no dock by the floor inside it, in red.
+local function mark_dock(surface, dock, floor)
   dock.marks = {
     rendering.draw_rectangle({
-      color = { 0.15, 0.45, 0.2, 0.25 }, width = 2, filled = false,
+      color = floor and { 0.5, 0.1, 0.08, 0.4 } or { 0.15, 0.45, 0.2, 0.25 }, width = 2, filled = false,
       left_top = { dock.box[1], dock.box[2] }, right_bottom = { dock.box[3], dock.box[4] },
       surface = surface, draw_on_ground = true,
     }),
     rendering.draw_text({
-      text = SL.dock_caption(dock),
-      color = { 0.6, 0.9, 0.6, 0.8 }, scale = 1.2, alignment = "center", vertical_alignment = "middle",
+      text = floor and { "iosys-gui.slinger-dock-floor" } or SL.dock_caption(dock),
+      color = floor and { 1, 0.4, 0.3, 0.9 } or { 0.6, 0.9, 0.6, 0.8 }, scale = 1.2, alignment = "center", vertical_alignment = "middle",
       target = { x = dock.center.x, y = dock.box[2] + 0.8 }, surface = surface,
     }),
   }
@@ -199,6 +223,8 @@ function SL.refresh(surface, gone)
   local st = storage.slinger
   local si = surface.index
   for _, dock in pairs(st.docks[si] or {}) do forget_marks(dock) end
+  st.blocked = st.blocked or {}
+  for _, dock in pairs(st.blocked[si] or {}) do forget_marks(dock) end
   local list = {}
   for unit, e in pairs(st.grapplers) do
     if not e.valid then st.grapplers[unit] = nil
@@ -207,12 +233,12 @@ function SL.refresh(surface, gone)
     end
   end
   local platform = surface.platform
-  local docks = SL.find_docks(list, function(x, y)
-    local t = surface.get_tile(math.floor(x), math.floor(y))
-    return t and t.valid and t.collides_with("empty_space")
-  end, SL.max_size(platform and platform.force))
+  local docks, blocked = SL.find_docks(list, function(b) return SL.floor_in(surface, b) end,
+    SL.max_size(platform and platform.force))
   st.docks[si] = docks[1] and docks or nil
+  st.blocked[si] = blocked[1] and blocked or nil
   for _, dock in ipairs(docks) do mark_dock(surface, dock); share(dock) end
+  for _, dock in ipairs(blocked) do mark_dock(surface, dock, true) end
   -- the asteroids held: to the dock they are in, if it holds their size
   local keep = {}
   for _, h in ipairs(st.held[si] or {}) do
@@ -314,6 +340,7 @@ function SL.rescan()
   for unit, t in pairs(st.tests) do if not tests[unit] and t.held then drop_held(t.held) end end
   st.tests = tests
   for si in pairs(st.docks) do if not game.surfaces[si] then st.docks[si] = nil end end
+  for si in pairs(st.blocked or {}) do if not game.surfaces[si] then st.blocked[si] = nil end end
   for si in pairs(st.held) do if not game.surfaces[si] then st.held[si] = nil end end
   for si in pairs(st.catches or {}) do if not game.surfaces[si] then st.catches[si] = nil end end
   for si in pairs(st.drops or {}) do if not game.surfaces[si] then st.drops[si] = nil end end
@@ -335,6 +362,7 @@ function SL.forget_surface(si)
   local st = storage.slinger
   if not st then return end
   st.docks[si], st.held[si] = nil, nil
+  if st.blocked then st.blocked[si] = nil end
   if st.catches then st.catches[si] = nil end
   if st.drops then st.drops[si] = nil end
 end
@@ -411,6 +439,42 @@ function SL.dock_of(entity)
     for _, e in ipairs(dock.members) do if e == entity then return dock end end
   end
   return nil
+end
+
+-- Whether a grappler would make a dock but for the floor inside it.
+function SL.floor_blocked(entity)
+  local st = storage.slinger
+  for _, dock in ipairs(st and st.blocked and st.blocked[entity.surface_index] or {}) do
+    for _, e in ipairs(dock.members) do if e == entity then return true end end
+  end
+  return false
+end
+
+-- Floor built or taken up on a platform with grapplers: its docks worked out again, once a tick
+-- (SL.tick; many tiles are laid at once).
+function SL.tiles_changed(surface)
+  local st = storage.slinger
+  if not (st and surface and surface.valid and surface.platform) then return end
+  local si = surface.index
+  if not (st.docks[si] or (st.blocked and st.blocked[si])) then
+    local any = false
+    for _, e in pairs(st.grapplers) do if e.valid and e.surface_index == si then any = true; break end end
+    if not any then return end
+  end
+  st.tiles_dirty = st.tiles_dirty or {}
+  st.tiles_dirty[si] = true
+end
+
+-- Each tick: the platforms whose floor changed (SL.tiles_changed), their docks worked out again.
+function SL.tiles_tick()
+  local st = storage.slinger
+  local dirty = st and st.tiles_dirty
+  if not dirty then return end
+  st.tiles_dirty = nil
+  for si in pairs(dirty) do
+    local surface = game.surfaces[si]
+    if surface and surface.valid then SL.refresh(surface) end
+  end
 end
 
 -- The first built of a dock's grapplers (its setting the dock's).
@@ -814,6 +878,11 @@ function SL.forget_look(unit)
   st.looks[unit] = nil
 end
 
+-- Its lower parts (the bottom hanging under the platform's edge, the arm's socket): on the lowest layer,
+-- under the platform's floor and under its sides hanging below the edge too (user, 2026-12-07: they
+-- showed over the sides in a dock's corner).
+local LOWER_LAYER = "zero"
+
 local function paint_one(e, state, dock, tick)
   local st = storage.slinger
   st.looks = st.looks or {}
@@ -825,25 +894,24 @@ local function paint_one(e, state, dock, tick)
   end
   local color = C.look.lamp[state]
   if not look then
-    look = { dir = dir, state = state, lower = {}, socket = true }
+    look = { dir = dir, state = state, lower = {}, low = LOWER_LAYER }
     look.lamp = rendering.draw_sprite({
       sprite = S.GRAPPLER_LAMP .. dir, target = e, surface = e.surface, tint = color,
       render_layer = "higher-object-under",
     })
     if dir ~= "north" then
       look.lower[1] = rendering.draw_sprite({ sprite = S.GRAPPLER_LOWER .. "bottom-" .. dir, target = e,
-        surface = e.surface, render_layer = "under-tiles" })
-      -- (the arm's socket under the floor tiles too, over the bottom: as the collector's, hidden where
-      -- it reaches over the platform's floor; user, 2026-12-07)
+        surface = e.surface, render_layer = LOWER_LAYER })
+      -- (the arm's socket with it, over the bottom: as the collector's, hidden where it reaches under the
+      -- platform's floor; user, 2026-12-07)
       look.lower[2] = rendering.draw_sprite({ sprite = S.GRAPPLER_LOWER .. "middle-" .. dir, target = e,
-        surface = e.surface, render_layer = "under-tiles" })
+        surface = e.surface, render_layer = LOWER_LAYER })
     end
     st.looks[e.unit_number] = look
-  elseif not look.socket then
-    -- (one drawn before 2026-12-07 had its socket over the floor tiles: under them now, once)
-    local m = look.lower[2]
-    if m and m.valid then m.render_layer = "under-tiles" end
-    look.socket = true
+  elseif look.low ~= LOWER_LAYER then
+    -- (one drawn before: its lower parts put on the lowest layer now, once)
+    for _, r in pairs(look.lower or {}) do if r.valid then r.render_layer = LOWER_LAYER end end
+    look.low, look.socket = LOWER_LAYER, nil
   end
   if look.state ~= state then
     look.lamp.color = color
