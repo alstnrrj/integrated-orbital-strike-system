@@ -913,7 +913,7 @@ end
 -- How far one coming in has faded in at y (its first fade_far tiles).
 local function faded_in(c, y) return math.max(0, math.min(1, (y - c.y0) / CA.fade_far)) end
 
--- Its marks while it comes (the corners round it, the dotted line from its dock's mouth): where it is,
+-- Its marks while it comes (the corners round it, the dotted line from its dock's middle): where it is,
 -- as bright as a (and gone once faded out after the grab).
 local function forget_marks_of(c)
   kill(c.corners); kill(c.line)
@@ -930,7 +930,7 @@ local function show_marks(c, x, y, a, out)
   end
   if c.line and c.line.valid then
     -- (from the middle to the edge of the corners' square toward it: none once that is past the middle)
-    local half = (A.radius[c.size] or A.radius.big) * CA.mark_side / 2
+    local half = c.half or A.radius.big
     local dx, dy = c.mx - x, c.my - y
     local l = math.max(math.abs(dx), math.abs(dy))
     if l > half then
@@ -942,42 +942,41 @@ local function show_marks(c, x, y, a, out)
   end
 end
 
--- The asteroid being caught drawn where it is now: fading in, under the floor where it passes over the
--- platform's floor (dim and smaller, under the floor tiles) and coming up out of it at its dock, its
--- marks round it until it is caught; let loose: on from where it was, fading out at the end.
-local function show_catch(c, tick, surface)
+-- The asteroid being caught drawn where it is now: fading in, under the floor tiles until caught (seen
+-- over space, hidden under the platform's floor), coming up at its dock (dim and smaller at first), its
+-- marks round it until it is caught; let loose: on from where it was, under the floor tiles, fading out
+-- at the end.
+local function show_catch(c, tick)
   local r = c.render
   if not (r and r.valid) then return end
   local x, y, o, up = catch_at(c, tick)
   r.target = { x = x, y = y }
   r.orientation = o % 1
-  -- under the floor: smoothly as the floor below it comes and goes (looked at every floor_check
-  -- ticks), as far down as it is still to come up at its dock
-  local w = c.w or 0
-  if c.rise and not c.lost and y >= c.rise[1] then
-    w = 1 - up
-  else
-    if surface and (tick - c.start) % CA.floor_check == 0 then
-      local tile = surface.get_tile(math.floor(x), math.floor(y))
-      c.over = (tile and tile.valid and not tile.collides_with("empty_space")) or nil
-    end
-    w = c.over and math.min(1, w + 1 / CA.under_ticks) or math.max(0, w - 1 / CA.under_ticks)
-  end
-  c.w = w
-  local a
+  local t = tick - c.start
+  local w, a = 0, nil
   if c.lost then
     a = c.la * math.max(0, math.min(1, (CA.loose_ticks - (tick - c.lost)) / CA.loose_fade))
   else
     a = faded_in(c, y)
-    local t = tick - c.start
+    if c.rise and y >= c.rise[1] then w = 1 - up end
     if t < c.ta then show_marks(c, x, y, a) else show_marks(c, x, y, a * (1 - (t - c.ta) / CA.mark_fade), true) end
   end
   local v = (1 - (1 - CA.dim) * w) * a
   local k = 1 - (1 - CA.small) * w
   r.color = { v, v, v, a }
   r.x_scale, r.y_scale = k, k
-  local layer = w > 0 and "under-tiles" or HELD_LAYER
+  local layer = (c.lost or t < c.ta) and "under-tiles" or HELD_LAYER
   if c.layer ~= layer then r.render_layer = layer; c.layer = layer end
+end
+
+-- (pure, for the tests) The half side of the square round an outline (n ways, 1 north, clockwise).
+function SL.square_of(e)
+  local n, h = #e, 0
+  for i, r in ipairs(e) do
+    local an = (i - 1) / n * 2 * math.pi
+    h = math.max(h, r * math.max(math.abs(math.sin(an)), math.abs(math.cos(an))))
+  end
+  return h
 end
 
 -- An asteroid being caught let loose (its dock gone or too small, or no longer catching it): it goes on
@@ -1027,7 +1026,10 @@ local function start_catch(surface, dock, name, force, tick, forced)
     sprite = look_sprite(name, c.look), target = { x = c.xs, y = c.y0 }, surface = surface,
     render_layer = HELD_LAYER, tint = { 0, 0, 0, 0 },
   })
-  local side = (A.radius[c.size] or A.radius.big) * CA.mark_side
+  -- (the square round its picture; one with no outline: round its arm radius, as the game's pictures run)
+  local shape = outline(name, c.look)
+  c.half = (shape and SL.square_of(shape) or (A.radius[c.size] or A.radius.big) * 1.3) + CA.mark_pad
+  local side = 2 * c.half / CA.mark_seen
   c.corners = rendering.draw_sprite({
     sprite = S.GRAPPLER_MARK, target = { x = c.xs, y = c.y0 }, surface = surface, render_layer = "air-object",
     x_scale = side / 2, y_scale = side / 2, tint = { 0, 0, 0, 0 },

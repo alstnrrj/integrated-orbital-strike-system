@@ -660,27 +660,31 @@ S.SLINGER = {
   -- in the game, tools/slinger_probe.ps1 step 5: speed 1, 2, 4 -> 0.034, 0.054, 0.080 tiles a tick more).
   -- It comes on a slant (user, 2026-12-07): from up to spread tiles to either side, to where it is caught.
   -- A dock open at the top: caught side / 2 + contact tiles above the middle, up to as far to either side
-  -- as leaves room tiles between its arm radius and the walls. Else along the top wall (its x toward an open side by side_x of the side), coming up from
-  -- under the floor from rise_from to rise_to tiles past the top edge of the dock's square, caught there.
-  -- Over the platform's floor it goes under it (dim and small of its brightness and size, over
-  -- under_ticks; the floor looked at every floor_check ticks). The arms shoot out over reach, close over
-  -- close, reel it in to the middle over pull (not overshooting the middle when it came fast); it stops
-  -- turning over spin_stop.
+  -- as leaves room tiles between its arm radius and the walls. Else along the top wall (its x toward
+  -- an open side by side_x of the side), coming up from under the floor from rise_from to rise_to tiles
+  -- past the top edge of the dock's square (dim and small of its brightness and size at first), caught
+  -- there. Until caught it is drawn under the floor tiles (user, 2026-12-07): seen over space, hidden
+  -- where it passes under the platform's floor. The arms shoot out over reach, close over close, reel it
+  -- in to the middle over pull (not overshooting the middle when it came fast); it stops turning over
+  -- spin_stop.
   -- Its marks while it comes (user, 2026-12-07, tools/grappler_tow_preview.py 3): four corners round it
-  -- (S.GRAPPLER_MARK, mark_side of its arm radius: round its picture) and a dotted line (dash, gap tiles;
-  -- width px) from the dock's middle, where it is to be held, to the corners' edge, in mark_color, fading in with it, out over mark_fade from the grab.
+  -- (S.GRAPPLER_MARK: the square round its picture, from its outline, and mark_pad tiles; its corners are
+  -- mark_seen of the mark picture, the rest room for the glow) and a dotted line (dash, gap tiles; width
+  -- px) from the dock's middle, where it is to be held, to the corners, in mark_color, fading in with it,
+  -- out over mark_fade from the grab (tools/grappler_tow_size_preview.py).
   catch = { speed = 1 / 60, platform_k = 0.035, platform_pow = 0.6, far = 72, fade_far = 16, contact = 1, spin = 0,
-    reach = 48, close = 16, pull = 150, spin_stop = 48, floor_check = 15, spread = 8, room = 0.5,
-    mark_color = { 0.43, 1, 0.59 }, mark_side = 3.2, mark_fade = 15, dash = 0.35, gap = 0.35, width = 4,
+    reach = 48, close = 16, pull = 150, spin_stop = 48, spread = 8, room = 0.5,
+    mark_color = { 0.43, 1, 0.59 }, mark_pad = 0.3, mark_seen = 1 - 2 * 12 / 128, mark_fade = 15,
+    dash = 0.35, gap = 0.35, width = 4,
     -- its sounds: the arms shooting out as they start, the grab as the hands have closed, the arms
     -- coming back retract_sound ticks after that
     retract_sound = 10,
     -- One not caught (its dock gone or too small, or no longer catching it before its arms shoot
     -- out; user, 2026-12-07): it goes on down the screen from where it is, from its speed faster and
     -- faster (as one coming at speed would go loose_far tiles over loose_ticks), fading over the last
-    -- loose_fade; under the floor where it passes over it. check: every this many ticks one coming in
-    -- looks whether its dock still catches it.
-    loose_ticks = 300, loose_far = 40, loose_fade = 60, under_ticks = 20, check = 15,
+    -- loose_fade; under the floor tiles. check: every this many ticks one coming in looks whether its
+    -- dock still catches it.
+    loose_ticks = 300, loose_far = 40, loose_fade = 60, check = 15,
     rise_from = -2.5, rise_to = 2, side_x = 0.45, dim = 0.3, small = 0.85 },
   -- Letting go (5단계 5, tools/grappler_drop_gif.py): the hands open over open; then it sinks over sink,
   -- faster and faster, to small of its size and dark of its brightness, fading over its last part
