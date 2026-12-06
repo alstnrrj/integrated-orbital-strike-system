@@ -46,15 +46,23 @@ local function painted(animation)
   return a
 end
 
--- Its body (2026-12-07, user): still, its works on their first picture; they move only while its dock
--- catches or lets go, drawn over it by the script from S.GRAPPLER_WORK (below: the same layers, no
--- shadow, the works moving). (The collector's works are each way's second layer.)
+-- Its body (2026-12-07, user): one picture -- it is always working (its hidden recipe never ends), so
+-- the game would turn its pictures; its works move only while its dock catches or lets go, drawn over
+-- it by the script from S.GRAPPLER_WORK (below: the same layers, no shadow, the works moving). Each
+-- layer cut to one frame: the works' first, the shadow the one of its way (frame_sequence).
 local BODY = enlarge(painted(pictures.animation))
 local function still(animation)
   local a = table.deepcopy(animation)
   for _, way in pairs(a) do
-    local works = way.layers[2]
-    works.frame_count, works.repeat_count, works.animation_speed = 1, 16, nil
+    for _, layer in pairs(way.layers) do
+      local n = (layer.frame_sequence and layer.frame_sequence[1] or 1) - 1
+      if n > 0 then
+        local per = layer.line_length or 1
+        layer.x = (n % per) * layer.width
+        layer.y = math.floor(n / per) * layer.height
+      end
+      layer.frame_count, layer.repeat_count, layer.frame_sequence, layer.animation_speed = 1, nil, nil, nil
+    end
   end
   return a
 end

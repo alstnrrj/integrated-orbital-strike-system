@@ -1,6 +1,7 @@
 -- Asteroid Slinger: the panel beside an asteroid grappler's window (step 4, docs/asteroid-slinger.md):
--- its dock (or why there is none), the sizes caught (a box each) and the kinds (slots of asteroid
--- chunks, as the collector's filter; none: every kind), the same for the whole dock
+-- its dock (or why there is none), the sizes caught (a box each) and the kinds (slots as the
+-- collector's filter: those chosen and one empty, each kind shown as its smallest asteroid; none:
+-- every kind), the same for the whole dock
 -- (scripts/slinger.lua "Settings"), and what the dock holds. Stopping it is the game's own (its
 -- enable condition, in the game's window). Made when the window opens, filled again when
 -- something of its platform's docks changes (SL.on_changed): nothing runs otherwise.
@@ -47,19 +48,17 @@ handlers.size = function(e)
   SL.set(g, s)
 end
 
--- A kind put in or taken out of a slot: the kinds of all its slots (one not to be chosen, or chosen
--- twice, taken out again).
+-- A kind put in or taken out of a slot: the kinds of all its slots (one chosen twice taken out), and
+-- the slots drawn again.
 handlers.kind = function(e)
   local player = game.get_player(e.player_index)
   local g = player and grappler_of(player, e.element)
   if not g then return end
-  local ok = {}
-  for _, k in ipairs(SL.kind_choices()) do ok[k] = true end
   local kinds, seen = {}, {}
   for _, slot in ipairs(e.element.parent.children) do
-    local k = slot.elem_value
-    if k and (not ok[k] or seen[k]) then slot.elem_value = nil
-    elseif k then
+    local name = slot.elem_value
+    local k = name and SL.kind_of(name)
+    if k and SL.kind_rep(k) and not seen[k] then
       seen[k] = true
       kinds[#kinds + 1] = k
     end
@@ -67,6 +66,23 @@ handlers.kind = function(e)
   local s = SL.setting(g.unit_number)
   s.kinds = kinds
   SL.set(g, s)
+  SG.refresh(g.surface_index)
+end
+
+-- Its kind slots: one for each kind chosen and one empty (none when every kind is in).
+local function draw_slots(slots, unit, kinds)
+  slots.clear()
+  local reps = {}
+  for _, k in ipairs(SL.kind_choices()) do reps[#reps + 1] = SL.kind_rep(k) end
+  local n = math.min(#kinds + 1, #reps)
+  for i = 1, n do
+    local b = flib_gui.add(slots, {
+      type = "choose-elem-button", elem_type = "entity", style = "slot_button", tags = { unit = unit },
+      elem_filters = { { filter = "name", name = reps } },
+      handler = { [defines.events.on_gui_elem_changed] = handlers.kind },
+    })
+    b.elem_value = kinds[i] and SL.kind_rep(kinds[i]) or nil
+  end
 end
 
 -- What it shows, filled again on any change.
@@ -88,8 +104,7 @@ local function fill(frame, entity)
     end
   end
   box.nosize.visible = not any
-  local slots = box.kinds.slots.children
-  for i, slot in ipairs(slots) do slot.elem_value = s.kinds[i] end
+  draw_slots(box.kinds.slots, entity.unit_number, s.kinds)
   local h = dock and dock.held
   box.heldrow.held.caption = h and { "iosys-gui.grappler-held", "[entity=" .. h.asteroid .. "]", { "entity-name." .. h.asteroid } }
     or { "iosys-gui.grappler-held-none" }
@@ -134,13 +149,6 @@ function SG.open_panel(player, entity)
   label.style.width = 70
   local slots = kinds.add({ type = "flow", name = "slots", direction = "horizontal" })
   slots.style.horizontal_spacing = 0
-  for _ = 1, #SL.kind_choices() do
-    flib_gui.add(slots, {
-      type = "choose-elem-button", elem_type = "asteroid-chunk", style = "slot_button", tags = { unit = unit },
-      elem_filters = { { filter = "is-parameter", invert = true } },
-      handler = { [defines.events.on_gui_elem_changed] = handlers.kind },
-    })
-  end
   kinds.visible = SL.kind_choices()[1] ~= nil
   local heldrow = box.add({ type = "flow", name = "heldrow", direction = "horizontal" })
   heldrow.style.vertical_align = "center"

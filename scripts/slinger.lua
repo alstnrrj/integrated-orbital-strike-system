@@ -339,37 +339,33 @@ function SL.forget_surface(si)
 end
 
 ------------------------------------------------------------------------------------------------
--- Settings (step 4; 2026-12-07): the sizes caught (any of them) and the kinds (asteroid chunks; none
+-- Settings (step 4; 2026-12-07): the sizes caught (any of them) and the kinds (SL.kind_of; none
 -- chosen: every kind), the same in every grappler of a dock (scripts/slinger_gui.lua, copied and in
 -- blueprints by scripts/paste.lua). Stopping it is the game's enable condition (its wires). Kept by
 -- grappler (storage.slinger.settings[unit], nil: the default); a dock takes its first built's (the
 -- lowest unit number), so one built into a dock takes the dock's.
 -- (Before: { on, min }: on is gone, min -- the smallest size caught -- read as the sizes from it up.)
 ------------------------------------------------------------------------------------------------
--- The kind of an asteroid: the chunk of its name ("big-metallic-asteroid": "metallic-asteroid-chunk"),
--- or false when there is none (caught only when no kind is chosen). Asked once each.
+-- The kind of an asteroid: its name without its size ("big-metallic-asteroid": "metallic"; one not
+-- named so, every mod's: its whole name). Asked once each.
 local kind_cache = {}
 local SIZE_WORDS = { "small-", "medium-", "big-", "huge-" }
 local function kind_of(name)
   local v = kind_cache[name]
-  if v == nil then
-    v = false
-    local mid = name
+  if not v then
+    v = name
     for _, w in ipairs(SIZE_WORDS) do
-      if mid:sub(1, #w) == w then mid = mid:sub(#w + 1); break end
+      if name:sub(1, #w) == w then v = name:sub(#w + 1):gsub("%-asteroid$", ""); break end
     end
-    mid = mid:gsub("%-asteroid$", "")
-    local chunk = mid .. "-asteroid-chunk"
-    local chunks = prototypes.asteroid_chunk
-    if mid ~= name and chunks and chunks[chunk] then v = chunk end
     kind_cache[name] = v
   end
-  return v or nil
+  return v
 end
 SL.kind_of = kind_of
 
 -- A setting given (from a window, a copy, a blueprint or an older version) made sound:
--- { sizes = { [size] = true/false }, kinds = { chunk name, ... } }.
+-- { sizes = { [size] = true/false }, kinds = { kind, ... } }. (A kind given as its chunk, as the
+-- first 2.3.0 builds kept them: "metallic-asteroid-chunk" is "metallic".)
 function SL.sound(s)
   s = type(s) == "table" and s or {}
   local sizes = {}
@@ -380,9 +376,10 @@ function SL.sound(s)
     else sizes[size] = i >= (from or 1) end
   end
   local kinds, seen = {}, {}
-  local chunks = prototypes and prototypes.asteroid_chunk
+  local known = SL.kind_rep and prototypes and prototypes.get_entity_filtered and SL.kind_rep
   for _, k in ipairs(type(s.kinds) == "table" and s.kinds or {}) do
-    if type(k) == "string" and not seen[k] and (not chunks or chunks[k]) then
+    if type(k) == "string" then k = k:gsub("%-asteroid%-chunk$", "") end
+    if type(k) == "string" and not seen[k] and (not known or known(k)) then
       seen[k] = true
       kinds[#kinds + 1] = k
     end
@@ -460,7 +457,7 @@ function SL.catching(dock)
 end
 
 -- Whether a dock holding up to size rank `can`, set to `s` (SL.sound), catches an asteroid of this
--- size and kind (its chunk, or nil). (Pure, for the tests.)
+-- size and kind (SL.kind_of). (Pure, for the tests.)
 function SL.catches(size, can, s, kind)
   local r = size_rank(size)
   if not (r > 0 and r <= can and s.sizes[size]) then return false end
@@ -488,28 +485,33 @@ local function size_of(name)
 end
 SL.size_of = size_of
 
--- The kinds a grappler can be set to catch: the chunks of the asteroids a dock holds (every mod's),
--- in the game's order. Asked once.
-local kind_list
-function SL.kind_choices()
-  if kind_list then return kind_list end
-  local seen = {}
-  kind_list = {}
-  for name in pairs(prototypes.get_entity_filtered({ { filter = "type", type = "asteroid" } })) do
-    local k = size_of(name) and kind_of(name)
-    if k and not seen[k] then
-      seen[k] = true
-      kind_list[#kind_list + 1] = k
+-- The kinds a grappler can be set to catch: those of the asteroids a dock holds (every mod's), each
+-- shown as its smallest one (its representative, in the window's slots), in the game's order. Asked once.
+local kind_list, kind_reps
+local function kinds_known()
+  if kind_list then return end
+  kind_list, kind_reps = {}, {}
+  local protos = prototypes.get_entity_filtered({ { filter = "type", type = "asteroid" } })
+  for name in pairs(protos) do
+    local size = size_of(name)
+    if size then
+      local k = kind_of(name)
+      local rep = kind_reps[k]
+      if not rep then kind_list[#kind_list + 1] = k end
+      if not rep or size_rank(size) < size_rank(size_of(rep)) or (size == size_of(rep) and name < rep) then
+        kind_reps[k] = name
+      end
     end
   end
-  local chunks = prototypes.asteroid_chunk
   table.sort(kind_list, function(a, b)
-    local oa, ob = chunks[a].order or "", chunks[b].order or ""
+    local oa, ob = protos[kind_reps[a]].order or "", protos[kind_reps[b]].order or ""
     if oa ~= ob then return oa < ob end
     return a < b
   end)
-  return kind_list
 end
+function SL.kind_choices() kinds_known(); return kind_list end
+-- The asteroid a kind is shown as (nil: no such kind).
+function SL.kind_rep(k) kinds_known(); return kind_reps[k] end
 
 -- An asteroid's looks (2026-12-07): its round pictures with the light baked in, if it has any
 -- (S.SLINGER_LOOKS: keys of slinger_shapes.lua), and the outline of each, for the arms.
