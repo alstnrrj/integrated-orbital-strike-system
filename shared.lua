@@ -555,8 +555,24 @@ S.SLINGER = {
   chance_mult = 15,
   max_chance = 0.5,
   power = 300e3,                -- W, each grappler
-  flight = 15 * 60,             -- ticks from firing to impact, every size
+  flight = 20 * 60,             -- ticks from firing to impact, every size
   fall_scale = { medium = 3, big = 5, huge = 7 }, -- the falling asteroid's picture, times its own size
+  -- Its fall on the planet (scripts/fx.lua; user, 2026-12-06, tools/grappler_fall_gif.py): seen only for
+  -- its last visible ticks, all falling at the same speed (the bigger seen from higher up). It shows
+  -- at grow of its size, see-through, and grows evenly to full size and solid over the first solid
+  -- part of that, then stays that size; turning slowly (spin: turns a tick). Its shadow, the rock's
+  -- shape, lies slant (x, y) tiles a tile of height away. The flame (graphics/effects/asteroid-fall-
+  -- flame.png, tools/asteroid_flame_sheet.py) is made for a rock flame.rw px wide, its middle flame.base
+  -- px from the top of a flame.w x flame.h frame; drawn for a rock 0.62 of its picture wide
+  -- (picture: the game's metallic asteroids', px at scale 0.5), lowered down x that width.
+  visible = { medium = 8 * 60, big = 11 * 60, huge = 16 * 60 },
+  fall_speed = 1.5 / 60,        -- tiles of height a tick
+  grow = 0.3,
+  solid = 0.6,
+  spin = 0.05 / 60,
+  slant = { 0.8, 0.45 },
+  picture = { medium = 230, big = 304, huge = 512 },
+  flame = { rw = 96, base = 326.2, w = 230, h = 427, frames = 8, down = 0.2, smoke_every = 4 },
   -- The reservoir a huge one leaves (scripts/reservoir.lua): a ragged circle of the planet's liquid
   -- (radius, +- rough), its edge shallower (edge, then mid tiles in), filled from the outside in over
   -- fill ticks, starting delay ticks after the impact. Second click: within confirm_ticks and
@@ -602,6 +618,7 @@ do
     a.streak_tint = { 1, 0.6, 0.3, 1 }
     a.glow_color = { 1, 0.55, 0.25 }
     a.keep_cliffs = true
+    a.sound_fall = nil            -- (no rod whoosh: it falls slowly, in fire)
     a.asteroid = size
     return a
   end

@@ -691,3 +691,29 @@ do
     },
   })
 end
+
+------------------------------------------------------------------------------------------------
+-- The Asteroid Slinger's falling asteroid (scripts/fx.lua, S.SLINGER): its flame, flickering and
+-- rising, in FRAMES pictures (tools/asteroid_flame_sheet.py), and the dark smoke it leaves behind
+-- (the game's fast smoke, slowed, dark, larger and lasting longer).
+------------------------------------------------------------------------------------------------
+do
+  local F = S.SLINGER.flame
+  local smoke = require("__base__.prototypes.entity.smoke-animations")
+  data:extend({
+    {
+      type = "animation", name = "iosys-asteroid-fall-flame", filename = G .. "effects/asteroid-fall-flame.png",
+      width = F.w, height = F.h, frame_count = F.frames, line_length = 4, scale = 0.5,
+      animation_speed = 0.2, flags = { "group=effect-texture" },
+    },
+    {
+      type = "trivial-smoke", name = "iosys-asteroid-smoke",
+      animation = smoke.trivial_smoke_fast({ animation_speed = 1 / 6, scale = 1 }),
+      color = { 0.17, 0.16, 0.15, 0.8 },
+      start_scale = 2.5, end_scale = 5,
+      duration = 180, fade_in_duration = 10, fade_away_duration = 120, spread_duration = 180,
+      render_layer = "smoke", affected_by_wind = false, movement_slow_down_factor = 0.95,
+      show_when_smoke_off = true,
+    },
+  })
+end

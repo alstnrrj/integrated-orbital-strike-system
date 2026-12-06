@@ -256,15 +256,17 @@ function FX.kinetic_incoming(strike, surface, force)
     end
   end
   -- the shadow is part of the falling rod and always shows
-  r.shadow = rendering.draw_sprite({
-    sprite = "iosys-shadow-blob", target = pos, surface = surface, render_layer = "ground-patch-higher2",
-    x_scale = a.outer_radius / 2, y_scale = a.outer_radius / 2 * 0.6, tint = { 0.05, 0.05, 0.05, 0.05 },
-  })
+  -- (a falling asteroid draws its own, the rock's shape, once it can be seen: asteroid_fall below)
+  if not a.asteroid then
+    r.shadow = rendering.draw_sprite({
+      sprite = "iosys-shadow-blob", target = pos, surface = surface, render_layer = "ground-patch-higher2",
+      x_scale = a.outer_radius / 2, y_scale = a.outer_radius / 2 * 0.6, tint = { 0.05, 0.05, 0.05, 0.05 },
+    })
+  end
   strike.renders = r
 end
 
 local FALL = 18 -- ticks of visible fall at the end of the flight
-local ASTEROID_FALL = 90 -- the same, for an asteroid of the Asteroid Slinger
 
 -- Fall whoosh: every rod plays its own, ending as it lands. Rods of one area strike that land
 -- at the same moment (one row) play it once.
@@ -290,12 +292,104 @@ end
 local ROD_TIP = 1.8
 local STREAK_DY = ROD_TIP - 12
 
+-- An asteroid of the Asteroid Slinger falling (S.SLINGER; user, 2026-12-06, tools/grappler_fall_gif.py):
+-- seen for its last visible ticks, coming down at fall_speed from higher up the bigger it is. It shows
+-- small and see-through and grows evenly to full size and solid, then only comes down, turning slowly;
+-- its shadow (the rock's shape) comes in at a slant; a flickering flame round it trailing up (under it,
+-- fainter than the rock while that is see-through), dark smoke left behind, orange light on it and on
+-- the ground, a pale light under it (its hot front). Positions every tick, sizes and colours every
+-- third tick (they change slowly).
+local function asteroid_fall(s, r, a, left)
+  local SL = S.SLINGER
+  local vis = SL.visible[a.asteroid] or SL.visible.big
+  if left > vis or left < 0 then return end
+  local surface = game.surfaces[s.surface_index]
+  if not surface then return end
+  local at = s.position
+  local h = left * SL.fall_speed
+  local p = 1 - left / vis                        -- 0 when it shows .. 1 at the touch
+  local alpha = math.min(1, p / SL.solid)
+  local size = SL.grow + (1 - SL.grow) * alpha
+  local heat = 0.35 + 0.65 * p
+  local k = (SL.fall_scale[a.asteroid] or 3) * size
+  local rw = 0.62 * (SL.picture[a.asteroid] or 304) / 64 * k   -- the rock's width, tiles
+  local F = SL.flame
+  local fx = rw / (F.rw / 64)
+  local fy = fx * (0.8 + 0.4 * p)
+  local rock = { x = at.x, y = at.y - h }
+  local flame = { x = rock.x, y = rock.y - (F.base - F.h / 2) / 64 * fy + F.down * rw }
+  local shadow = { x = at.x + h * SL.slant[1], y = at.y + h * SL.slant[2] }
+  local front = { x = rock.x, y = rock.y + rw * 0.45 }
+  local fresh = not (r.rock and r.rock.valid)
+  if fresh then
+    local sprite = S.HELD_SPRITE .. tostring(s.asteroid)
+    if not helpers.is_valid_sprite_path(sprite) then sprite = "entity/medium-metallic-asteroid" end
+    local turn = math.random()
+    -- (made in this order: drawn in it -- shadow, flame under the rock)
+    r.rock_shadow = rendering.draw_sprite({ sprite = sprite, target = shadow, surface = surface,
+      render_layer = "ground-patch-higher2", orientation = turn })
+    r.ground_light = rendering.draw_light({ sprite = "utility/light_medium", target = at, surface = surface })
+    r.flame = rendering.draw_animation({ animation = "iosys-asteroid-fall-flame", target = flame, surface = surface, animation_speed = 0.2,
+      render_layer = "air-object" })
+    r.rock = rendering.draw_sprite({ sprite = sprite, target = rock, surface = surface, render_layer = "air-object",
+      orientation = turn })
+    r.rock_light = rendering.draw_light({ sprite = "utility/light_medium", target = rock, surface = surface,
+      color = { 1, 0.47, 0.16 } })
+    r.front_light = rendering.draw_light({ sprite = "utility/light_medium", target = front, surface = surface,
+      color = { 1, 0.85, 0.5 } })
+  else
+    r.rock.target = rock
+    r.rock.orientation = r.rock.orientation + SL.spin
+    if r.rock_shadow.valid then
+      r.rock_shadow.target = shadow
+      r.rock_shadow.orientation = r.rock.orientation
+    end
+    if r.flame.valid then r.flame.target = flame end
+    if r.rock_light.valid then r.rock_light.target = rock end
+    if r.front_light.valid then r.front_light.target = front end
+  end
+  if fresh or left % 3 == 0 then
+    local c = alpha
+    r.rock.x_scale, r.rock.y_scale = k, k
+    r.rock.color = { c, c * (1 - 0.15 * heat), c * (1 - 0.3 * heat), c }
+    if r.rock_shadow.valid then
+      local sa = 0.3 + 0.45 * p * p
+      r.rock_shadow.x_scale, r.rock_shadow.y_scale = k, k
+      r.rock_shadow.color = { 0, 0, 0, sa }
+    end
+    if r.flame.valid then
+      local fa = alpha * alpha * (0.5 + 0.5 * heat)
+      r.flame.x_scale, r.flame.y_scale = fx, fy
+      r.flame.color = { fa, fa, fa, fa }
+    end
+    if r.rock_light.valid then
+      r.rock_light.scale = rw * 0.25
+      r.rock_light.intensity = alpha * heat * 0.9
+    end
+    if r.ground_light.valid then
+      r.ground_light.scale = rw * 0.2 * (0.5 + 0.5 * p)
+      r.ground_light.intensity = 0.1 + 0.8 * p * p
+      r.ground_light.color = { 1, 0.55, 0.2 }
+    end
+    if r.front_light.valid then
+      r.front_light.scale = rw * 0.12
+      r.front_light.intensity = alpha * heat
+    end
+  end
+  -- smoke left where it passed (more puffs across a wider rock)
+  if alpha > 0.2 and left % F.smoke_every == 0 then
+    for _ = 1, math.max(1, math.floor(rw / 6)) do
+      surface.create_trivial_smoke({ name = "iosys-asteroid-smoke", position = {
+        x = rock.x + (math.random() - 0.5) * 0.5 * rw, y = rock.y - rw * (0.2 + 0.3 * math.random()) } })
+    end
+  end
+end
+
 local function update_strike(s, tick)
   local r = s.renders
   if not r then return end
   local a = S.strike_ammo(s)
-  -- (an asteroid of the Asteroid Slinger is seen longer: it is large, and comes down from higher up)
-  local fall = a.accel and S.ACCEL.fall_ticks or a.asteroid and ASTEROID_FALL or FALL
+  local fall = a.accel and S.ACCEL.fall_ticks or FALL
   local flight = s.impact_tick - s.fire_tick
   local t = tick - s.fire_tick
   local p = math.min(1, t / flight)
@@ -325,30 +419,22 @@ local function update_strike(s, tick)
     s.whistled = true
     start_whistle(s, tick)
   end
-  if left <= fall and left >= 0 then
+  if a.asteroid then
+    asteroid_fall(s, r, a, left)
+  elseif left <= fall and left >= 0 then
     local surface = game.surfaces[s.surface_index]
     local h = 45 * left / fall
     -- (a rod that follows an enemy falls where that enemy was last seen)
     local at = s.follow and s.follow.last or s.position
     local pos = { x = at.x, y = at.y - h - 1.2 }
     if not (r.rod and r.rod.valid) then
-      if a.asteroid then
-        -- the asteroid it held, much larger than held (it is near), turning slowly as it falls
-        local sprite = S.HELD_SPRITE .. tostring(s.asteroid)
-        if not helpers.is_valid_sprite_path(sprite) then sprite = "entity/medium-metallic-asteroid" end
-        local k = S.SLINGER.fall_scale[a.asteroid] or 3
-        r.rod = rendering.draw_sprite({ sprite = sprite, target = pos, surface = surface, render_layer = "air-object",
-          x_scale = k, y_scale = k, orientation = math.random() })
-      else
-        r.rod = rendering.draw_sprite({ sprite = a.fall_sprite, target = pos, surface = surface, render_layer = "air-object", x_scale = 1.2, y_scale = 1.2 })
-      end
+      r.rod = rendering.draw_sprite({ sprite = a.fall_sprite, target = pos, surface = surface, render_layer = "air-object", x_scale = 1.2, y_scale = 1.2 })
       r.streak = rendering.draw_sprite({ sprite = "iosys-reentry-streak", target = { x = pos.x, y = pos.y + STREAK_DY }, surface = surface, render_layer = "air-object", x_scale = 2.5, y_scale = 6, tint = a.streak_tint })
       -- (an accelerated rod: a larger light in its lightning's colour, flickering -- below)
       r.glow = rendering.draw_light({ sprite = "utility/light_medium", target = { x = pos.x, y = pos.y + ROD_TIP }, surface = surface,
         scale = a.accel and 2 or 0.8, intensity = a.accel and 1 or 0.4, color = a.glow_color or { 1, 0.6, 0.3 } })
     else
       r.rod.target = pos
-      if a.asteroid then r.rod.orientation = r.rod.orientation + 0.002 end
       if r.glow.valid then
         r.glow.target = { x = pos.x, y = pos.y + ROD_TIP }
         if a.accel then r.glow.intensity = (left % 2 == 0) and 1 or 0.45 end
