@@ -543,9 +543,14 @@ S.SLINGER_TEST = {
   asteroid = "medium-metallic-asteroid", -- what a new test grappler holds (another of its size, or any, if gone)
   catch_distance = 16,                   -- (unused since the suitable asteroids drift: kept for SL.test_dock)
   -- A suitable asteroid placed drifts down (+y) as the game's own do, as fast as one drawn coming in
-  -- (S.SLINGER.look.catch.speed), looked at every check_ticks while any drifts: an empty dock open at
+  -- (S.SLINGER.catch.speed), looked at every check_ticks while any drifts: an empty dock open at
   -- the top that holds its size catches it once it has drifted in (scripts/slinger.lua SL.drift_tick).
   check_ticks = 10,
+  -- One that will not be caught is taken away (fading) once the platform's floor is within its body or
+  -- this many tiles below it, before it meets it: asteroids break the platform (2026-12-07).
+  floor_ahead = 1,
+  -- /iosys-catch: how far above a dock open at the top its suitable asteroid starts (~17 s drifting).
+  command_distance = 20,
 }
 function S.is_grappler(name) return name == S.GRAPPLER or name == S.INF_GRAPPLER end
 S.SLINGER = {

@@ -288,6 +288,12 @@ end
 local slinger_on = SL.on()
 if slinger_on then build_filter[#build_filter + 1] = { filter = "name", name = S.GRAPPLER } end
 if prototypes.entity[S.INF_GRAPPLER] then build_filter[#build_filter + 1] = { filter = "name", name = S.INF_GRAPPLER } end
+-- /iosys-catch [asteroid]: a test, the dock of the grappler under the mouse catches one (admins only)
+if slinger_on then
+  commands.add_command("iosys-catch", { "iosys-command.catch" }, function(cmd)
+    SL.command_catch(cmd.player_index and game.get_player(cmd.player_index) or nil, cmd.parameter)
+  end)
+end
 
 -- C.H.E.L.I.O.S.: solar panels (artificial leaves near the condenser) and storage tanks (photons scatter)
 local chelios_on = prototypes.entity[S.CONDENSER] ~= nil

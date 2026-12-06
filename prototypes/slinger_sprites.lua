@@ -35,14 +35,15 @@ for name, a in pairs(data.raw.asteroid or {}) do
         flags = { "no-crop" },
       }
       -- the suitable asteroid (2026-12-06): the mod's own copy of this one, of a path, spin and size
-      -- fit to catch. Untouched by turrets (scripts give it the neutral force) and by damage. For now
-      -- only placed in the map editor, where a dock near it catches it at once (scripts/slinger.lua
-      -- "Test buildings"); flown in to the docks with step 5-3 (docs/asteroid-slinger.md).
+      -- fit to catch. Untouched by turrets (scripts give it the neutral force) and by damage. Placed in
+      -- the map editor or made by /iosys-catch, it drifts down into a dock (scripts/slinger.lua
+      -- "Test buildings"), taken away before it meets the floor.
       local suitable = table.deepcopy(a)
       suitable.name = S.SUITABLE .. name
       suitable.hidden = true
       suitable.hidden_in_factoriopedia = true
       suitable.resistances = resist_all
+      suitable.damage_per_hp = 0 -- (meeting the platform breaks nothing; scripts take it away before)
       suitable.localised_name = { "entity-name.iosys-suitable-asteroid", { "entity-name." .. name } }
       suitable.localised_description = { "entity-description.iosys-suitable-asteroid" }
       suitables[#suitables + 1] = suitable
