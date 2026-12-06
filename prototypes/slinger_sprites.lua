@@ -44,6 +44,9 @@ for name, a in pairs(data.raw.asteroid or {}) do
       suitable.hidden_in_factoriopedia = true
       suitable.resistances = resist_all
       suitable.damage_per_hp = 0 -- (meeting the platform breaks nothing; scripts take it away before)
+      -- only the look its picture has (the first), so it does not change shape when the picture takes
+      -- over: the game neither tells nor lets a script set which look an asteroid has (2026-12-07)
+      if v and v[1] then suitable.graphics_set.variations = { table.deepcopy(v[1]) } end
       suitable.localised_name = { "entity-name.iosys-suitable-asteroid", { "entity-name." .. name } }
       suitable.localised_description = { "entity-description.iosys-suitable-asteroid" }
       suitables[#suitables + 1] = suitable
