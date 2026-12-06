@@ -19,7 +19,9 @@
 --   held = { [surface index] = { { position, size, asteroid, force, render }, ... } },
 --   settings = { [unit_number] = { on, min } },  (nil: on, from medium; see "Settings")
 --   tests = { [unit_number] = { entity, asteroid, held } },  (test grapplers; see "Test buildings")
+--   looks = { [unit_number] = { dir, lamp, state, lower = { render, ... } } },  (see "Its look")
 -- }
+-- (held: also texts, its Alt-mode lines over it)
 local S = require("shared")
 local U = require("scripts.util")
 local D = require("scripts.due")
@@ -38,6 +40,7 @@ function SL.init()
   st.held = st.held or {}
   st.settings = st.settings or {}
   st.tests = st.tests or {}
+  st.looks = st.looks or {}
 end
 
 ------------------------------------------------------------------------------------------------
@@ -162,7 +165,11 @@ end
 
 local function forget_marks(dock) for _, m in pairs(dock.marks or {}) do kill(m) end end
 
-local function drop_held(h) kill(h.render) end
+local function drop_held(h)
+  kill(h.render)
+  for _, t in pairs(h.texts or {}) do kill(t) end
+  h.texts = nil
+end
 
 local share -- (below, "Settings": every grappler of a dock given its first built's setting)
 local test_docks -- (below, "Test buildings": the docks the test grapplers of a surface make)
@@ -212,6 +219,7 @@ function SL.refresh(surface, gone)
   -- the test grapplers: each a dock by itself, after the others
   for _, dock in ipairs(test_docks(surface, gone)) do docks[#docks + 1] = dock end
   st.docks[si] = docks[1] and docks or nil
+  SL.paint(si)
   if SL.on_changed then SL.on_changed(si) end
 end
 
@@ -231,12 +239,13 @@ function SL.removed(entity)
   local st = storage.slinger
   if entity.name == S.INF_GRAPPLER then
     local t = st.tests[entity.unit_number]
-    if t and t.held then kill(t.held.render) end
+    if t and t.held then drop_held(t.held) end
     st.tests[entity.unit_number] = nil
   else
     st.grapplers[entity.unit_number] = nil
     if st.settings then st.settings[entity.unit_number] = nil end
   end
+  SL.forget_look(entity.unit_number)
   SL.refresh(entity.surface, entity)
 end
 
@@ -256,7 +265,7 @@ function SL.rescan()
       end
     end
   end
-  for unit, t in pairs(st.tests) do if not tests[unit] and t.held then kill(t.held.render) end end
+  for unit, t in pairs(st.tests) do if not tests[unit] and t.held then drop_held(t.held) end end
   st.tests = tests
   for si in pairs(st.docks) do if not game.surfaces[si] then st.docks[si] = nil end end
   for si in pairs(st.held) do if not game.surfaces[si] then st.held[si] = nil end end
@@ -346,6 +355,7 @@ function SL.set(entity, s)
   else
     put(entity.unit_number, s)
   end
+  SL.paint(entity.surface_index)
   if SL.on_changed then SL.on_changed(entity.surface_index) end
 end
 
@@ -444,7 +454,102 @@ local function hold(surface, dock, name, force)
   table.insert(st.held[surface.index], h)
   local name_of = surface.platform and surface.platform.name or surface.name
   force.print({ "iosys-msg.slinger-caught", "[entity=" .. name .. "]", { "iosys-gui.slinger-size-" .. h.size }, name_of })
+  SL.paint(surface.index)
   if SL.on_changed then SL.on_changed(surface.index) end
+end
+
+------------------------------------------------------------------------------------------------
+-- Its look (5단계 1-4): the status lamp of each grappler in its dock's state (the collector's colours,
+-- S.SLINGER.look.lamp): holding an asteroid, ready to catch (power, switched on, no wire stopping it)
+-- or not; the collector's two lower parts (prototypes/slinger.lua); and over each asteroid held, two
+-- lines in Alt mode: ready, and which asteroid. Drawn again only when something changed: a grappler
+-- built, removed or turned, a setting, an asteroid caught or dropped, and every roll (power, wires).
+------------------------------------------------------------------------------------------------
+local DIR_NAME = {
+  [defines.direction.north] = "north", [defines.direction.east] = "east",
+  [defines.direction.south] = "south", [defines.direction.west] = "west",
+}
+
+local function lamp_state(dock)
+  if not dock then return "off" end
+  if dock.held then return "holding" end
+  if not dock.test and powered(dock) and SL.catching(dock) then return "ready" end
+  return "off"
+end
+
+function SL.forget_look(unit)
+  local st = storage.slinger
+  local look = st and st.looks and st.looks[unit]
+  if not look then return end
+  kill(look.lamp)
+  for _, r in pairs(look.lower or {}) do kill(r) end
+  st.looks[unit] = nil
+end
+
+local function paint_one(e, state)
+  local st = storage.slinger
+  st.looks = st.looks or {}
+  local look = st.looks[e.unit_number]
+  local dir = DIR_NAME[e.direction] or "north"
+  if look and (look.dir ~= dir or not (look.lamp and look.lamp.valid)) then
+    SL.forget_look(e.unit_number)
+    look = nil
+  end
+  local color = C.look.lamp[state]
+  if not look then
+    look = { dir = dir, state = state, lower = {} }
+    look.lamp = rendering.draw_sprite({
+      sprite = S.GRAPPLER_LAMP .. dir, target = e, surface = e.surface, tint = color,
+      render_layer = "higher-object-under",
+    })
+    if dir ~= "north" then
+      look.lower[1] = rendering.draw_sprite({ sprite = S.GRAPPLER_LOWER .. "bottom-" .. dir, target = e,
+        surface = e.surface, render_layer = "under-tiles" })
+      look.lower[2] = rendering.draw_sprite({ sprite = S.GRAPPLER_LOWER .. "middle-" .. dir, target = e,
+        surface = e.surface, render_layer = "lower-object" })
+    end
+    st.looks[e.unit_number] = look
+  elseif look.state ~= state then
+    look.lamp.color = color
+    look.state = state
+  end
+end
+
+-- An asteroid held: its two Alt-mode lines over it (once).
+local function held_texts(surface, h)
+  if h.texts and h.texts[1] and h.texts[1].valid then return end
+  local p = prototypes.entity[h.asteroid]
+  local top = h.position.y - (C.radius[h.size] or 1.5)
+  local function line(text, dy)
+    return rendering.draw_text({
+      text = text, surface = surface, target = { x = h.position.x, y = top + dy },
+      color = { 1, 0.902, 0.753 }, scale = 1.1, alignment = "center", vertical_alignment = "middle",
+      only_in_alt_mode = true, use_rich_text = true,
+    })
+  end
+  h.texts = {
+    line({ "", "[img=utility/status_working] ", { "iosys-gui.state-ready" } }, -1.0),
+    line({ "", "[entity=" .. h.asteroid .. "] ", p and p.localised_name or h.asteroid }, -0.4),
+  }
+end
+
+-- Every grappler of a surface (and the asteroids held there) as it is now.
+function SL.paint(si)
+  local st = storage.slinger
+  local surface = st and game.surfaces[si]
+  if not surface then return end
+  local of = {}
+  for _, dock in ipairs(st.docks[si] or {}) do
+    for _, e in ipairs(dock.members) do if e.valid then of[e.unit_number] = dock end end
+    if dock.held then held_texts(surface, dock.held) end
+  end
+  for unit, e in pairs(st.grapplers) do
+    if e.valid and e.surface_index == si then paint_one(e, lamp_state(of[unit])) end
+  end
+  for unit, t in pairs(st.tests) do
+    local e = t.entity
+    if e and e.valid and e.surface_index == si then paint_one(e, lamp_state(of[unit])) end
+  end
 end
 
 -- Every S.SLINGER.roll_ticks: each empty dock with power, catching, rolls for an asteroid of the
@@ -476,6 +581,7 @@ function SL.tick()
           end
         end
       end
+      SL.paint(si)
     end
   end
 end
@@ -522,7 +628,7 @@ test_docks = function(surface, gone)
   for unit, t in pairs(st.tests) do
     local e = t.entity
     if not (e and e.valid) then
-      if t.held then kill(t.held.render) end
+      if t.held then drop_held(t.held) end
       st.tests[unit] = nil
     elseif e.surface == surface and e ~= gone then
       local box = SL.reach_box(e.position, e.direction, 0)
@@ -532,7 +638,7 @@ test_docks = function(surface, gone)
         local h = t.held
         if not (h and h.asteroid == name and h.render and h.render.valid
           and h.position.x == center.x and h.position.y == center.y) then
-          if h then kill(h.render) end
+          if h then drop_held(h) end
           h = { position = center, size = size_of(name), asteroid = name, force = e.force.index, test = true }
           h.render = rendering.draw_sprite({
             sprite = S.HELD_SPRITE .. name, target = center, surface = surface, render_layer = "object",
@@ -676,6 +782,7 @@ function SD.on_point(player, surface, planet, target, shot)
     for i = #mine, 1, -1 do if mine[i] == h then table.remove(mine, i) end end
     if not mine[1] then st.held[pick.si] = nil end
     drop_held(h)
+    SL.paint(pick.si)
   end
   local strike = {
     kind = "kinetic",

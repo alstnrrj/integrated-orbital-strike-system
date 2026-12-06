@@ -25,6 +25,27 @@ local function enlarge(animation)
   return a
 end
 
+-- Its own look (5단계 1, S.SLINGER.look): the collector's body in grey, its plates (a still picture
+-- of them over the body) in plate blue, the tungsten cover on top. (Before enlarge: at the collector's size.)
+local LOOK = C.look
+local G = "__integrated-orbital-strike-system__/graphics/entity/grappler/"
+local function painted(animation)
+  local a = table.deepcopy(animation)
+  for dir, way in pairs(a) do
+    local layers = way.layers
+    for _, layer in pairs(layers) do
+      if not layer.draw_as_shadow then layer.tint = LOOK.body end
+    end
+    local shadow = table.remove(layers)
+    for _, part in ipairs({ { "plates", LOOK.plate }, { "cover" } }) do
+      layers[#layers + 1] = { filename = G .. "grappler-" .. part[1] .. "-" .. dir .. ".png", width = 320, height = 320,
+        scale = 0.5, repeat_count = 16, tint = part[2] }
+    end
+    layers[#layers + 1] = shadow
+  end
+  return a
+end
+
 -- The collector's circuit connectors, moved out with its picture (their sprites kept their size).
 local function v_scale(v)
   if type(v) ~= "table" then return v end
@@ -78,7 +99,7 @@ local grappler = {
   flags = { "placeable-neutral", "placeable-player", "player-creation" },
   minable = { mining_time = 0.5, result = S.GRAPPLER },
   max_health = 1000,
-  corpse = "asteroid-collector-remnants",
+  corpse = S.GRAPPLER .. "-remnants",
   dying_explosion = "asteroid-collector-explosion",
   collision_box = { { -1.7, -1.7 }, { 1.7, 1.7 } },
   collision_mask = { layers = { is_object = true, is_lower_object = true, transport_belt = true } },
@@ -100,7 +121,7 @@ local grappler = {
   energy_usage = tostring(C.power) .. "W",
   fluid_boxes = { { production_type = "input", volume = 1, pipe_connections = no_pipe } },
   fluid_boxes_off_when_no_fluid_recipe = false,
-  graphics_set = { animation = enlarge(pictures.animation) },
+  graphics_set = { animation = enlarge(painted(pictures.animation)) },
   radius_visualisation_specification = reach_spec,
   -- (wires: the game's enable condition stops it catching, scripts/slinger.lua; step 4)
   circuit_wire_max_distance = collector and collector.circuit_wire_max_distance or 9,
@@ -109,6 +130,45 @@ local grappler = {
   open_sound = collector and collector.open_sound or nil,
   close_sound = collector and collector.close_sound or nil,
 }
+
+-- Its remnants: the collector's in body grey.
+local remnants = table.deepcopy(data.raw.corpse["asteroid-collector-remnants"])
+if remnants then
+  remnants.name = S.GRAPPLER .. "-remnants"
+  for _, layer in pairs(remnants.animation.layers or { remnants.animation }) do layer.tint = LOOK.body end
+  data:extend({ remnants })
+else
+  grappler.corpse = nil
+end
+
+-- What scripts/slinger.lua draws for it: its status lamp (tinted there by its state), and the collector's
+-- two lower parts an assembling machine does not draw: the bottom hanging under the platform's edge and
+-- the arm's socket (north has neither: its body covers them). Larger by K, as the body.
+local COL = "__space-age__/graphics/entity/asteroid-collector/asteroid-collector-"
+local DIRS = { "north", "east", "south", "west" }
+local function px(x, y) return { x / 32 * K, y / 32 * K } end
+local looks = {}
+for i, dir in ipairs(DIRS) do
+  looks[#looks + 1] = {
+    type = "sprite", name = S.GRAPPLER_LAMP .. dir, filename = COL .. "status-lamp.png",
+    width = 320, height = 310, x = (i - 1) * 320, shift = px(0, 12.5), scale = 0.5 * K,
+    blend_mode = "additive", draw_as_glow = true,
+  }
+  if dir ~= "north" then
+    for part, frame in pairs({ bottom = { 106, 64 }, middle = { 140, 44 } }) do
+      looks[#looks + 1] = {
+        type = "sprite", name = S.GRAPPLER_LOWER .. part .. "-" .. dir,
+        layers = {
+          { filename = COL .. part .. ".png", width = 322, height = frame[1], x = (i - 1) * 322,
+            shift = px(0, frame[2]), scale = 0.5 * K, tint = LOOK.body },
+          { filename = G .. "grappler-" .. part .. "-plates-" .. dir .. ".png", width = 322, height = frame[1],
+            shift = px(0, frame[2]), scale = 0.5 * K, tint = LOOK.plate },
+        },
+      }
+    end
+  end
+end
+data:extend(looks)
 
 data:extend({
   { type = "recipe-category", name = S.GRAPPLER_CATEGORY },

@@ -392,6 +392,8 @@ script.on_event(defines.events.on_space_platform_changed_state, function(e)
 end)
 script.on_event(defines.events.on_player_rotated_entity, function(e)
   if e.entity and e.entity.valid and e.entity.type == "inserter" then EX.watch(e.entity) end
+  -- a grappler turned: its reach, so the docks, and its look
+  if slinger_on and e.entity and e.entity.valid and S.is_grappler(e.entity.name) then SL.refresh(e.entity.surface) end
 end)
 
 ------------------------------------------------------------------------------------------------

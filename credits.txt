@@ -15,6 +15,12 @@ L.U.M.E.N. observatory graphics from the Classic Beacon mod by Kirazy (Factorio'
   https://mods.factorio.com/mod/classic-beacon
   Copyright (c) 2020 Kirazy
 
+Asteroid grappler cover from the Asteroid Collector MK2 mod by snouz (its graphics partly by YuokiTani), used under the MIT license:
+  - graphics/entity/grappler/grappler-cover-*   the collector's top cover (modified: recoloured tungsten, its coil light orange-red)
+  https://mods.factorio.com/mod/snouz_better_asteroid_collector
+The rest of the asteroid grappler is Factorio's asteroid collector by Wube Software, tinted: graphics/entity/grappler/grappler-*-plates-*
+are its plates cut out of its pictures (tools/grappler_export.py).
+
 Sounds:
   - sound/rod-whoosh.ogg (impact rod fall): generated with ElevenLabs (https://elevenlabs.io), edited for this mod
   - sound/rod-water.ogg (impact rod in water): "Water Splash" from Pixabay, cut and mixed with the impact blast for this mod

@@ -626,7 +626,17 @@ S.SLINGER = {
     tint = { ["metallic-asteroid-chunk"] = { 235, 140, 100 }, ["carbonic-asteroid-chunk"] = { 120, 110, 130 },
              ["oxide-asteroid-chunk"] = { 130, 200, 215 }, ["promethium-asteroid-chunk"] = { 230, 90, 100 } },
   },
+  -- The grappler's look (5단계 1, tools/grappler_export.py): the collector's pictures in body grey, its
+  -- plates (graphics/entity/grappler) in plate blue, the tungsten cover over them. Its status lamp
+  -- (drawn by scripts/slinger.lua, the collector's lamp colours): ready to catch, holding, can't catch.
+  look = {
+    body = { 0.527, 0.527, 0.561 },
+    plate = { 0.36, 0.4, 0.6 },
+    lamp = { ready = { 0, 1, 0 }, holding = { 1, 0.5, 0 }, off = { 0.7, 0, 0 } },
+  },
 }
+S.GRAPPLER_LAMP = "iosys-grappler-lamp-"          -- + direction name
+S.GRAPPLER_LOWER = "iosys-grappler-"              -- + "bottom-" / "middle-" + direction name (not north)
 S.ASTEROID_PIECE = "iosys-asteroid-piece-"         -- + material: a piece of the rock flying out where it lands
 S.ASTEROID_ROCK = "iosys-asteroid-rock-"            -- + kind .. "-" .. chunk (or "none"): a rock left
 -- The shots: the size held, dropped. Their impact is the tungsten rod's for now (its effects and
