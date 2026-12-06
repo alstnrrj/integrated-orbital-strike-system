@@ -265,9 +265,14 @@ local KIND_ICON = {
   blue = "[img=iosys-bolt-blue]",
   red = "[img=iosys-bolt-red]",
   chelios = "[item=" .. S.PHOTONS_DISPLAY .. "]", -- (the beam, as the rods and bolts)
+  -- (the Asteroid Slinger: the asteroid of each size it dropped)
+  [S.SLINGER_SHOTS.medium] = "[entity=medium-metallic-asteroid]",
+  [S.SLINGER_SHOTS.big] = "[entity=big-metallic-asteroid]",
 }
 local function kind_name(kind)
   if kind == "blue" or kind == "red" then return { "iosys-gui.thunder-kind-" .. kind } end
+  local a = S.AMMO[kind]
+  if a and a.asteroid then return { "iosys-gui.slinger-kill-kind", { "iosys-gui.slinger-size-" .. a.asteroid } } end
   if kind == "chelios" then
     local it = prototypes.item and prototypes.item[S.PHOTONS_DISPLAY]
     return it and it.localised_name or { "item-name." .. S.PHOTONS_DISPLAY }

@@ -1,0 +1,131 @@
+-- Asteroid Slinger (2.3.0, draft): the asteroid grappler, its research, and the hidden recipe that
+-- keeps it working. The asteroids' pictures are made in data-final-fixes (prototypes/slinger_sprites.lua),
+-- once every mod has added its asteroids. Pictures, sounds and icons are the game's own for now
+-- (the asteroid collector's); the grappler's own come with step 5 (docs/asteroid-slinger.md).
+local S = require("shared")
+local C = S.SLINGER
+
+local space_only = { { property = "pressure", min = 0, max = 0 } }
+local collector = data.raw["asteroid-collector"] and data.raw["asteroid-collector"]["asteroid-collector"]
+local pictures = require("__space-age__.prototypes.entity.asteroid-collector-pictures")
+local ICON = "__space-age__/graphics/icons/asteroid-collector.png"
+
+-- An assembling machine turns only with a fluid box: one with no pipe to connect (as the C.H.E.L.I.O.S.
+-- condenser's), so it can be built facing any way.
+local no_pipe = { { connection_type = "linked", linked_connection_id = 1, flow_direction = "input",
+  direction = defines.direction.north, position = { 0, 0 } } }
+
+-- Its reach, drawn when it is built or selected: a square in front of it, from its front edge
+-- (C.wall) reach tiles out, larger with quality (S.SLINGER.reach_quality) about the same middle.
+-- (the electric pole's blue square)
+local reach_picture = {
+  filename = "__base__/graphics/entity/small-electric-pole/electric-pole-radius-visualization.png",
+  width = 12, height = 12, priority = "extra-high-no-scale",
+}
+local reach_spec = {
+  sprite = reach_picture,
+  distance = C.reach / 2,
+  offset = { 0, -(C.wall + C.reach / 2) },
+  distance_quality_multiplier = C.reach_quality,
+  draw_in_cursor = true,
+  draw_on_selection = true,
+}
+
+local grappler = {
+  type = "assembling-machine",
+  name = S.GRAPPLER,
+  icon = ICON,
+  icon_size = 64,
+  flags = { "placeable-neutral", "placeable-player", "player-creation" },
+  minable = { mining_time = 0.5, result = S.GRAPPLER },
+  max_health = 1000,
+  corpse = "asteroid-collector-remnants",
+  dying_explosion = "asteroid-collector-explosion",
+  collision_box = { { -1.2, -1.2 }, { 1.2, 1.2 } },
+  collision_mask = { layers = { is_object = true, is_lower_object = true, transport_belt = true } },
+  selection_box = { { -1.5, -1.5 }, { 1.5, 1.5 } },
+  -- (the collector's: on the platform's edge, the space in front of it empty)
+  tile_buildability_rules = collector and table.deepcopy(collector.tile_buildability_rules) or {
+    { area = { { -1.4, -0.4 }, { 1.4, 1.4 } }, required_tiles = { layers = { ground_tile = true } },
+      colliding_tiles = { layers = { empty_space = true } }, remove_on_collision = true },
+    { area = { { -1.4, -4.4 }, { 1.4, -0.6 } }, required_tiles = { layers = { empty_space = true } }, remove_on_collision = true },
+  },
+  surface_conditions = space_only,
+  crafting_categories = { S.GRAPPLER_CATEGORY },
+  crafting_speed = 1,
+  fixed_recipe = S.GRAPPLER_RECIPE,
+  show_recipe_icon = false,
+  show_recipe_icon_on_map = false,
+  energy_source = { type = "electric", usage_priority = "secondary-input" },
+  energy_usage = tostring(C.power) .. "W",
+  fluid_boxes = { { production_type = "input", volume = 1, pipe_connections = no_pipe } },
+  fluid_boxes_off_when_no_fluid_recipe = false,
+  graphics_set = { animation = table.deepcopy(pictures.animation) },
+  radius_visualisation_specification = reach_spec,
+  impact_category = "metal",
+  open_sound = collector and collector.open_sound or nil,
+  close_sound = collector and collector.close_sound or nil,
+}
+
+data:extend({
+  { type = "recipe-category", name = S.GRAPPLER_CATEGORY },
+  -- keeps the grappler working: nothing in, nothing out
+  {
+    type = "recipe",
+    name = S.GRAPPLER_RECIPE,
+    icon = "__space-age__/graphics/icons/medium-metallic-asteroid.png",
+    icon_size = 64,
+    categories = { S.GRAPPLER_CATEGORY },
+    enabled = true,
+    hidden = true,
+    hidden_in_factoriopedia = true,
+    energy_required = 60,
+  },
+  grappler,
+  {
+    type = "item",
+    name = S.GRAPPLER,
+    icon = ICON,
+    icon_size = 64,
+    subgroup = "iosys-orbital-weapons",
+    order = "e[grappler]",
+    place_result = S.GRAPPLER,
+    stack_size = 4,
+    weight = math.floor(1000000 / 2), -- two to a rocket
+  },
+  {
+    type = "recipe",
+    name = S.GRAPPLER,
+    categories = { "advanced-crafting" }, -- not by hand
+    enabled = false,
+    energy_required = 30,
+    ingredients = {
+      { type = "item", name = "asteroid-collector", amount = 2 },
+      { type = "item", name = "tungsten-plate", amount = 100 },
+      { type = "item", name = "superconductor", amount = 30 },
+      { type = "item", name = "carbon-fiber", amount = 50 },
+      { type = "item", name = "electric-engine-unit", amount = 40 },
+      { type = "item", name = "processing-unit", amount = 50 },
+    },
+    results = { { type = "item", name = S.GRAPPLER, amount = 1 } },
+  },
+  -- the inner three planets' science packs, after the tungsten impact rod (without K.O.M.E.T.: after
+  -- the orbital weapons, prototypes/disable.lua)
+  {
+    type = "technology",
+    name = S.TECH_SLINGER,
+    icon = "__space-age__/graphics/icons/big-metallic-asteroid.png",
+    icon_size = 64,
+    effects = { { type = "unlock-recipe", recipe = S.GRAPPLER } },
+    prerequisites = { S.TECH_TUNGSTEN },
+    unit = {
+      count = 3000,
+      ingredients = {
+        { "automation-science-pack", 1 }, { "logistic-science-pack", 1 }, { "military-science-pack", 1 },
+        { "chemical-science-pack", 1 }, { "utility-science-pack", 1 }, { "space-science-pack", 1 },
+        { "metallurgic-science-pack", 1 }, { "electromagnetic-science-pack", 1 }, { "agricultural-science-pack", 1 },
+      },
+      time = 60,
+    },
+  },
+})

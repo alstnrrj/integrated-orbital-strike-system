@@ -175,6 +175,9 @@ end
 -- C.H.E.L.I.O.S. artificial leaves: a twin of every solar panel (other mods' too, so here at the end)
 require("prototypes.leaves")
 
+-- Asteroid Slinger: the pictures of the asteroids its docks may hold (other mods' too, so here)
+if data.raw.technology[S.TECH_SLINGER] then require("prototypes.slinger_sprites") end
+
 -- The impact rods' shockwave dust in the colour of each planet's ground (other mods' planets too)
 require("prototypes.shock_dust").build()
 

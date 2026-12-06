@@ -63,7 +63,8 @@ end
 -- no player's character was hit; died.players: the characters hit, for Shot Yourself in the Foot).
 function AC.rod_impact(strike, water, died)
   local who = strike.player_index
-  if water then give_for(strike.force_index, who, A.water) end
+  -- (the impact rod's achievement: not for an asteroid of the Asteroid Slinger)
+  if water and strike.weapon ~= "slinger" then give_for(strike.force_index, who, A.water) end
   if not died then return end
   predicted_kill(strike, died)
   if strike.ammo == TUNGSTEN and died.names[BIG_DEMOLISHER] then give_for(strike.force_index, who, A.comet) end

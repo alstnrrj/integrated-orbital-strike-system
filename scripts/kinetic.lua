@@ -598,7 +598,8 @@ function K.impact(strike)
     local r = a.flash_radius or 8
     FX.impact_flash(surface, pos, kind == "lava" and r or r * 0.5, accel and FX.ACCEL_FLASH or nil)
   end
-  if U.researched(force, "cliff-explosives") then break_cliffs(surface, pos, a.outer_radius) end
+  -- (an asteroid of the Asteroid Slinger leaves the cliffs: a.keep_cliffs)
+  if not a.keep_cliffs and U.researched(force, "cliff-explosives") then break_cliffs(surface, pos, a.outer_radius) end
   -- a splash in water; on land the blast every time, and the echo only after the last rod of a quick run
   -- (players who picked the legacy sound hear the 1.2.0 nuclear blast for every rod instead)
   if water then

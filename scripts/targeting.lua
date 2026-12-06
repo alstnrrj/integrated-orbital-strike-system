@@ -1076,6 +1076,11 @@ function TG.preview(event)
     end
     return
   end
+  -- (the Asteroid Slinger strikes one spot only: no area to preview)
+  if def.kind == "direct" then
+    TG.clear_preview(player)
+    return
+  end
   if not mode or not planet
     or (mode == "enemy" and not U.researched(player.force, S.TECH_AREA))
     or area_research_missing(player.force, weapon) then
@@ -1287,6 +1292,17 @@ function TG.on_select(event)
     TG.update_hud(player)
     return
   end
+  -- the Asteroid Slinger: one asteroid held over this planet dropped here (scripts/slinger.lua)
+  if def.kind == "direct" then
+    if not U.generated(surface, target) and not G.make_ground(player.force, surface, planet, target) then
+      fail(player, { "iosys-msg.skipped-void", 1 })
+    else
+      local msg = def.on_point(player, surface, planet, target, shot_of(st, weapon))
+      if msg then fail(player, msg) end
+    end
+    TG.update_hud(player)
+    return
+  end
   -- ground never made (far out of what was ever explored): only with L.U.M.E.N. lighting where
   -- strikes land, which asks for the ground now; otherwise nothing is fired (as an area strike
   -- leaves such targets out)
@@ -1341,6 +1357,7 @@ local function area_order(event, mode)
     TG.update_hud(player)
     return
   end
+  if def.kind == "direct" then fail(player, { "iosys-msg.slinger-single-only" }); return end
   if mode == "enemy" and not U.researched(player.force, S.TECH_AREA) then fail(player, { "iosys-msg.area-not-researched" }); return end
   local missing = area_research_missing(player.force, weapon)
   if missing then fail(player, { missing }); return end

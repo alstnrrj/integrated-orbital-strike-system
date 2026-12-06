@@ -30,6 +30,7 @@ local DK = require("scripts.dark")
 local UN = require("scripts.uninstall")
 local ST = require("scripts.storm")
 local PA = require("scripts.paste")
+local SL = require("scripts.slinger")
 
 -- Only the weapons turned on in the startup settings exist in this game.
 for i = #S.WEAPONS, 1, -1 do
@@ -129,6 +130,7 @@ local function init_storage()
   SU.init()
   DK.init()
   ST.init()
+  SL.init()
 end
 
 -- The orbital weapons research completes by itself once someone of the force is on a space
@@ -222,6 +224,7 @@ script.on_configuration_changed(function()
   CH.cleanup()
   CH.rescan()
   CS.rescan()
+  if SL.on() then SL.rescan() end
   check_base_research()
   check_demolisher_research()
   unlock_all()
@@ -237,6 +240,9 @@ local build_filter = {}
 for _, name in pairs(R.names()) do
   build_filter[#build_filter + 1] = { filter = "name", name = name }
 end
+-- the Asteroid Slinger's grapplers (scripts/slinger.lua: not in the registry)
+local slinger_on = SL.on()
+if slinger_on then build_filter[#build_filter + 1] = { filter = "name", name = S.GRAPPLER } end
 
 -- C.H.E.L.I.O.S.: solar panels (artificial leaves near the condenser) and storage tanks (photons scatter)
 local chelios_on = prototypes.entity[S.CONDENSER] ~= nil
@@ -256,6 +262,7 @@ local function on_built(e)
   if t == "storage-tank" then if chelios_on then CH.tank_built(entity) end return end
   if t == "plant" then if sun_on then SU.plant_built(entity) end return end
   if t == "radar" then G.radars_changed(entity.surface); A.radar_built(entity) return end
+  if entity.name == S.GRAPPLER then SL.built(entity) return end
   local player = e.player_index and game.get_player(e.player_index) or nil
   R.on_built(entity, player, e)
   -- built from a blueprint or a ghost with the mod's settings in its tags, or in the place of one
@@ -289,6 +296,7 @@ local function on_removed(e)
   if t == "solar-panel" or t == "simple-entity-with-owner" and S.is_leaf(entity.name) then if chelios_on then CH.panel_removed(entity) end return end
   if t == "storage-tank" then if chelios_on then CH.tank_removed(entity) end return end
   if t == "radar" then G.radars_changed(entity.surface); A.radar_gone(entity) return end
+  if entity.name == S.GRAPPLER then SL.removed(entity) return end
   -- (only on_entity_died has them)
   if t == "accumulator" then CS.accumulator_died(entity) return end
   -- (its settings kept for the rest of the tick: a dead one's ghost, a quality upgrade; scripts/paste.lua)
@@ -313,6 +321,7 @@ script.on_event(defines.events.on_surface_deleted, function(e)
   KL.forget_surface(e.surface_index) -- a deleted platform's kill record goes with it
   A.forget_surface(e.surface_index) -- and what the automatic strikes had in sight there
   CH.forget_surface(e.surface_index) -- and its storage tanks
+  SL.forget_surface(e.surface_index) -- and its docks and the asteroids they held
 end)
 -- a platform leaving or arriving: the planet it is over is asked again (U.orbit_planet), and its
 -- gazers look at their radars again
@@ -394,11 +403,13 @@ end)
 
 -- (the same interval may serve several jobs, so each one is listed once)
 local intervals, seen_interval = {}, {}
-for _, n in ipairs({ S.THUNDER.charge_interval, S.GAZER_CFG.interval, S.QUEUE_INTERVAL, 30, 60 }) do
+for _, n in ipairs({ S.THUNDER.charge_interval, S.GAZER_CFG.interval, S.QUEUE_INTERVAL, 30, 60, S.SLINGER.roll_ticks }) do
   if not seen_interval[n] then seen_interval[n] = true; intervals[#intervals + 1] = n end
 end
 script.on_nth_tick(intervals, function(e)
   local n = e.nth_tick
+  -- the Asteroid Slinger's empty docks roll for an asteroid
+  if n == S.SLINGER.roll_ticks and slinger_on then SL.tick() end
   if n == S.GAZER_CFG.interval then
     G.tick(e.tick)
     Z.tick(e.tick)

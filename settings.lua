@@ -114,6 +114,13 @@ data:extend({
     order = "d-a",
   },
   {
+    type = "bool-setting",
+    name = "iosys-enable-slinger",
+    setting_type = "startup",
+    default_value = true,
+    order = "e-a",
+  },
+  {
     -- the eggs of a predictor's construction: normal quality, or the predictor's
     type = "bool-setting",
     name = "iosys-predictor-egg-quality",

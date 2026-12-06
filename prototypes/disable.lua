@@ -15,6 +15,9 @@ local function drop(list)
 end
 
 if not kinetic then
+  -- (the Asteroid Slinger's research comes after the tungsten rod's: after the orbital weapons then)
+  local sl = data.raw.technology[S.TECH_SLINGER]
+  if sl then sl.prerequisites = { S.TECH_BASE } end
   drop({
     { "ammo-turret", S.BOMBARDER }, { "item", S.BOMBARDER }, { "recipe", S.BOMBARDER },
     { "ammo", "iosys-carbon-steel-impact-rod" }, { "ammo", "iosys-tungsten-impact-rod" },

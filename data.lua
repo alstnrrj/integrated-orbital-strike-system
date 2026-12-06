@@ -10,6 +10,10 @@ if settings.startup["iosys-enable-chelios"] == nil or settings.startup["iosys-en
   require("prototypes.chelios_beam")
 end
 require("prototypes.technologies")
+-- Asteroid Slinger (turned off in the startup settings: none of it)
+if settings.startup["iosys-enable-slinger"] == nil or settings.startup["iosys-enable-slinger"].value ~= false then
+  require("prototypes.slinger")
+end
 require("prototypes.controls")
 require("prototypes.achievements")
 require("prototypes.tips")

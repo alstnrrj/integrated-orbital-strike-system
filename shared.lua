@@ -522,6 +522,73 @@ S.SCREEN_FLASH = {
 S.AMMO_ORDER = { "iosys-carbon-steel-impact-rod", "iosys-tungsten-impact-rod" }
 
 ------------------------------------------------------------------------------------------------
+-- Asteroid Slinger (2.3.0, draft: docs/todo.md "소행성 투하"). Asteroid grapplers built round a dock
+-- (a U cut into the platform's edge) hold an asteroid between them; the designator drops it on the
+-- planet below like a rod, as one single shot. scripts/slinger.lua.
+------------------------------------------------------------------------------------------------
+S.GRAPPLER = "iosys-asteroid-grappler"
+S.GRAPPLER_RECIPE = "iosys-asteroid-grappler-hold"   -- its fixed hidden recipe (keeps it working)
+S.GRAPPLER_CATEGORY = "iosys-asteroid-grappler"
+S.TECH_SLINGER = "iosys-asteroid-slinger"
+S.HELD_SPRITE = "iosys-held-asteroid-"               -- + asteroid name: its picture (data-final-fixes)
+S.SLINGER = {
+  -- Sizes it can hold, smallest first: the collision radius of the asteroid below `radius` (vanilla
+  -- and the other mods' alike: medium 1, big 2, huge 4.5). The huge ones come with the reservoir.
+  sizes = { "medium", "big" },
+  radius = { medium = 1.5, big = 3.25 },
+  -- What a dock needs for each: grapplers reaching into it, and the side of the square all their
+  -- reaches share (the asteroid and room for the arms)
+  need = { medium = { grapplers = 3, side = 6 }, big = { grapplers = 5, side = 10 } },
+  min_directions = 3,           -- a dock is grapplers facing in at least this many directions
+  -- Each grappler reaches over a square in front of it: from its front edge (wall), reach tiles
+  -- each side, its quality making it larger (about its middle, as the game draws it)
+  wall = 1.5,
+  reach = 12.5,
+  reach_quality = { uncommon = 14 / 12.5, rare = 15.8 / 12.5, epic = 17.5 / 12.5, legendary = 21 / 12.5 },
+  reach_level = { [0] = 1, [1] = 14 / 12.5, [2] = 15.8 / 12.5, [3] = 17.5 / 12.5, [5] = 21 / 12.5 },
+  -- An empty dock rolls for an asteroid every roll_ticks: the chance is the game's own spawn rate of
+  -- the sizes it can hold where the platform is, times chance_mult (at most max_chance)
+  roll_ticks = 10 * 60,
+  chance_mult = 15,
+  max_chance = 0.5,
+  power = 300e3,                -- W, each grappler
+  flight = 15 * 60,             -- ticks from firing to impact, every size
+  fall_scale = { medium = 3, big = 5 }, -- the falling asteroid's picture, times its own size
+}
+-- The shots: the size held, dropped. Their impact is the tungsten rod's for now (its effects and
+-- sounds), wider and harder: medium x1.5, big x3 of its damage (user, 2026-12-06). Cliffs are left.
+S.SLINGER_SHOTS = { medium = "iosys-slinger-medium", big = "iosys-slinger-large" }
+S.SLINGER_ORDER = { S.SLINGER_SHOTS.medium, S.SLINGER_SHOTS.big }
+do
+  local t = S.AMMO["iosys-tungsten-impact-rod"]
+  local function shot(size, core, outer, mult, flash)
+    local a = {}
+    for k, v in pairs(t) do a[k] = v end
+    a.core_radius, a.outer_radius = core, outer
+    a.core_damage, a.core_impact, a.edge_damage = t.core_damage * mult, t.core_impact * mult, t.edge_damage * mult
+    a.crack_ticks, a.spacing, a.spacings, a.fall_sprite, a.sound_legacy = nil, nil, nil, nil, nil
+    a.fire_radius = core
+    a.flash_radius = flash
+    a.scatter = { count = 20, spread = 70 }
+    a.streak_tint = { 1, 0.6, 0.3, 1 }
+    a.glow_color = { 1, 0.55, 0.25 }
+    a.keep_cliffs = true
+    a.asteroid = size
+    return a
+  end
+  S.AMMO[S.SLINGER_SHOTS.medium] = shot("medium", 15, 30, 1.5, 30)
+  S.AMMO[S.SLINGER_SHOTS.big] = shot("big", 25, 50, 3, 40)
+end
+-- The size of an asteroid (by its collision radius), or nil when it is too small or too large.
+function S.asteroid_size(radius)
+  if not radius or radius < 0.75 then return nil end
+  for _, size in ipairs(S.SLINGER.sizes) do
+    if radius < S.SLINGER.radius[size] then return size end
+  end
+  return nil
+end
+
+------------------------------------------------------------------------------------------------
 -- Impact rod induced acceleration (2.2.0; docs/field-acceleration.md): the induction field of the
 -- thunderstrike inductor cores in the same orbit accelerates one rod a player drops with a single
 -- shot of the designator (its button on the HUD; off again once it has fired). It takes a fixed
@@ -1030,7 +1097,8 @@ function S.leaf_panel(name) return name:sub(#S.LEAF_PREFIX + 1) end
 function S.leaf_cap(level) return S.CHELIOS.leaf_cap * by_level(S.CHELIOS.quality_mult, level) end
 S.LEAF_PIPETTE = "iosys-leaf-pipette"     -- custom input tied to the game's pipette (Q on a leaf takes its panel)
 
-S.WEAPONS = { "kinetic", "thunder", "chelios", "gazer" }
+-- (the Asteroid Slinger last: the designator keeps the chosen weapon by its place in this list)
+S.WEAPONS = { "kinetic", "thunder", "chelios", "gazer", "slinger" }
 
 S.MAX_QUEUE = 40          -- orders per force and planet
 S.QUEUE_INTERVAL = 15     -- ticks
@@ -1090,6 +1158,11 @@ S.WEAPON_INFO = {
   gazer = {
     building = S.GAZER,
     name = { "iosys-gui.weapon-gazer" },
+  },
+  slinger = {
+    building = S.GRAPPLER,
+    name = { "iosys-gui.weapon-slinger" },
+    kill_kinds = S.SLINGER_ORDER,
   },
 }
 

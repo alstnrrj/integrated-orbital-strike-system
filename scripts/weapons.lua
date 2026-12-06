@@ -350,4 +350,42 @@ S.GAZER_MODES = { "explore", "watch" }
 function GD.shot(st) return S.GAZER_MODES[st.gazer_mode or 1] or "explore" end
 function GD.cycle_shot(st, force, dir, cycle) st.gazer_mode = cycle(st.gazer_mode or 1, #S.GAZER_MODES, dir) end
 
+------------------------------------------------------------------------------------------------
+-- Asteroid Slinger (kind "direct": one single shot where the player clicks, never through orders,
+-- the queue, area or automatic strikes). Its "shot" is the size of asteroid it drops. What looks at
+-- its docks (ready_count, on_point, camera_add) is added by scripts/slinger.lua.
+------------------------------------------------------------------------------------------------
+local SD = {
+  name = "slinger", kind = "direct",
+  tech = S.TECH_SLINGER,
+  warning_default = "all",
+  damage_type = "physical",
+  hits_demolisher = false,
+  tag_ticks = S.SLINGER.flight + 120,
+}
+W.defs.slinger = SD
+-- (the asteroid each size shows: the game's metallic one)
+SD.ICON = { [S.SLINGER_SHOTS.medium] = "[entity=medium-metallic-asteroid]", [S.SLINGER_SHOTS.big] = "[entity=big-metallic-asteroid]" }
+function SD.shot(st) return S.SLINGER_ORDER[st.slinger_size or 1] or S.SLINGER_ORDER[1] end
+function SD.cycle_shot(st, force, dir, cycle) st.slinger_size = cycle(st.slinger_size or 1, #S.SLINGER_ORDER, dir) end
+function SD.valid_shot(shot) return S.AMMO[shot] ~= nil and S.AMMO[shot].asteroid ~= nil end
+function SD.params(shot) return S.AMMO[shot] end
+function SD.radius(shot) return S.AMMO[shot].outer_radius end
+function SD.core_radius(shot) return S.AMMO[shot].core_radius end
+function SD.land_ticks() return S.SLINGER.flight end
+function SD.kill_radius(shot) return S.AMMO[shot].core_radius end
+function SD.alert_name() return S.weapon_name("slinger") end
+function SD.size_name(shot) return { "iosys-gui.slinger-size-" .. S.AMMO[shot].asteroid } end
+
+function SD.preview_colors()
+  return { 1, 0.55, 0.15, 0.95 }, { 1, 0.5, 0.15, 0.2 }, { 0.35, 0.15, 0.02, 0.3 }
+end
+
+function SD.hud(st, ready)
+  local shot = SD.shot(st)
+  return { "", S.weapon_icon("slinger"), " ", S.weapon_name("slinger"), "  ", SD.ICON[shot], " ", SD.size_name(shot) },
+    { "iosys-gui.hud-slinger-2", S.count_text(ready) },
+    { "", SD.size_name(shot), "\n", { "iosys-gui.hud-tip-point" }, "\n", { "iosys-gui.hud-tip-slinger" } }
+end
+
 return W

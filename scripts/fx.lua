@@ -264,6 +264,7 @@ function FX.kinetic_incoming(strike, surface, force)
 end
 
 local FALL = 18 -- ticks of visible fall at the end of the flight
+local ASTEROID_FALL = 90 -- the same, for an asteroid of the Asteroid Slinger
 
 -- Fall whoosh: every rod plays its own, ending as it lands. Rods of one area strike that land
 -- at the same moment (one row) play it once.
@@ -293,7 +294,8 @@ local function update_strike(s, tick)
   local r = s.renders
   if not r then return end
   local a = S.strike_ammo(s)
-  local fall = a.accel and S.ACCEL.fall_ticks or FALL
+  -- (an asteroid of the Asteroid Slinger is seen longer: it is large, and comes down from higher up)
+  local fall = a.accel and S.ACCEL.fall_ticks or a.asteroid and ASTEROID_FALL or FALL
   local flight = s.impact_tick - s.fire_tick
   local t = tick - s.fire_tick
   local p = math.min(1, t / flight)
@@ -330,13 +332,23 @@ local function update_strike(s, tick)
     local at = s.follow and s.follow.last or s.position
     local pos = { x = at.x, y = at.y - h - 1.2 }
     if not (r.rod and r.rod.valid) then
-      r.rod = rendering.draw_sprite({ sprite = a.fall_sprite, target = pos, surface = surface, render_layer = "air-object", x_scale = 1.2, y_scale = 1.2 })
+      if a.asteroid then
+        -- the asteroid it held, much larger than held (it is near), turning slowly as it falls
+        local sprite = S.HELD_SPRITE .. tostring(s.asteroid)
+        if not helpers.is_valid_sprite_path(sprite) then sprite = "entity/medium-metallic-asteroid" end
+        local k = S.SLINGER.fall_scale[a.asteroid] or 3
+        r.rod = rendering.draw_sprite({ sprite = sprite, target = pos, surface = surface, render_layer = "air-object",
+          x_scale = k, y_scale = k, orientation = math.random() })
+      else
+        r.rod = rendering.draw_sprite({ sprite = a.fall_sprite, target = pos, surface = surface, render_layer = "air-object", x_scale = 1.2, y_scale = 1.2 })
+      end
       r.streak = rendering.draw_sprite({ sprite = "iosys-reentry-streak", target = { x = pos.x, y = pos.y + STREAK_DY }, surface = surface, render_layer = "air-object", x_scale = 2.5, y_scale = 6, tint = a.streak_tint })
       -- (an accelerated rod: a larger light in its lightning's colour, flickering -- below)
       r.glow = rendering.draw_light({ sprite = "utility/light_medium", target = { x = pos.x, y = pos.y + ROD_TIP }, surface = surface,
         scale = a.accel and 2 or 0.8, intensity = a.accel and 1 or 0.4, color = a.glow_color or { 1, 0.6, 0.3 } })
     else
       r.rod.target = pos
+      if a.asteroid then r.rod.orientation = r.rod.orientation + 0.002 end
       if r.glow.valid then
         r.glow.target = { x = pos.x, y = pos.y + ROD_TIP }
         if a.accel then r.glow.intensity = (left % 2 == 0) and 1 or 0.45 end
