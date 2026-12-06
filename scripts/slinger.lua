@@ -288,7 +288,12 @@ function SL.rescan()
   local tests = {}
   for _, surface in pairs(game.surfaces) do
     if surface.platform then
-      for _, e in pairs(surface.find_entities_filtered({ name = S.GRAPPLER })) do st.grapplers[e.unit_number] = e end
+      for _, e in pairs(surface.find_entities_filtered({ name = S.GRAPPLER })) do
+        st.grapplers[e.unit_number] = e
+        -- (its hidden recipe once ended every minute: the count and the bar set back; 2026-12-07)
+        e.products_finished = 0
+        e.crafting_progress = 0
+      end
       if prototypes.entity[S.INF_GRAPPLER] then
         for _, e in pairs(surface.find_entities_filtered({ name = S.INF_GRAPPLER })) do
           local old = st.tests[e.unit_number]
@@ -674,10 +679,13 @@ local function draw_arm(look, e, dock, tick)
     look.arm = arm
   end
   local dx, dy = hx - rx, hy - ry
-  local hw = way(dx, dy, 32) * 5 + frame
+  -- (the collector's hand of way 0, its claws up, turned on the screen to point the way the arm
+  -- does: its other ways stand the claws up whatever way the arm comes from; user, 2026-12-07)
+  local hw = frame
+  local turn = (math.atan2(dx, -dy) / (2 * math.pi)) % 1
   local at = { x = hx, y = hy }
-  arm.hand.target, arm.hand.animation_offset = at, hw
-  arm.top.target, arm.top.animation_offset = at, hw
+  arm.hand.target, arm.hand.animation_offset, arm.hand.orientation = at, hw, turn
+  arm.top.target, arm.top.animation_offset, arm.top.orientation = at, hw, turn
   local n = math.max(1, math.floor(math.sqrt(dx * dx + dy * dy) / A.step))
   local lw = way(dx, dy, 64)
   local links = arm.links

@@ -182,7 +182,29 @@ end
 require("prototypes.leaves")
 
 -- Asteroid Slinger: the pictures of the asteroids its docks may hold (other mods' too, so here)
-if data.raw.technology[S.TECH_SLINGER] then require("prototypes.slinger_sprites") end
+if data.raw.technology[S.TECH_SLINGER] then
+  require("prototypes.slinger_sprites")
+  -- The grappler's tooltip (every mod's qualities, so here): its reach by quality (◆), and the same
+  -- crafting speed for all (its hidden recipe never ends; user, 2026-12-07). The test grappler
+  -- reaches as normal quality and leaves the reach out.
+  local function reach(level)
+    local best = 0
+    for l in pairs(S.SLINGER.reach_level) do if l <= (level or 0) and l > best then best = l end end
+    return { "iosys-tooltip.tiles", tostring(S.SLINGER.reach_level[best]) }
+  end
+  local speeds, reaches = {}, {}
+  for name, q in pairs(data.raw.quality or {}) do
+    if name ~= "quality-unknown" then speeds[name] = 1; reaches[name] = reach(q.level) end
+  end
+  local g = data.raw["assembling-machine"][S.GRAPPLER]
+  if g then
+    g.crafting_speed_quality_multiplier = next(speeds) and speeds or nil
+    g.custom_tooltip_fields = { { name = { "iosys-tooltip.grappler-reach" }, value = reach(0),
+      quality_values = next(reaches) and reaches or nil } }
+  end
+  local t = data.raw["assembling-machine"][S.INF_GRAPPLER]
+  if t then t.crafting_speed_quality_multiplier = next(speeds) and speeds or nil end
+end
 
 -- The impact rods' shockwave dust in the colour of each planet's ground (other mods' planets too)
 require("prototypes.shock_dust").build()

@@ -191,7 +191,8 @@ data:extend({
     enabled = true,
     hidden = true,
     hidden_in_factoriopedia = true,
-    energy_required = 60,
+    -- (never ends: its bar stays at 0% and nothing is counted finished; user, 2026-12-07)
+    energy_required = 1e9,
   },
   grappler,
   {
