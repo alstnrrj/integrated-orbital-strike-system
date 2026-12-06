@@ -76,7 +76,7 @@ local function draw_slots(slots, unit, kinds)
   for _, k in ipairs(SL.kind_choices()) do reps[#reps + 1] = SL.kind_rep(k) end
   local n = math.min(#kinds + 1, #reps)
   for i = 1, n do
-    local b = flib_gui.add(slots, {
+    local _, b = flib_gui.add(slots, { -- (flib returns its table of named elements, then the element)
       type = "choose-elem-button", elem_type = "entity", style = "slot_button", tags = { unit = unit },
       elem_filters = { { filter = "name", name = reps } },
       handler = { [defines.events.on_gui_elem_changed] = handlers.kind },
