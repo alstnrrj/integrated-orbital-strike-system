@@ -265,7 +265,15 @@ local function impact(base, a, big, variant, extra)
   -- A short whitening of the screen for players nearby, weak by default (startup setting).
   local sf = settings.startup["iosys-impact-screen-flash"]
   local flash = S.SCREEN_FLASH[sf and sf.value or "weak"]
-  if flash then
+  if flash and extra and extra.screen then
+    -- (a falling asteroid's: the atomic bomb's whitening, S.SLINGER.screen_flash)
+    local f = extra.screen
+    local k = (sf and sf.value == "normal") and 1 or S.SLINGER.screen_flash_weak
+    add({
+      type = "camera-effect", duration = f.ticks, ease_in_duration = 5, ease_out_duration = f.ticks, delay = 0,
+      strength = f.strength * k, full_strength_max_distance = f.full, max_distance = f.max,
+    })
+  elseif flash then
     local f = big and flash.big or flash.small
     add({
       type = "camera-effect",
@@ -284,7 +292,8 @@ local function impact(base, a, big, variant, extra)
   if big then
     add({
       type = "create-decorative", decorative = "nuclear-ground-patch",
-      spawn_min_radius = a.core_radius + 3, spawn_max_radius = a.core_radius + 4,
+      -- (the game allows less than 24 tiles: an asteroid's larger blast keeps the ring just inside that)
+      spawn_min_radius = math.min(a.core_radius + 3, 22.5), spawn_max_radius = math.min(a.core_radius + 4, 23.5),
       spawn_min = 6, spawn_max = 9, apply_projection = true, spread_evenly = true,
     })
   end
@@ -323,6 +332,37 @@ do
     impact(ac.effect, ac, true, nil, { crater = CRATER,
       sparks = { name = SPARKS[true].name, count = SPARKS[true].count, radius = ac.sparks_radius } }),
   })
+end
+
+-- The Asteroid Slinger's asteroids (S.SLINGER_SHOTS, 5단계 7): the tungsten rod's impact made as
+-- large as their blast, each with its own crater, and the atomic bomb's screen whitening. One at a
+-- time, so the full version only. The pieces of the rock flying out: S.ASTEROID_PIECE .. material,
+-- the game's asteroid chunk pictures as stone particles (the script makes them, kinetic.lua).
+do
+  for _, shot in ipairs(S.SLINGER_ORDER) do
+    local a = S.AMMO[shot]
+    local cr = "iosys-slinger-crater-" .. a.asteroid
+    crater(cr, a.crater_scale)
+    data:extend({ impact(a.effect, a, true, nil, { crater = cr, screen = S.SLINGER.screen_flash[a.asteroid],
+      sparks = { name = SPARKS[true].name, count = math.floor(SPARKS[true].count * a.core_radius / 10), radius = a.sparks_radius } }) })
+  end
+  local stone = data.raw["optimized-particle"] and data.raw["optimized-particle"]["big-rock-stone-particle-big"]
+  if stone then
+    for material, files in pairs(S.SLINGER.piece_files) do
+      local pics, shadows = {}, {}
+      for _, i in ipairs(files) do
+        local f = string.format("__space-age__/graphics/entity/asteroid/%s/chunk/asteroid-%s-chunk-colour-%02d.png", material, material, i)
+        pics[#pics + 1] = { filename = f, width = 50, height = 50, scale = 1.5 }
+        shadows[#shadows + 1] = { filename = f, width = 50, height = 50, scale = 1.5, draw_as_shadow = true, shift = { 0.15, 0.1 } }
+      end
+      local p = table.deepcopy(stone)
+      p.name = S.ASTEROID_PIECE .. material
+      p.pictures = pics
+      p.shadows = shadows
+      p.life_time = 300
+      data:extend({ p })
+    end
+  end
 end
 
 ------------------------------------------------------------------------------------------------

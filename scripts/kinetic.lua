@@ -538,6 +538,31 @@ local function demolisher_research(strike, force, hit)
   end
 end
 
+-- Pieces of a landed asteroid flying out every way (S.SLINGER pieces; 5단계 7): its material's chunk
+-- pictures (S.ASTEROID_PIECE), other mods' asteroids metallic ones. Once, where it lands.
+function K.piece_material(name)
+  for _, m in ipairs({ "metallic", "carbonic", "oxide", "promethium" }) do
+    if name and name:find(m, 1, true) then return m end
+  end
+  return "metallic"
+end
+
+function K.asteroid_pieces(surface, pos, a, asteroid)
+  local SLc = S.SLINGER
+  local name = S.ASTEROID_PIECE .. K.piece_material(asteroid)
+  local pp = prototypes.particle
+  if not (pp and pp[name]) then return end
+  local k = a.core_radius / 25                     -- (the numbers are a big one's)
+  local sp, up = SLc.piece_speed, SLc.piece_up
+  for _ = 1, SLc.pieces[a.asteroid] or 30 do
+    local ang = math.random() * 2 * math.pi
+    local v = (sp[1] + (sp[2] - sp[1]) * math.random()) * k
+    surface.create_particle({ name = name, position = { x = pos.x + math.cos(ang) * 2, y = pos.y + math.sin(ang) * 2 },
+      movement = { math.cos(ang) * v, math.sin(ang) * v * 0.8 }, height = 1,
+      vertical_speed = up[1] + (up[2] - up[1]) * math.random(), frame_speed = 1 })
+  end
+end
+
 function K.impact(strike)
   local surface = game.surfaces[strike.surface_index]
   local force = game.forces[strike.force_index]
@@ -565,9 +590,10 @@ function K.impact(strike)
     -- With the impact effect optimization on, the explosions leave out their stone particles
     -- (they cost a lot of frame time in large strikes and hardly show under the dust).
     local optimized = U.setting("iosys-impact-effect-optimization") ~= "none"
-    -- (an accelerated rod comes one at a time: always the full version, the only one it has)
-    local lite = not accel and (strike.lite or crowded(strike.surface_index, pos, now))
-    local effect = lite and (a.effect .. "-lite") or (optimized and not accel and (a.effect .. "-opt")) or a.effect
+    -- (an accelerated rod, an asteroid: one at a time, always the full version, the only one they have)
+    local single = accel or a.asteroid ~= nil
+    local lite = not single and (strike.lite or crowded(strike.surface_index, pos, now))
+    local effect = lite and (a.effect .. "-lite") or (optimized and not single and (a.effect .. "-opt")) or a.effect
     surface.create_entity({ name = effect, position = pos })
     -- the shockwave dust, in the colour of the planet's ground (none of its own: the default)
     local shock = S.shock_name(a.effect, lite)
@@ -589,6 +615,7 @@ function K.impact(strike)
     if U.setting("iosys-strike-fire") and a.fire_effect then
       surface.create_entity({ name = a.fire_effect, position = pos })
     end
+    if a.asteroid then K.asteroid_pieces(surface, pos, a, strike.asteroid) end
     break_floor(surface, pos, a.core_radius, a.outer_radius)
   else
     -- in a liquid: a mist in its colour (lighter inside large strikes and crowded spots), a smaller flash

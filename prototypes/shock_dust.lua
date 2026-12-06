@@ -204,13 +204,18 @@ function M.build()
     local x = S.accel_ammo(ammo)
     if x and data.raw.explosion[x.effect] then rods[#rods + 1] = x end
   end
+  -- (the Asteroid Slinger's asteroids: as large as their blast; never the lite one)
+  for _, shot in ipairs(S.SLINGER_ORDER or {}) do
+    local a = S.AMMO[shot]
+    if a and data.raw.explosion[a.effect] then rods[#rods + 1] = a end
+  end
   if not rods[1] then return end
   local function make(planet, color)
     local base = M.dust("iosys-rod-shockwave-dust" .. (planet and ("-on-" .. planet) or ""), color)
     for _, a in ipairs(rods) do
       local shock = a.effect .. "-shockwave" .. (planet and ("-on-" .. planet) or "")
       data:extend({ M.shockwave(shock, a, base) })
-      for _, lite in ipairs(a.accel and { false } or { false, true }) do
+      for _, lite in ipairs((a.accel or a.asteroid) and { false } or { false, true }) do
         data:extend({ {
           type = "explosion",
           name = S.shock_name(a.effect, lite, planet),

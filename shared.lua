@@ -585,6 +585,22 @@ S.SLINGER = {
   slant = { 0.8, 0.45 },
   picture = { medium = 230, big = 304, huge = 512 },
   flame = { rw = 96, base = 326.2, w = 230, h = 427, frames = 8, down = 0.2, smoke_every = 4 },
+  -- Where it lands (5단계 7): the whole screen whitened, as the atomic bomb's (big as the bomb's:
+  -- strength 6, 1 s, full within 200 tiles, seen within 800), at the "impact screen flash" setting's
+  -- strength ("normal": as here, "weak": weak times it, "none": none); and pieces of the rock flying
+  -- out every way (S.ASTEROID_PIECE .. material, made by the script: count, their speed along the
+  -- ground and upward in tiles a tick, scaled by the blast's size).
+  screen_flash = {
+    medium = { strength = 3, ticks = 45, full = 100, max = 400 },
+    big = { strength = 6, ticks = 60, full = 200, max = 800 },
+    huge = { strength = 8, ticks = 80, full = 300, max = 1000 },
+  },
+  screen_flash_weak = 0.25,
+  pieces = { medium = 30, big = 50, huge = 80 },
+  piece_speed = { 0.08, 0.3 },
+  piece_up = { 0.08, 0.2 },
+  piece_files = { metallic = { 1, 2, 3, 4, 5, 6, 7, 8 }, carbonic = { 1, 2, 3, 4, 5, 6, 9 },
+                  oxide = { 1, 2, 3, 4, 5, 6 }, promethium = { 1, 2, 3, 4, 5, 6 } },
   -- The reservoir a huge one leaves (scripts/reservoir.lua): a ragged circle of the planet's liquid
   -- (radius, +- rough), its edge shallower (edge, then mid tiles in), filled from the outside in over
   -- fill ticks, starting delay ticks after the impact. Second click: within confirm_ticks and
@@ -611,6 +627,7 @@ S.SLINGER = {
              ["oxide-asteroid-chunk"] = { 130, 200, 215 }, ["promethium-asteroid-chunk"] = { 230, 90, 100 } },
   },
 }
+S.ASTEROID_PIECE = "iosys-asteroid-piece-"         -- + material: a piece of the rock flying out where it lands
 S.ASTEROID_ROCK = "iosys-asteroid-rock-"            -- + kind .. "-" .. chunk (or "none"): a rock left
 -- The shots: the size held, dropped. Their impact is the tungsten rod's for now (its effects and
 -- sounds), wider and harder: medium x1.5, big x3 of its damage (user, 2026-12-06). Cliffs are left.
@@ -632,6 +649,13 @@ do
     a.keep_cliffs = true
     a.sound_fall = nil            -- (no rod whoosh: it falls slowly, in fire)
     a.asteroid = size
+    -- 5단계 7 (user, 2026-12-06): the tungsten rod's impact made as large as its blast (core / the rod's
+    -- core) -- crater, sparks, shockwave dust and its speed -- with its own effect (prototypes/effects.lua,
+    -- shock_dust.lua; never the lighter version: it comes one at a time)
+    local k = core / t.core_radius
+    a.crater_scale, a.sparks_radius = t.crater_scale * k, t.sparks_radius * k
+    a.shock_speed, a.shock_dust = t.shock_speed * k, math.floor(t.shock_dust * k + 0.5)
+    a.effect = "iosys-impact-slinger-" .. size
     return a
   end
   S.AMMO[S.SLINGER_SHOTS.medium] = shot("medium", 15, 30, 1.5, 30)
