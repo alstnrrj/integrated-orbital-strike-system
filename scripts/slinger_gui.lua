@@ -124,6 +124,83 @@ function SG.refresh(si)
   end
 end
 
+------------------------------------------------------------------------------------------------
+-- The test grappler's panel (map editor only): the asteroid it holds, one button each, a row for
+-- each size, the chosen one pressed in. Filled again with the others (SG.refresh).
+------------------------------------------------------------------------------------------------
+local TEST_PANEL = "iosys_grappler_test_panel"
+
+local function opened_test(player)
+  if player.opened_gui_type ~= defines.gui_type.entity then return nil end
+  local e = player.opened
+  if e and e.valid and e.name == S.INF_GRAPPLER then return e end
+  return nil
+end
+
+handlers.test_pick = function(e)
+  local player = game.get_player(e.player_index)
+  local g = player and opened_test(player)
+  if not (g and g.unit_number == e.element.tags.unit) then return end
+  SL.set_test(g, e.element.tags.asteroid)
+end
+
+local function fill_test(frame, entity)
+  local chosen = SL.test_asteroid(entity.unit_number)
+  for _, row in pairs(frame.inner.box.children) do
+    for _, b in pairs(row.children) do
+      if b.tags and b.tags.asteroid then b.toggled = b.tags.asteroid == chosen end
+    end
+  end
+  frame.inner.box.held.caption = chosen and { "iosys-gui.grappler-held", "[entity=" .. chosen .. "]", { "entity-name." .. chosen } }
+    or { "iosys-gui.grappler-held-none" }
+end
+
+function SG.open_test(player, entity)
+  local old = player.gui.relative[TEST_PANEL]
+  if old then old.destroy() end
+  local unit = entity.unit_number
+  local frame = player.gui.relative.add({
+    type = "frame", name = TEST_PANEL, direction = "vertical", caption = { "iosys-gui.grappler-test-title" },
+    anchor = { gui = defines.relative_gui_type.assembling_machine_gui, position = defines.relative_gui_position.right, name = entity.name },
+    tags = { unit = unit },
+  })
+  local inner = frame.add({ type = "frame", name = "inner", style = "inside_shallow_frame", direction = "vertical" })
+  local box = inner.add({ type = "flow", name = "box", direction = "vertical" })
+  box.style.padding = { 8, 12, 10, 12 }
+  box.style.vertical_spacing = 8
+  box.add({ type = "label", caption = { "iosys-gui.grappler-test-pick" } })
+  -- (a row for each size, its asteroids as buttons)
+  local rows = {}
+  for _, name in ipairs(SL.test_choices()) do
+    local size = SL.size_of(name)
+    local row = rows[size]
+    if not row then
+      row = box.add({ type = "flow", name = "row_" .. size, direction = "horizontal" })
+      row.style.vertical_align = "center"
+      local label = row.add({ type = "label", caption = { "iosys-gui.slinger-size-" .. size } })
+      label.style.width = 50
+      rows[size] = row
+    end
+    flib_gui.add(row, {
+      type = "sprite-button", style = "slot_button", sprite = "entity/" .. name, tooltip = { "entity-name." .. name },
+      tags = { unit = unit, asteroid = name },
+      handler = { [defines.events.on_gui_click] = handlers.test_pick },
+    })
+  end
+  box.add({ type = "label", name = "held" })
+  fill_test(frame, entity)
+end
+
+local refresh_docks = SG.refresh
+function SG.refresh(si)
+  refresh_docks(si)
+  for _, player in pairs(game.connected_players) do
+    local frame = player.gui.relative[TEST_PANEL]
+    local e = frame and opened_test(player)
+    if e and e.unit_number == frame.tags.unit and (not si or e.surface_index == si) then fill_test(frame, e) end
+  end
+end
+
 flib_gui.add_handlers(handlers, nil, "iosys_grappler")
 
 return SG

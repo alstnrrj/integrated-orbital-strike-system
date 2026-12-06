@@ -16,7 +16,8 @@
 --     to the core's own most by the storm itself, scripts/storm.lua)
 --   C.H.E.L.I.O.S. photon condenser: the wires of its activity signal, its second sun's switch and
 --     wires, its plant growth's switch, strength and wires
---   Asteroid Slinger grappler: catching on or off and the smallest size (its whole dock's)
+--   Asteroid Slinger grappler: catching on or off and the smallest size (its whole dock's); the test
+--     grappler: the asteroid it holds (kind "grappler-test", to another test grappler only)
 --   the test buildings (map editor): what is set in their windows (s.test), from one test building
 --     to another only: the test dropper's rod (s.test_ammo), its quality, shots and cooldown; the
 --     test core's bolts, coils and recharge; the test condenser's cannons; the test gazer's numbers.
@@ -48,6 +49,7 @@ local function kind_of(name)
   if S.is_condenser(name) then return "condenser" end
   if name == S.INF_GAZER then return "gazer" end
   if name == S.GRAPPLER then return "grappler" end
+  if name == S.INF_GRAPPLER then return "grappler-test" end
   return nil
 end
 
@@ -92,7 +94,7 @@ end
 function P.settings_of(entity)
   if not (entity and entity.valid) then return nil end
   -- (the Asteroid Slinger's grappler: catching on or off, the smallest size; set by control.lua)
-  if entity.name == S.GRAPPLER then return entity.unit_number and P.grappler_get and P.grappler_get(entity) or nil end
+  if S.is_grappler(entity.name) then return entity.unit_number and P.grappler_get and P.grappler_get(entity) or nil end
   local kind, rec = record_of(entity)
   if kind == "bombarder" then
     if rec.infinite then return { kind = kind, test = test_of(kind, rec), test_ammo = rec.infinite } end
@@ -118,10 +120,9 @@ end
 -- Puts settings into a built building of their kind. Returns the kind, or nil.
 function P.apply(entity, s)
   if not (entity and entity.valid and type(s) == "table") then return nil end
-  if entity.name == S.GRAPPLER then
-    if s.kind ~= "grappler" or not P.grappler_set then return nil end
-    P.grappler_set(entity, s) -- (its whole dock's, scripts/slinger.lua)
-    return "grappler"
+  if S.is_grappler(entity.name) then
+    if not P.grappler_set then return nil end
+    return P.grappler_set(entity, s) -- (its whole dock's, scripts/slinger.lua; the kind, or nil)
   end
   local kind, rec = record_of(entity)
   if not kind or s.kind ~= kind then return nil end

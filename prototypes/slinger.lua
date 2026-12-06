@@ -152,15 +152,45 @@ data:extend({
     },
     results = { { type = "item", name = S.GRAPPLER, amount = 1 } },
   },
-  -- the inner three planets' science packs, after the tungsten impact rod (without K.O.M.E.T.: after
-  -- the orbital weapons, prototypes/disable.lua)
+})
+
+-- The test grappler (map editor only, scripts/slinger.lua "Test buildings"): the grappler, pale
+-- violet as the other test buildings, taking no power. A dock by itself, holding the asteroid chosen
+-- in its window. Its hidden item puts it in the map editor's Unsorted tab.
+do
+  local TINT = { 0.85, 0.75, 1, 1 }
+  local e = table.deepcopy(grappler)
+  e.name = S.INF_GRAPPLER
+  e.icon, e.icon_size = nil, nil
+  e.icons = { { icon = ICON, icon_size = 64, tint = TINT } }
+  e.minable = { mining_time = 0.5, result = S.INF_GRAPPLER }
+  e.hidden = true
+  e.hidden_in_factoriopedia = true
+  e.subgroup = "iosys-orbital-weapons"
+  e.order = "z[test]-d[grappler]"
+  e.energy_source = { type = "void" }
+  for _, way in pairs(e.graphics_set.animation) do
+    for _, layer in pairs(way.layers or { way }) do
+      if not layer.draw_as_shadow then layer.tint = TINT end
+    end
+  end
+  data:extend({ e, {
+    type = "item", name = S.INF_GRAPPLER, icons = e.icons, hidden = true, hidden_in_factoriopedia = true,
+    subgroup = "other", order = "z[iosys-test]-z[test]-d[grappler]", place_result = S.INF_GRAPPLER, stack_size = 50,
+    auto_recycle = false, localised_name = { "entity-name." .. S.INF_GRAPPLER },
+  } })
+end
+
+data:extend({
+  -- its own weapon system (user, 2026-12-06): after the orbital weapons and the space platform (the
+  -- asteroid collector's research); the inner three planets' science packs
   {
     type = "technology",
     name = S.TECH_SLINGER,
     icon = "__space-age__/graphics/icons/big-metallic-asteroid.png",
     icon_size = 64,
     effects = { { type = "unlock-recipe", recipe = S.GRAPPLER } },
-    prerequisites = { S.TECH_TUNGSTEN },
+    prerequisites = { S.TECH_BASE, "space-platform" },
     unit = {
       count = 3000,
       ingredients = {

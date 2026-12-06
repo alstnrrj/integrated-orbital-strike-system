@@ -105,12 +105,21 @@ K.on_rocks = function(strike, size)
   if surface then SL.leave_rocks(surface, strike.position, strike.asteroid, size) end
 end
 RS.on_rocks = SL.leave_rocks
--- (a grappler's settings in copies and blueprints, scripts/paste.lua)
+-- (a grappler's settings in copies and blueprints, scripts/paste.lua; a test grappler's: its asteroid)
 PA.grappler_get = function(entity)
+  if entity.name == S.INF_GRAPPLER then return { kind = "grappler-test", asteroid = SL.test_asteroid(entity.unit_number) } end
   local s = SL.setting(entity.unit_number)
   return { kind = "grappler", on = s.on, min = s.min }
 end
-PA.grappler_set = SL.set
+PA.grappler_set = function(entity, s)
+  if entity.name == S.INF_GRAPPLER then
+    if s.kind == "grappler-test" then SL.set_test(entity, s.asteroid); return "grappler-test" end
+    return nil
+  end
+  if s.kind ~= "grappler" then return nil end
+  SL.set(entity, s)
+  return "grappler"
+end
 -- (its panel filled again when its platform's docks change)
 SL.on_changed = SG.refresh
 T.on_landed = AC.bolt_impact
@@ -180,6 +189,14 @@ local function check_demolisher_research()
   end
 end
 
+-- The Asteroid Slinger's test asteroids (map editor only: built, never removed by the player -- caught or taken away at once)
+local TEST_ASTEROIDS = {}
+if SL.on() then
+  for name in pairs(prototypes.get_entity_filtered({ { filter = "type", type = "simple-entity" } })) do
+    if name:sub(1, #S.TEST_ASTEROID) == S.TEST_ASTEROID then TEST_ASTEROIDS[#TEST_ASTEROIDS + 1] = name end
+  end
+end
+
 -- What no recipe makes: unlocked with its research (S.UNLOCKS; the test buildings from the start).
 local function unlock(force, tech_name)
   for _, u in pairs(S.UNLOCKS) do
@@ -188,6 +205,13 @@ local function unlock(force, tech_name)
       for _, id in pairs(u[2]) do
         if prototypes[id[1]][id[2]] then force.set_script_visible({ type = id[1], name = id[2] }, on) end
       end
+    end
+  end
+  -- (the test asteroids, one for each asteroid a dock may hold: from the start, as the test buildings)
+  if tech_name == nil then
+    for _, name in ipairs(TEST_ASTEROIDS) do
+      force.set_script_visible({ type = "entity", name = name }, true)
+      if prototypes.item[name] then force.set_script_visible({ type = "item", name = name }, true) end
     end
   end
 end
@@ -263,6 +287,7 @@ end
 -- the Asteroid Slinger's grapplers (scripts/slinger.lua: not in the registry)
 local slinger_on = SL.on()
 if slinger_on then build_filter[#build_filter + 1] = { filter = "name", name = S.GRAPPLER } end
+if prototypes.entity[S.INF_GRAPPLER] then build_filter[#build_filter + 1] = { filter = "name", name = S.INF_GRAPPLER } end
 
 -- C.H.E.L.I.O.S.: solar panels (artificial leaves near the condenser) and storage tanks (photons scatter)
 local chelios_on = prototypes.entity[S.CONDENSER] ~= nil
@@ -282,9 +307,13 @@ local function on_built(e)
   if t == "storage-tank" then if chelios_on then CH.tank_built(entity) end return end
   if t == "plant" then if sun_on then SU.plant_built(entity) end return end
   if t == "radar" then G.radars_changed(entity.surface); A.radar_built(entity) return end
-  if entity.name == S.GRAPPLER then
+  if S.is_grappler(entity.name) then
     SL.built(entity)
     PA.on_built(entity, e.tags) -- (its settings, scripts/paste.lua: then its whole dock's)
+    return
+  end
+  if t == "simple-entity" and entity.name:sub(1, #S.TEST_ASTEROID) == S.TEST_ASTEROID then
+    SL.test_asteroid_placed(entity, e.player_index and game.get_player(e.player_index) or nil)
     return
   end
   local player = e.player_index and game.get_player(e.player_index) or nil
@@ -300,6 +329,7 @@ if prototypes.technology[S.TECH_EXPERIMENT] then built_filter[#built_filter + 1]
 -- and plants: second sun, those planted by hand or by robots (the towers' have their own event;
 -- only when built, so the many plants dying or mined on Gleba do not reach on_removed)
 if sun_on then built_filter[#built_filter + 1] = { filter = "type", type = "plant" } end
+for _, name in ipairs(TEST_ASTEROIDS) do built_filter[#built_filter + 1] = { filter = "name", name = name } end
 -- and radars, built or gone: the gazers of that platform look for their radars again
 if gazer_on then
   built_filter[#built_filter + 1] = { filter = "type", type = "radar" }
@@ -320,7 +350,7 @@ local function on_removed(e)
   if t == "solar-panel" or t == "simple-entity-with-owner" and S.is_leaf(entity.name) then if chelios_on then CH.panel_removed(entity) end return end
   if t == "storage-tank" then if chelios_on then CH.tank_removed(entity) end return end
   if t == "radar" then G.radars_changed(entity.surface); A.radar_gone(entity) return end
-  if entity.name == S.GRAPPLER then
+  if S.is_grappler(entity.name) then
     PA.on_gone(entity) -- (its settings kept for the rest of the tick, as below)
     SL.removed(entity)
     return
@@ -601,6 +631,8 @@ script.on_event(defines.events.on_gui_opened, function(e)
     CI.open_panel(player, entity)
   elseif name == S.GRAPPLER then
     SG.open_panel(player, entity)
+  elseif name == S.INF_GRAPPLER then
+    SG.open_test(player, entity)
   elseif name == S.BODY_REPLACE then
     CS.open_panel(player, entity)
   elseif name == S.CORE then

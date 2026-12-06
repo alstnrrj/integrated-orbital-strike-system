@@ -18,6 +18,7 @@
 --   docks = { [surface index] = { { center, size, side, members = { entity, ... }, held, marks }, ... } },
 --   held = { [surface index] = { { position, size, asteroid, force, render }, ... } },
 --   settings = { [unit_number] = { on, min } },  (nil: on, from medium; see "Settings")
+--   tests = { [unit_number] = { entity, asteroid, held } },  (test grapplers; see "Test buildings")
 -- }
 local S = require("shared")
 local U = require("scripts.util")
@@ -36,6 +37,7 @@ function SL.init()
   st.docks = st.docks or {}
   st.held = st.held or {}
   st.settings = st.settings or {}
+  st.tests = st.tests or {}
 end
 
 ------------------------------------------------------------------------------------------------
@@ -163,6 +165,7 @@ local function forget_marks(dock) for _, m in pairs(dock.marks or {}) do kill(m)
 local function drop_held(h) kill(h.render) end
 
 local share -- (below, "Settings": every grappler of a dock given its first built's setting)
+local test_docks -- (below, "Test buildings": the docks the test grapplers of a surface make)
 
 -- The docks of a surface worked out again (a grappler built or removed; gone: one being removed).
 -- Asteroids held stay where a dock still holds their size there; the others float away.
@@ -206,20 +209,34 @@ function SL.refresh(surface, gone)
     end
   end
   st.held[si] = keep[1] and keep or nil
+  -- the test grapplers: each a dock by itself, after the others
+  for _, dock in ipairs(test_docks(surface, gone)) do docks[#docks + 1] = dock end
+  st.docks[si] = docks[1] and docks or nil
   if SL.on_changed then SL.on_changed(si) end
 end
 
 function SL.built(entity)
-  if not (entity and entity.valid and entity.name == S.GRAPPLER) then return end
-  storage.slinger.grapplers[entity.unit_number] = entity
+  if not (entity and entity.valid and S.is_grappler(entity.name)) then return end
+  local st = storage.slinger
+  if entity.name == S.INF_GRAPPLER then
+    st.tests[entity.unit_number] = { entity = entity }
+  else
+    st.grapplers[entity.unit_number] = entity
+  end
   SL.refresh(entity.surface)
 end
 
 function SL.removed(entity)
-  if not (entity and entity.valid and entity.name == S.GRAPPLER) then return end
+  if not (entity and entity.valid and S.is_grappler(entity.name)) then return end
   local st = storage.slinger
-  st.grapplers[entity.unit_number] = nil
-  if st.settings then st.settings[entity.unit_number] = nil end
+  if entity.name == S.INF_GRAPPLER then
+    local t = st.tests[entity.unit_number]
+    if t and t.held then kill(t.held.render) end
+    st.tests[entity.unit_number] = nil
+  else
+    st.grapplers[entity.unit_number] = nil
+    if st.settings then st.settings[entity.unit_number] = nil end
+  end
   SL.refresh(entity.surface, entity)
 end
 
@@ -227,11 +244,20 @@ end
 function SL.rescan()
   local st = storage.slinger
   st.grapplers = {}
+  local tests = {}
   for _, surface in pairs(game.surfaces) do
     if surface.platform then
       for _, e in pairs(surface.find_entities_filtered({ name = S.GRAPPLER })) do st.grapplers[e.unit_number] = e end
+      if prototypes.entity[S.INF_GRAPPLER] then
+        for _, e in pairs(surface.find_entities_filtered({ name = S.INF_GRAPPLER })) do
+          local old = st.tests[e.unit_number]
+          tests[e.unit_number] = { entity = e, asteroid = old and old.asteroid, held = old and old.held }
+        end
+      end
     end
   end
+  for unit, t in pairs(st.tests) do if not tests[unit] and t.held then kill(t.held.render) end end
+  st.tests = tests
   for si in pairs(st.docks) do if not game.surfaces[si] then st.docks[si] = nil end end
   for si in pairs(st.held) do if not game.surfaces[si] then st.held[si] = nil end end
   for unit in pairs(st.settings or {}) do if not st.grapplers[unit] then st.settings[unit] = nil end end
@@ -357,6 +383,7 @@ local function size_of(name)
   end
   return v or nil
 end
+SL.size_of = size_of
 
 -- The probability at distance d along a connection's spawn points (in between: by a straight line;
 -- before the first or past the last: that one's).
@@ -431,7 +458,7 @@ function SL.tick()
     if platform and platform.valid then
       local rates
       for _, dock in ipairs(docks) do
-        if not dock.held and powered(dock) and SL.catching(dock) then
+        if not dock.held and not dock.test and powered(dock) and SL.catching(dock) then
           rates = rates or rates_at(platform)
           local total, can, min = 0, size_rank(dock.size), SL.dock_setting(dock).min
           for name, p in pairs(rates) do
@@ -454,6 +481,117 @@ function SL.tick()
 end
 
 ------------------------------------------------------------------------------------------------
+-- Test buildings (map editor only; S.SLINGER_TEST)
+-- The test grappler is a dock by itself (over the middle of its reach), always holding the asteroid
+-- chosen in its window: the weapon drops it and leaves it held. Asked for the asteroids nothing
+-- rolls: it needs no power and takes no settings. A test asteroid placed near a dock is caught there
+-- and then (the dock empty and holding its size; no roll, power or settings asked).
+------------------------------------------------------------------------------------------------
+-- The asteroids a test grappler can hold, smallest size first: { name, ... } (asked once a session).
+local test_list
+function SL.test_choices()
+  if test_list then return test_list end
+  test_list = {}
+  for name, p in pairs(prototypes.entity) do
+    if p.type == "asteroid" and size_of(name) then test_list[#test_list + 1] = name end
+  end
+  table.sort(test_list, function(a, b)
+    local ra, rb = size_rank(size_of(a)), size_rank(size_of(b))
+    if ra ~= rb then return ra < rb end
+    return a < b
+  end)
+  return test_list
+end
+
+-- What a test grappler holds: its choice, or the default, or the first there is (a mod gone).
+function SL.test_asteroid(unit)
+  local st = storage.slinger
+  local t = st and st.tests[unit]
+  local name = t and t.asteroid
+  if name and size_of(name) then return name end
+  if size_of(S.SLINGER_TEST.asteroid) then return S.SLINGER_TEST.asteroid end
+  return SL.test_choices()[1]
+end
+
+-- The docks of the test grapplers on a surface (gone: one being removed), each holding its asteroid
+-- (drawn again only when it changed).
+test_docks = function(surface, gone)
+  local st = storage.slinger
+  local out = {}
+  for unit, t in pairs(st.tests) do
+    local e = t.entity
+    if not (e and e.valid) then
+      if t.held then kill(t.held.render) end
+      st.tests[unit] = nil
+    elseif e.surface == surface and e ~= gone then
+      local box = SL.reach_box(e.position, e.direction, 0)
+      local center = { x = (box[1] + box[3]) / 2, y = (box[2] + box[4]) / 2 }
+      local name = SL.test_asteroid(unit)
+      if name then
+        local h = t.held
+        if not (h and h.asteroid == name and h.render and h.render.valid
+          and h.position.x == center.x and h.position.y == center.y) then
+          if h then kill(h.render) end
+          h = { position = center, size = size_of(name), asteroid = name, force = e.force.index, test = true }
+          h.render = rendering.draw_sprite({
+            sprite = S.HELD_SPRITE .. name, target = center, surface = surface, render_layer = "object",
+            orientation = math.random(),
+          })
+          t.held = h
+        end
+        out[#out + 1] = { center = center, size = h.size, side = 0, members = { e }, box = box, held = h, test = true }
+      end
+    end
+  end
+  return out
+end
+
+-- A test grappler's asteroid chosen (its window, a copy or a blueprint).
+function SL.set_test(entity, asteroid)
+  if not (entity and entity.valid and entity.name == S.INF_GRAPPLER) then return end
+  local t = storage.slinger.tests[entity.unit_number]
+  if not t then return end
+  if type(asteroid) == "string" and size_of(asteroid) then t.asteroid = asteroid end
+  SL.refresh(entity.surface)
+end
+
+-- How far a position is from a dock's square (0 inside it).
+local function box_distance(b, p)
+  local dx = math.max(b[1] - p.x, 0, p.x - b[3])
+  local dy = math.max(b[2] - p.y, 0, p.y - b[4])
+  return math.sqrt(dx * dx + dy * dy)
+end
+
+-- (pure, for the tests) The nearest dock within reach that is empty and holds this size, or nil.
+function SL.test_dock(docks, position, size)
+  local best, best_d
+  for _, dock in ipairs(docks or {}) do
+    if not dock.test and not dock.held and size_rank(dock.size) >= size_rank(size) then
+      local d = box_distance(dock.box, position)
+      if d <= S.SLINGER_TEST.catch_distance and (not best_d or d < best_d) then best, best_d = dock, d end
+    end
+  end
+  return best
+end
+
+-- A test asteroid placed: caught by the nearest dock that can, or taken away with a word why.
+function SL.test_asteroid_placed(entity, player)
+  if not (entity and entity.valid) then return end
+  local name = entity.name:sub(#S.TEST_ASTEROID + 1)
+  local surface, position = entity.surface, entity.position
+  entity.destroy()
+  local size = size_of(name)
+  local platform = surface.platform
+  local dock = size and platform and SL.test_dock(storage.slinger.docks[surface.index], position, size)
+  if dock then
+    hold(surface, dock, name, platform.force)
+  else
+    local msg = { "iosys-msg.slinger-test-no-dock", "[entity=" .. name .. "]" }
+    if player then player.print(msg) elseif platform then platform.force.print(msg) end
+  end
+end
+
+------------------------------------------------------------------------------------------------
 -- The weapon (scripts/weapons.lua: kind "direct")
 ------------------------------------------------------------------------------------------------
 -- The asteroids of a size held over a planet by the force: { { surface index, held, dock }, ... }.
@@ -470,7 +608,11 @@ local function held_over(force, planet, size)
       end
     end
   end
-  return out
+  -- (the test grapplers' last: a real dock's asteroid is dropped first)
+  local real, test = {}, {}
+  for _, o in ipairs(out) do if o.dock.test then test[#test + 1] = o else real[#real + 1] = o end end
+  for _, o in ipairs(test) do real[#real + 1] = o end
+  return real
 end
 SL.held_over = held_over
 
@@ -492,7 +634,10 @@ end
 
 function SD.ready_count(force, planet, shot)
   local a = S.AMMO[shot]
-  return #held_over(force, planet, a and a.asteroid)
+  local list = held_over(force, planet, a and a.asteroid)
+  -- (a test grappler holds it again as soon as it is dropped: endless)
+  if list[1] and list[#list].dock.test then return S.INF_SHOTS end
+  return #list
 end
 
 -- The HUD camera: the docks over the planet, ready when they hold the size chosen.
@@ -522,12 +667,15 @@ function SD.on_point(player, surface, planet, target, shot)
   if not list[1] then return { "iosys-msg.slinger-none", SD.size_name(shot) } end
   local pick = list[1]
   local h = pick.held
-  pick.dock.held = nil
-  local st = storage.slinger
-  local mine = st.held[pick.si] or {}
-  for i = #mine, 1, -1 do if mine[i] == h then table.remove(mine, i) end end
-  if not mine[1] then st.held[pick.si] = nil end
-  drop_held(h)
+  -- (a test grappler's stays: it holds it again at once)
+  if not pick.dock.test then
+    pick.dock.held = nil
+    local st = storage.slinger
+    local mine = st.held[pick.si] or {}
+    for i = #mine, 1, -1 do if mine[i] == h then table.remove(mine, i) end end
+    if not mine[1] then st.held[pick.si] = nil end
+    drop_held(h)
+  end
   local strike = {
     kind = "kinetic",
     weapon = "slinger",

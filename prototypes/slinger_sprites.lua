@@ -29,6 +29,34 @@ for name, a in pairs(data.raw.asteroid or {}) do
         scale = tex.scale or 0.5,
         flags = { "no-crop" },
       }
+      -- the test asteroid (map editor only, scripts/slinger.lua "Test buildings"): this picture,
+      -- placeable over empty space, caught by a dock near it when placed
+      local r = radius_of(a.collision_box)
+      local icons = a.icons or (a.icon and { { icon = a.icon, icon_size = a.icon_size or 64 } }) or nil
+      local test = S.TEST_ASTEROID .. name
+      sprites[#sprites + 1] = {
+        type = "simple-entity",
+        name = test,
+        icons = icons,
+        flags = { "placeable-neutral", "not-on-map" },
+        hidden = true,
+        hidden_in_factoriopedia = true,
+        collision_mask = { layers = {} },
+        collision_box = { { -r, -r }, { r, r } },
+        selection_box = { { -r, -r }, { r, r } },
+        render_layer = "object",
+        picture = { filename = tex.filename, size = tex.size, width = tex.width, height = tex.height, scale = tex.scale or 0.5 },
+        localised_name = { "entity-name.iosys-test-asteroid", { "entity-name." .. name } },
+        localised_description = { "entity-description.iosys-test-asteroid" },
+      }
+      if icons then
+        sprites[#sprites + 1] = {
+          type = "item", name = test, icons = icons, hidden = true, hidden_in_factoriopedia = true,
+          subgroup = "other", order = "z[iosys-test]-z[test]-e[asteroid]-" .. name, place_result = test,
+          stack_size = 50, auto_recycle = false,
+          localised_name = { "entity-name.iosys-test-asteroid", { "entity-name." .. name } },
+        }
+      end
     end
   end
 end
