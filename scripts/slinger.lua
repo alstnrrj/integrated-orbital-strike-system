@@ -825,7 +825,7 @@ local function paint_one(e, state, dock, tick)
   end
   local color = C.look.lamp[state]
   if not look then
-    look = { dir = dir, state = state, lower = {} }
+    look = { dir = dir, state = state, lower = {}, socket = true }
     look.lamp = rendering.draw_sprite({
       sprite = S.GRAPPLER_LAMP .. dir, target = e, surface = e.surface, tint = color,
       render_layer = "higher-object-under",
@@ -833,11 +833,19 @@ local function paint_one(e, state, dock, tick)
     if dir ~= "north" then
       look.lower[1] = rendering.draw_sprite({ sprite = S.GRAPPLER_LOWER .. "bottom-" .. dir, target = e,
         surface = e.surface, render_layer = "under-tiles" })
+      -- (the arm's socket under the floor tiles too, over the bottom: as the collector's, hidden where
+      -- it reaches over the platform's floor; user, 2026-12-07)
       look.lower[2] = rendering.draw_sprite({ sprite = S.GRAPPLER_LOWER .. "middle-" .. dir, target = e,
-        surface = e.surface, render_layer = "lower-object" })
+        surface = e.surface, render_layer = "under-tiles" })
     end
     st.looks[e.unit_number] = look
-  elseif look.state ~= state then
+  elseif not look.socket then
+    -- (one drawn before 2026-12-07 had its socket over the floor tiles: under them now, once)
+    local m = look.lower[2]
+    if m and m.valid then m.render_layer = "under-tiles" end
+    look.socket = true
+  end
+  if look.state ~= state then
     look.lamp.color = color
     look.state = state
   end
