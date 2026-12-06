@@ -1,7 +1,8 @@
 -- Asteroid Slinger: the panel beside an asteroid grappler's window (step 4, docs/asteroid-slinger.md):
--- its dock (or why there is none), catching on or off, the smallest size caught (the same for the
--- whole dock, scripts/slinger.lua "Settings"), and what the dock holds. The wires are the game's own
--- (its enable condition, in the game's window). Made when the window opens, filled again when
+-- its dock (or why there is none), the sizes caught (a box each) and the kinds (slots of asteroid
+-- chunks, as the collector's filter; none: every kind), the same for the whole dock
+-- (scripts/slinger.lua "Settings"), and what the dock holds. Stopping it is the game's own (its
+-- enable condition, in the game's window). Made when the window opens, filled again when
 -- something of its platform's docks changes (SL.on_changed): nothing runs otherwise.
 local S = require("shared")
 local SL = require("scripts.slinger")
@@ -25,20 +26,10 @@ local function grappler_of(player, element)
   return nil
 end
 
--- The sizes to choose from: medium up, big up, and huge only once researched (or chosen already).
-local function choices(force, min)
-  local list = { "medium", "big" }
-  if SL.max_size(force) == "huge" or min == "huge" then list[#list + 1] = "huge" end
-  return list
-end
-
-handlers.switch = function(e)
-  local player = game.get_player(e.player_index)
-  local g = player and grappler_of(player, e.element)
-  if not g then return end
-  local s = SL.setting(g.unit_number)
-  s.on = e.element.switch_state == "right"
-  SL.set(g, s)
+-- The largest size its dock holds (rank; no dock: what the force can).
+local function can_of(entity, dock)
+  if dock then return SL.size_rank(dock.size) end
+  return SL.size_rank(SL.max_size(entity.force))
 end
 
 handlers.discard = function(e)
@@ -52,28 +43,53 @@ handlers.size = function(e)
   local g = player and grappler_of(player, e.element)
   if not g then return end
   local s = SL.setting(g.unit_number)
-  local list = choices(g.force, s.min)
-  s.min = list[e.element.selected_index] or s.min
+  s.sizes[e.element.tags.size] = e.element.state
+  SL.set(g, s)
+end
+
+-- A kind put in or taken out of a slot: the kinds of all its slots (one not to be chosen, or chosen
+-- twice, taken out again).
+handlers.kind = function(e)
+  local player = game.get_player(e.player_index)
+  local g = player and grappler_of(player, e.element)
+  if not g then return end
+  local ok = {}
+  for _, k in ipairs(SL.kind_choices()) do ok[k] = true end
+  local kinds, seen = {}, {}
+  for _, slot in ipairs(e.element.parent.children) do
+    local k = slot.elem_value
+    if k and (not ok[k] or seen[k]) then slot.elem_value = nil
+    elseif k then
+      seen[k] = true
+      kinds[#kinds + 1] = k
+    end
+  end
+  local s = SL.setting(g.unit_number)
+  s.kinds = kinds
   SL.set(g, s)
 end
 
 -- What it shows, filled again on any change.
 local function fill(frame, entity)
   local box = frame.inner and frame.inner.box
-  if not (box and box.heldrow) then return end -- (a panel of an older version: made again when opened)
+  if not (box and box.sizes and box.kinds) then return end -- (a panel of an older version: made again when opened)
   local dock = SL.dock_of(entity)
   frame.inner.bar.dock.caption = dock and dock.box and SL.dock_caption(dock)
     or { "iosys-gui.grappler-no-dock" }
   local s = SL.setting(entity.unit_number)
-  box.catch.switch.switch_state = s.on and "right" or "left"
-  local list = choices(entity.force, s.min)
-  local items, selected = {}, 1
-  for i, size in ipairs(list) do
-    items[i] = { "iosys-gui.grappler-min-" .. size }
-    if size == s.min then selected = i end
+  local can, any = can_of(entity, dock), false
+  for _, b in ipairs(box.sizes.children) do
+    local size = b.tags and b.tags.size
+    if size then
+      b.state = s.sizes[size] == true
+      b.enabled = SL.size_rank(size) <= can
+      b.tooltip = b.enabled and { "iosys-gui.grappler-min-tip" } or { "iosys-gui.grappler-size-cant" }
+      any = any or (b.state and b.enabled)
+    end
   end
-  box.size.choose.items = items
-  box.size.choose.selected_index = selected
+  box.nosize.visible = not any
+  local slots = box.kinds.slots.children
+  for i, slot in ipairs(slots) do slot.elem_value = s.kinds[i] end
   local h = dock and dock.held
   box.heldrow.held.caption = h and { "iosys-gui.grappler-held", "[entity=" .. h.asteroid .. "]", { "entity-name." .. h.asteroid } }
     or { "iosys-gui.grappler-held-none" }
@@ -97,25 +113,35 @@ function SG.open_panel(player, entity)
   local box = inner.add({ type = "flow", name = "box", direction = "vertical" })
   box.style.padding = { 8, 12, 10, 12 }
   box.style.vertical_spacing = 8
-  local catch = box.add({ type = "flow", name = "catch", direction = "horizontal" })
-  catch.style.vertical_align = "center"
-  catch.style.horizontal_spacing = 8
-  catch.add({ type = "label", caption = { "iosys-gui.grappler-catch" }, tooltip = { "iosys-gui.grappler-catch-tip" } })
-  flib_gui.add(catch, {
-    type = "switch", name = "switch", allow_none_state = false,
-    left_label_caption = { "iosys-gui.grappler-off" }, right_label_caption = { "iosys-gui.grappler-on" },
-    tooltip = { "iosys-gui.grappler-catch-tip" }, tags = { unit = unit },
-    handler = { [defines.events.on_gui_switch_state_changed] = handlers.switch },
-  })
-  local size = box.add({ type = "flow", name = "size", direction = "horizontal" })
-  size.style.vertical_align = "center"
-  size.style.horizontal_spacing = 8
-  size.add({ type = "label", caption = { "iosys-gui.grappler-min" }, tooltip = { "iosys-gui.grappler-min-tip" } })
-  flib_gui.add(size, {
-    type = "drop-down", name = "choose", items = { "" }, selected_index = 1, tags = { unit = unit },
-    tooltip = { "iosys-gui.grappler-min-tip" }, style_mods = { width = 140 },
-    handler = { [defines.events.on_gui_selection_state_changed] = handlers.size },
-  })
+  local sizes = box.add({ type = "flow", name = "sizes", direction = "horizontal" })
+  sizes.style.vertical_align = "center"
+  sizes.style.horizontal_spacing = 8
+  local label = sizes.add({ type = "label", caption = { "iosys-gui.grappler-min" }, tooltip = { "iosys-gui.grappler-min-tip" } })
+  label.style.width = 70
+  for _, size in ipairs(S.SLINGER.sizes) do
+    flib_gui.add(sizes, {
+      type = "checkbox", state = true, caption = { "iosys-gui.slinger-size-" .. size }, tags = { unit = unit, size = size },
+      handler = { [defines.events.on_gui_checked_state_changed] = handlers.size },
+    })
+  end
+  local nosize = box.add({ type = "label", name = "nosize", caption = { "iosys-gui.grappler-size-none" } })
+  nosize.style.font_color = { 1, 0.4, 0.3 }
+  local kinds = box.add({ type = "flow", name = "kinds", direction = "horizontal" })
+  kinds.style.vertical_align = "center"
+  kinds.style.horizontal_spacing = 8
+  label = kinds.add({ type = "label", caption = { "", { "iosys-gui.grappler-kinds" }, " [img=info]" },
+    tooltip = { "iosys-gui.grappler-kinds-tip" } })
+  label.style.width = 70
+  local slots = kinds.add({ type = "flow", name = "slots", direction = "horizontal" })
+  slots.style.horizontal_spacing = 0
+  for _ = 1, #SL.kind_choices() do
+    flib_gui.add(slots, {
+      type = "choose-elem-button", elem_type = "asteroid-chunk", style = "slot_button", tags = { unit = unit },
+      elem_filters = { { filter = "is-parameter", invert = true } },
+      handler = { [defines.events.on_gui_elem_changed] = handlers.kind },
+    })
+  end
+  kinds.visible = SL.kind_choices()[1] ~= nil
   local heldrow = box.add({ type = "flow", name = "heldrow", direction = "horizontal" })
   heldrow.style.vertical_align = "center"
   heldrow.style.horizontal_spacing = 8

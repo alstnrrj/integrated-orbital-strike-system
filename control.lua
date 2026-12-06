@@ -109,7 +109,7 @@ RS.on_rocks = SL.leave_rocks
 PA.grappler_get = function(entity)
   if entity.name == S.INF_GRAPPLER then return { kind = "grappler-test", asteroid = SL.test_asteroid(entity.unit_number) } end
   local s = SL.setting(entity.unit_number)
-  return { kind = "grappler", on = s.on, min = s.min }
+  return { kind = "grappler", sizes = s.sizes, kinds = s.kinds }
 end
 PA.grappler_set = function(entity, s)
   if entity.name == S.INF_GRAPPLER then

@@ -16,7 +16,7 @@
 --     to the core's own most by the storm itself, scripts/storm.lua)
 --   C.H.E.L.I.O.S. photon condenser: the wires of its activity signal, its second sun's switch and
 --     wires, its plant growth's switch, strength and wires
---   Asteroid Slinger grappler: catching on or off and the smallest size (its whole dock's); the test
+--   Asteroid Slinger grappler: the sizes and kinds it catches (its whole dock's); the test
 --     grappler: the asteroid it holds (kind "grappler-test", to another test grappler only)
 --   the test buildings (map editor): what is set in their windows (s.test), from one test building
 --     to another only: the test dropper's rod (s.test_ammo), its quality, shots and cooldown; the
@@ -93,7 +93,7 @@ end
 -- Its settings as a plain table ({ kind = ..., ... }), or nil.
 function P.settings_of(entity)
   if not (entity and entity.valid) then return nil end
-  -- (the Asteroid Slinger's grappler: catching on or off, the smallest size; set by control.lua)
+  -- (the Asteroid Slinger's grappler: the sizes and kinds it catches; set by control.lua)
   if S.is_grappler(entity.name) then return entity.unit_number and P.grappler_get and P.grappler_get(entity) or nil end
   local kind, rec = record_of(entity)
   if kind == "bombarder" then

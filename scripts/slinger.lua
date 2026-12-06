@@ -21,9 +21,9 @@
 --   drops = { [surface index] = { { position, asteroid, look, size, start, o0, render, dock }, ... } },
 --     (look: which of its round pictures, S.SLINGER_LOOKS; nil: its only one)
 --     (being caught and being let go: drawn moving every tick, SL.animate; 5단계 3, 5)
---   settings = { [unit_number] = { on, min } },  (nil: on, from medium; see "Settings")
+--   settings = { [unit_number] = { sizes, kinds } },  (nil: every size and kind; see "Settings")
 --   tests = { [unit_number] = { entity, asteroid, held } },  (test grapplers; see "Test buildings")
---   looks = { [unit_number] = { dir, lamp, state, lower = { render, ... } } },  (see "Its look")
+--   looks = { [unit_number] = { dir, lamp, state, lower = { render, ... }, work } },  (see "Its look")
 -- }
 -- (held: also texts, its Alt-mode lines over it)
 local S = require("shared")
@@ -339,19 +339,60 @@ function SL.forget_surface(si)
 end
 
 ------------------------------------------------------------------------------------------------
--- Settings (step 4): catching on or off and the smallest size caught, the same in every grappler
--- of a dock (scripts/slinger_gui.lua, copied and in blueprints by scripts/paste.lua). Kept by
--- grappler (storage.slinger.settings[unit], nil: the default); a dock takes its first built's
--- (the lowest unit number), so one built into a dock takes the dock's.
+-- Settings (step 4; 2026-12-07): the sizes caught (any of them) and the kinds (asteroid chunks; none
+-- chosen: every kind), the same in every grappler of a dock (scripts/slinger_gui.lua, copied and in
+-- blueprints by scripts/paste.lua). Stopping it is the game's enable condition (its wires). Kept by
+-- grappler (storage.slinger.settings[unit], nil: the default); a dock takes its first built's (the
+-- lowest unit number), so one built into a dock takes the dock's.
+-- (Before: { on, min }: on is gone, min -- the smallest size caught -- read as the sizes from it up.)
 ------------------------------------------------------------------------------------------------
-local DEFAULT = { on = true, min = "medium" }
+-- The kind of an asteroid: the chunk of its name ("big-metallic-asteroid": "metallic-asteroid-chunk"),
+-- or false when there is none (caught only when no kind is chosen). Asked once each.
+local kind_cache = {}
+local SIZE_WORDS = { "small-", "medium-", "big-", "huge-" }
+local function kind_of(name)
+  local v = kind_cache[name]
+  if v == nil then
+    v = false
+    local mid = name
+    for _, w in ipairs(SIZE_WORDS) do
+      if mid:sub(1, #w) == w then mid = mid:sub(#w + 1); break end
+    end
+    mid = mid:gsub("%-asteroid$", "")
+    local chunk = mid .. "-asteroid-chunk"
+    local chunks = prototypes.asteroid_chunk
+    if mid ~= name and chunks and chunks[chunk] then v = chunk end
+    kind_cache[name] = v
+  end
+  return v or nil
+end
+SL.kind_of = kind_of
 
--- A setting given (from a window, a copy or a blueprint) made sound: { on, min }.
+-- A setting given (from a window, a copy, a blueprint or an older version) made sound:
+-- { sizes = { [size] = true/false }, kinds = { chunk name, ... } }.
 function SL.sound(s)
   s = type(s) == "table" and s or {}
-  local min = DEFAULT.min
-  for _, size in ipairs(C.sizes) do if s.min == size then min = size end end
-  return { on = s.on ~= false, min = min }
+  local sizes = {}
+  local from
+  for i, size in ipairs(C.sizes) do if s.min == size then from = i end end
+  for i, size in ipairs(C.sizes) do
+    if type(s.sizes) == "table" then sizes[size] = s.sizes[size] == true
+    else sizes[size] = i >= (from or 1) end
+  end
+  local kinds, seen = {}, {}
+  local chunks = prototypes and prototypes.asteroid_chunk
+  for _, k in ipairs(type(s.kinds) == "table" and s.kinds or {}) do
+    if type(k) == "string" and not seen[k] and (not chunks or chunks[k]) then
+      seen[k] = true
+      kinds[#kinds + 1] = k
+    end
+  end
+  return { sizes = sizes, kinds = kinds }
+end
+
+local function is_default(s)
+  for _, size in ipairs(C.sizes) do if not s.sizes[size] then return false end end
+  return not s.kinds[1]
 end
 
 function SL.setting(unit)
@@ -362,7 +403,7 @@ end
 local function put(unit, s)
   local st = storage.slinger
   st.settings = st.settings or {}
-  st.settings[unit] = (s.on and s.min == DEFAULT.min) and nil or { on = s.on, min = s.min }
+  st.settings[unit] = not is_default(s) and SL.sound(s) or nil
 end
 
 -- The dock a grappler is in, or nil.
@@ -408,23 +449,26 @@ function SL.set(entity, s)
   if SL.on_changed then SL.on_changed(entity.surface_index) end
 end
 
--- Whether a dock catches now: switched on, and none of its grapplers stopped by its wires (the
--- game's enable condition).
+-- Whether a dock catches now: none of its grapplers stopped by its wires (the game's enable
+-- condition).
 function SL.catching(dock)
   local STOPPED = defines.entity_status.disabled_by_control_behavior
-  if not SL.dock_setting(dock).on then return false end
   for _, e in ipairs(dock.members) do
     if e.valid and e.status == STOPPED then return false end
   end
   return true
 end
 
--- Whether a dock holding up to size rank `can`, set to catch from `min` up, catches this size.
--- (Pure, for the tests.)
-function SL.catches(size, can, min)
+-- Whether a dock holding up to size rank `can`, set to `s` (SL.sound), catches an asteroid of this
+-- size and kind (its chunk, or nil). (Pure, for the tests.)
+function SL.catches(size, can, s, kind)
   local r = size_rank(size)
-  return r > 0 and r <= can and r >= size_rank(min)
+  if not (r > 0 and r <= can and s.sizes[size]) then return false end
+  if not s.kinds[1] then return true end
+  for _, k in ipairs(s.kinds) do if k == kind then return true end end
+  return false
 end
+SL.size_rank = size_rank
 
 ------------------------------------------------------------------------------------------------
 -- Asteroids coming by
@@ -443,6 +487,29 @@ local function size_of(name)
   return v or nil
 end
 SL.size_of = size_of
+
+-- The kinds a grappler can be set to catch: the chunks of the asteroids a dock holds (every mod's),
+-- in the game's order. Asked once.
+local kind_list
+function SL.kind_choices()
+  if kind_list then return kind_list end
+  local seen = {}
+  kind_list = {}
+  for name in pairs(prototypes.get_entity_filtered({ { filter = "type", type = "asteroid" } })) do
+    local k = size_of(name) and kind_of(name)
+    if k and not seen[k] then
+      seen[k] = true
+      kind_list[#kind_list + 1] = k
+    end
+  end
+  local chunks = prototypes.asteroid_chunk
+  table.sort(kind_list, function(a, b)
+    local oa, ob = chunks[a].order or "", chunks[b].order or ""
+    if oa ~= ob then return oa < ob end
+    return a < b
+  end)
+  return kind_list
+end
 
 -- An asteroid's looks (2026-12-07): its round pictures with the light baked in, if it has any
 -- (S.SLINGER_LOOKS: keys of slinger_shapes.lua), and the outline of each, for the arms.
@@ -548,7 +615,7 @@ end
 
 ------------------------------------------------------------------------------------------------
 -- Its look (5단계 1-4): the status lamp of each grappler in its dock's state (the collector's colours,
--- S.SLINGER.look.lamp): holding an asteroid, ready to catch (power, switched on, no wire stopping it)
+-- S.SLINGER.look.lamp): holding an asteroid, ready to catch (power, no wire stopping it)
 -- or not; the collector's two lower parts (prototypes/slinger.lua); and over each asteroid held, two
 -- lines in Alt mode: ready, and which asteroid. Drawn again only when something changed: a grappler
 -- built, removed or turned, a setting, an asteroid caught or dropped, and every roll (power, wires).
@@ -719,6 +786,7 @@ function SL.forget_look(unit)
   local look = st and st.looks and st.looks[unit]
   if not look then return end
   kill(look.lamp)
+  kill(look.work)
   for _, r in pairs(look.lower or {}) do kill(r) end
   kill_arm(look.arm)
   st.looks[unit] = nil
@@ -750,6 +818,18 @@ local function paint_one(e, state, dock, tick)
   elseif look.state ~= state then
     look.lamp.color = color
     look.state = state
+  end
+  -- its works moving while its dock catches, or lets go until its arms are back (2026-12-07, user):
+  -- over its still body, under its lamp
+  local c, d = dock and dock.catch, dock and dock.drop
+  local busy = (c and not c.lost) or (d and tick - d.start < DR.open + DR.retract[2])
+  if busy and not (look.work and look.work.valid) then
+    look.work = rendering.draw_animation({ animation = S.GRAPPLER_WORK .. dir, target = e, surface = e.surface,
+      render_layer = "higher-object-under", animation_speed = C.work_speed })
+    if look.lamp.bring_to_front then look.lamp.bring_to_front() end
+  elseif not busy and look.work then
+    kill(look.work)
+    look.work = nil
   end
   draw_arm(look, e, dock, tick)
 end
@@ -912,6 +992,19 @@ function SL.animating()
   return st ~= nil and (next(st.catches or {}) ~= nil or next(st.drops or {}) ~= nil)
 end
 
+-- The sounds of a catch, each once as it comes (S.SLINGER.catch): its arms shooting out, the grab,
+-- its arms coming back.
+local CATCH_SOUNDS = { "extend", "grab", "retract" }
+local function catch_sounds(surface, c, tick)
+  local n = c.sounds or 0
+  if n >= #CATCH_SOUNDS then return end
+  local at = ({ math.max(0, c.ta - CA.reach), c.ta + CA.close, c.ta + CA.close + CA.retract_sound })[n + 1]
+  if tick - c.start < at then return end
+  c.sounds = n + 1
+  surface.play_sound({ path = S.GRAPPLER_SOUND .. CATCH_SOUNDS[n + 1], position = c.center })
+end
+SL.catch_sounds = catch_sounds
+
 -- Every tick while any asteroid is being caught or let go: those, and the arms and lamps of their docks.
 function SL.animate(tick)
   local st = storage.slinger
@@ -921,6 +1014,7 @@ function SL.animate(tick)
     for i = #list, 1, -1 do
       local c = list[i]
       show_catch(c, tick)
+      if surface and not c.lost then catch_sounds(surface, c, tick) end
       if not surface or (c.lost and tick - c.lost >= CA.lost) then
         kill(c.render)
         table.remove(list, i)
@@ -959,7 +1053,7 @@ function SL.animate(tick)
 end
 
 -- Every S.SLINGER.roll_ticks: each empty dock with power, catching, rolls for an asteroid of the
--- sizes it holds and is set to catch.
+-- sizes it holds and is set to catch, of the kinds it is set to.
 function SL.tick()
   local st = storage.slinger
   if not (st and next(st.docks)) then return end
@@ -971,15 +1065,15 @@ function SL.tick()
       for _, dock in ipairs(docks) do
         if not dock.held and not dock.catch and not dock.drop and not dock.test and powered(dock) and SL.catching(dock) then
           rates = rates or rates_at(platform)
-          local total, can, min = 0, size_rank(dock.size), SL.dock_setting(dock).min
+          local total, can, s = 0, size_rank(dock.size), SL.dock_setting(dock)
           for name, p in pairs(rates) do
-            if SL.catches(size_of(name), can, min) then total = total + p end
+            if SL.catches(size_of(name), can, s, kind_of(name)) then total = total + p end
           end
           local chance = math.min(C.max_chance, total * C.chance_mult)
           if total > 0 and math.random() < chance then
             local pick = math.random() * total
             for name, p in pairs(rates) do
-              if SL.catches(size_of(name), can, min) then
+              if SL.catches(size_of(name), can, s, kind_of(name)) then
                 pick = pick - p
                 if pick <= 0 then start_catch(surface, dock, name, platform.force, game.tick); break end
               end

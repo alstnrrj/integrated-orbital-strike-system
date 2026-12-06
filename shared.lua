@@ -636,6 +636,8 @@ S.SLINGER = {
     plate = { 0.36, 0.4, 0.6 },
     lamp = { ready = { 0, 1, 0 }, holding = { 1, 0.5, 0 }, off = { 0.7, 0, 0 } },
   },
+  -- its works (16 pictures) moving while its dock catches or lets go: pictures a tick
+  work_speed = 0.5,
   -- Its arm (5단계 2, tools/grappler_arm_preview.py): the collector's hand, its top and links in tungsten
   -- colour, straight from root (tiles in front of its middle, under the body) to the hand; resting
   -- just out of its front (rest), holding on the asteroid's edge (its radius by size, + grip). Links
@@ -658,6 +660,9 @@ S.SLINGER = {
   -- A dock gone while catching: it fades over lost.
   catch = { speed = 1.2 / 60, ahead = 6, contact = 1, fade_in = 60, spin = 0,
     reach = 48, close = 16, pull = 150, spin_stop = 48, lost = 60,
+    -- its sounds: the arms shooting out as they start, the grab as the hands have closed, the arms
+    -- coming back retract_sound ticks after that
+    retract_sound = 10,
     start = -7, rise_from = -2.5, rise_to = 2, side_x = 0.45, dim = 0.3, small = 0.85 },
   -- Letting go (5단계 5, tools/grappler_drop_gif.py): the hands open over open; then it sinks over sink,
   -- faster and faster, to small of its size and dark of its brightness, fading over its last part
@@ -668,6 +673,8 @@ S.SLINGER = {
 }
 S.GRAPPLER_LAMP = "iosys-grappler-lamp-"          -- + direction name
 S.GRAPPLER_LOWER = "iosys-grappler-"              -- + "bottom-" / "middle-" + direction name (not north)
+S.GRAPPLER_WORK = "iosys-grappler-work-"          -- + direction name: its works moving (catching, letting go)
+S.GRAPPLER_SOUND = "iosys-grappler-sound-"        -- + "extend" / "grab" / "retract" (catching)
 S.GRAPPLER_ARM = "iosys-grappler-arm-"            -- + "hand" / "hand-top" (32 ways x 5 frames) / "link" (64 ways)
 S.ASTEROID_PIECE = "iosys-asteroid-piece-"         -- + material: a piece of the rock flying out where it lands
 S.ASTEROID_ROCK = "iosys-asteroid-rock-"            -- + kind .. "-" .. chunk (or "none"): a rock left

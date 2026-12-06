@@ -46,6 +46,29 @@ local function painted(animation)
   return a
 end
 
+-- Its body (2026-12-07, user): still, its works on their first picture; they move only while its dock
+-- catches or lets go, drawn over it by the script from S.GRAPPLER_WORK (below: the same layers, no
+-- shadow, the works moving). (The collector's works are each way's second layer.)
+local BODY = enlarge(painted(pictures.animation))
+local function still(animation)
+  local a = table.deepcopy(animation)
+  for _, way in pairs(a) do
+    local works = way.layers[2]
+    works.frame_count, works.repeat_count, works.animation_speed = 1, 16, nil
+  end
+  return a
+end
+local function working(dir)
+  local layers = {}
+  for _, layer in ipairs(table.deepcopy(BODY[dir].layers)) do
+    if not layer.draw_as_shadow then
+      layer.animation_speed = 1
+      layers[#layers + 1] = layer
+    end
+  end
+  return { type = "animation", name = S.GRAPPLER_WORK .. dir, layers = layers }
+end
+
 -- The collector's circuit connectors, moved out with its picture (their sprites kept their size).
 local function v_scale(v)
   if type(v) ~= "table" then return v end
@@ -118,7 +141,7 @@ local grappler = {
   energy_usage = tostring(C.power) .. "W",
   fluid_boxes = { { production_type = "input", volume = 1, pipe_connections = no_pipe } },
   fluid_boxes_off_when_no_fluid_recipe = false,
-  graphics_set = { animation = enlarge(painted(pictures.animation)) },
+  graphics_set = { animation = still(BODY) },
   radius_visualisation_specification = reach_spec,
   -- (wires: the game's enable condition stops it catching, scripts/slinger.lua; step 4)
   circuit_wire_max_distance = collector and collector.circuit_wire_max_distance or 9,
@@ -175,6 +198,21 @@ for _, a in ipairs({ { "hand", "head", 108, 84, -12, 160, 5 }, { "hand-top", "he
   }
 end
 data:extend(looks)
+
+-- Its works moving, drawn over it while its dock catches or lets go (scripts/slinger.lua).
+data:extend({ working("north"), working("east"), working("south"), working("west") })
+
+-- Catching (2026-12-07, user): the collector's arm shooting out, its chunk going in (louder) as the
+-- hands close, its arm coming back as it reels the asteroid in; played by scripts/slinger.lua.
+local SND = "__space-age__/sound/entity/asteroid-collector/"
+local function sound(name, file, volume)
+  local variations = {}
+  for i = 1, 5 do variations[i] = { filename = SND .. file .. "-" .. i .. ".ogg", volume = volume } end
+  return { type = "sound", name = S.GRAPPLER_SOUND .. name, variations = variations,
+    aggregation = { max_count = 3, remove = true, count_already_playing = true } }
+end
+data:extend({ sound("extend", "arm-extend", 0.7), sound("grab", "asteroid-deposit", 1),
+  sound("retract", "arm-retract", 0.63) })
 
 data:extend({
   { type = "recipe-category", name = S.GRAPPLER_CATEGORY },
