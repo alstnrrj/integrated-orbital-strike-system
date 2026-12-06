@@ -657,12 +657,18 @@ S.SLINGER = {
   -- the top wall (its x toward an open side by side_x of the side), dim and smaller (rise), coming up
   -- from rise_from to rise_to tiles past the top edge of the dock's square, caught there. The arms shoot
   -- out over reach, close over close, reel it in to the middle over pull; it stops turning over spin_stop.
-  -- A dock gone while catching: it fades over lost.
   catch = { speed = 1.2 / 60, ahead = 6, contact = 1, fade_in = 60, spin = 0,
-    reach = 48, close = 16, pull = 150, spin_stop = 48, lost = 60,
+    reach = 48, close = 16, pull = 150, spin_stop = 48,
     -- its sounds: the arms shooting out as they start, the grab as the hands have closed, the arms
     -- coming back retract_sound ticks after that
     retract_sound = 10,
+    -- One not caught (its dock gone or too small, or no longer catching it before its arms shoot
+    -- out; user, 2026-12-07): it goes on down the screen from where it is, from its drift speed
+    -- faster and faster, loose_far tiles over loose_ticks, fading over the last loose_fade; over the
+    -- platform's floor it goes under it (dim and smaller, as one coming up, over under_ticks; the
+    -- floor looked at every loose_check ticks). check: every this many ticks one coming in looks
+    -- whether its dock still catches it.
+    loose_ticks = 300, loose_far = 40, loose_fade = 60, under_ticks = 20, loose_check = 15, check = 15,
     start = -7, rise_from = -2.5, rise_to = 2, side_x = 0.45, dim = 0.3, small = 0.85 },
   -- Letting go (5단계 5, tools/grappler_drop_gif.py): the hands open over open; then it sinks over sink,
   -- faster and faster, to small of its size and dark of its brightness, fading over its last part

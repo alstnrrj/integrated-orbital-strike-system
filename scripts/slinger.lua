@@ -17,7 +17,8 @@
 --   grapplers = { [unit_number] = entity },
 --   docks = { [surface index] = { { center, size, side, members = { entity, ... }, held, marks }, ... } },
 --   held = { [surface index] = { { position, size, asteroid, look, force, render }, ... } },
---   catches = { [surface index] = { { center, asteroid, look, size, force, start, x0, y0, yc, ta, rise, o0, render, dock, lost }, ... } },
+--   catches = { [surface index] = { { center, asteroid, look, size, force, start, x0, y0, yc, ta, rise, o0, render, dock,
+--     forced, lost, lx, ly, lo, la, under }, ... } },  (lost: let loose, going away from lx, ly; SL.let_loose)
 --   drops = { [surface index] = { { position, asteroid, look, size, start, o0, render, dock }, ... } },
 --     (look: which of its round pictures, S.SLINGER_LOOKS; nil: its only one)
 --     (being caught and being let go: drawn moving every tick, SL.animate; 5단계 3, 5)
@@ -246,7 +247,7 @@ function SL.refresh(surface, gone)
           break
         end
       end
-      if not c.dock then c.lost = game.tick end
+      if not c.dock then SL.let_loose(c, game.tick) end
     end
   end
   for _, d in ipairs(st.drops[si] or {}) do
@@ -649,6 +650,12 @@ end
 -- turning), then reeled in to the middle (from its drift speed, faster, then settling), its turning
 -- stopping.
 function SL.catch_at(c, tick)
+  if c.lost then
+    -- let loose: on down the screen from where it was, faster and faster
+    local u = tick - c.lost
+    local accel = 2 * (CA.loose_far - CA.speed * CA.loose_ticks) / (CA.loose_ticks * CA.loose_ticks)
+    return c.lx, c.ly + CA.speed * u + accel * u * u / 2, c.lo, 1
+  end
   local t = tick - c.start
   local x, y, o
   if t <= c.ta then
@@ -892,14 +899,30 @@ end
 
 -- The asteroid being caught drawn where it is now: fading in (from ahead) or coming up from under the
 -- floor (dim and smaller, under the floor tiles until up); fading away if its dock is gone.
-local function show_catch(c, tick)
+local function show_catch(c, tick, surface)
   local r = c.render
   if not (r and r.valid) then return end
   local x, y, o, up = catch_at(c, tick)
   r.target = { x = x, y = y }
   r.orientation = o % 1
+  if c.lost then
+    -- let loose: under the floor once over it, fading at the end
+    local u = tick - c.lost
+    if not c.under and surface and u % CA.loose_check == 0 then
+      local tile = surface.get_tile(math.floor(x), math.floor(y))
+      if tile and tile.valid and not tile.collides_with("empty_space") then c.under = tick end
+    end
+    local a = c.la * math.max(0, math.min(1, (CA.loose_ticks - u) / CA.loose_fade))
+    local w = c.under and math.min(1, (tick - c.under) / CA.under_ticks) or 0
+    local v = (1 - (1 - CA.dim) * w) * a
+    local k = 1 - (1 - CA.small) * w
+    r.color = { v, v, v, a }
+    r.x_scale, r.y_scale = k, k
+    local layer = w > 0 and "under-tiles" or HELD_LAYER
+    if c.layer ~= layer then r.render_layer = layer; c.layer = layer end
+    return
+  end
   local a = c.rise and 1 or math.min(1, (tick - c.start) / CA.fade_in)
-  if c.lost then a = a * math.max(0, 1 - (tick - c.lost) / CA.lost) end
   local v = (c.rise and (CA.dim + (1 - CA.dim) * up) or 1) * a
   r.color = { v, v, v, a }
   local k = c.rise and (CA.small + (1 - CA.small) * up) or 1
@@ -908,12 +931,32 @@ local function show_catch(c, tick)
   if c.layer ~= layer then r.render_layer = layer; c.layer = layer end
 end
 
+-- An asteroid being caught let loose (its dock gone or too small, or no longer catching it): it goes on
+-- from where it is now (SL.catch_at), as bright as it is (one still under the floor: under it).
+function SL.let_loose(c, tick)
+  if c.lost then return end
+  local x, y, o, up = catch_at(c, tick)
+  c.lx, c.ly, c.lo = x, y, o
+  c.la = c.rise and 1 or math.min(1, (tick - c.start) / CA.fade_in)
+  if c.rise and up < 1 then c.under = tick - CA.under_ticks end
+  c.lost = tick
+  local dock = c.dock
+  if dock and dock.catch == c then dock.catch = nil end
+  c.dock = nil
+end
+
+-- Whether a dock would still catch this asteroid now (power, wires, its sizes and kinds).
+local function still_wanted(dock, c)
+  return powered(dock) and SL.catching(dock)
+    and SL.catches(c.size, size_rank(dock.size), SL.dock_setting(dock), kind_of(c.asteroid))
+end
+
 -- An asteroid coming to an empty dock: from the top of the screen, straight in if the dock is open at
 -- the top, else up from under the floor by its top wall (toward an open side).
-local function start_catch(surface, dock, name, force, tick)
+local function start_catch(surface, dock, name, force, tick, forced)
   local cx, cy = dock.center.x, dock.center.y
   local c = { center = { x = cx, y = cy }, asteroid = name, look = SL.pick_look(name), size = size_of(name),
-    force = force.index, start = tick, o0 = 0, dock = dock } -- (not turning: its light is in its picture)
+    force = force.index, start = tick, o0 = 0, dock = dock, forced = forced } -- (not turning: its light is in its picture)
   local top_open, left_open, right_open = open_sides(dock)
   if top_open then
     c.x0 = cx
@@ -1015,9 +1058,16 @@ function SL.animate(tick)
     local surface = game.surfaces[si]
     for i = #list, 1, -1 do
       local c = list[i]
-      show_catch(c, tick)
+      -- (no longer caught by its dock before its arms shoot out: let loose; /iosys-catch's always)
+      local dock = c.dock
+      if not c.lost and not c.forced and dock and (tick - c.start) % CA.check == 0
+        and tick - c.start < c.ta - CA.reach and not still_wanted(dock, c) then
+        SL.let_loose(c, tick)
+        if surface then SL.paint(si) end
+      end
+      show_catch(c, tick, surface)
       if surface and not c.lost then catch_sounds(surface, c, tick) end
-      if not surface or (c.lost and tick - c.lost >= CA.lost) then
+      if not surface or (c.lost and tick - c.lost >= CA.loose_ticks) then
         kill(c.render)
         table.remove(list, i)
       elseif not c.lost and tick - c.start >= c.ta + CA.pull then
@@ -1222,7 +1272,7 @@ function SL.command_catch(player, param)
   local icon = { "", "[entity=" .. name .. "] ", prototypes.entity[name].localised_name }
   if size_rank(size_of(name)) > size_rank(dock.size) then return say("slinger-catch-too-big", icon) end
   if dock.test or dock.held or dock.catch or dock.drop then return say("slinger-catch-busy") end
-  start_catch(surface, dock, name, surface.platform.force, game.tick)
+  start_catch(surface, dock, name, surface.platform.force, game.tick, true) -- (settings not asked)
 end
 
 ------------------------------------------------------------------------------------------------
