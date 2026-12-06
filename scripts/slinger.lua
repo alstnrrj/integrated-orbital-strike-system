@@ -16,13 +16,13 @@
 -- storage.slinger = {
 --   grapplers = { [unit_number] = entity },
 --   docks = { [surface index] = { { center, size, side, members = { entity, ... }, held, marks }, ... } },
---   held = { [surface index] = { { position, size, asteroid, force, render }, ... } },
---   catches = { [surface index] = { { center, asteroid, size, force, start, x0, y0, yc, ta, rise, o0, render, dock, lost }, ... } },
---   drops = { [surface index] = { { position, asteroid, size, start, o0, render, dock }, ... } },
+--   held = { [surface index] = { { position, size, asteroid, look, force, render }, ... } },
+--   catches = { [surface index] = { { center, asteroid, look, size, force, start, x0, y0, yc, ta, rise, o0, render, dock, lost }, ... } },
+--   drops = { [surface index] = { { position, asteroid, look, size, start, o0, render, dock }, ... } },
+--     (look: which of its round pictures, S.SLINGER_LOOKS; nil: its only one)
 --     (being caught and being let go: drawn moving every tick, SL.animate; 5단계 3, 5)
 --   settings = { [unit_number] = { on, min } },  (nil: on, from medium; see "Settings")
 --   tests = { [unit_number] = { entity, asteroid, held } },  (test grapplers; see "Test buildings")
---   drifting = { { entity, asteroid, player }, ... },  (suitable asteroids placed, until caught or gone)
 --   looks = { [unit_number] = { dir, lamp, state, lower = { render, ... } } },  (see "Its look")
 -- }
 -- (held: also texts, its Alt-mode lines over it)
@@ -47,6 +47,7 @@ function SL.init()
   st.looks = st.looks or {}
   st.catches = st.catches or {}
   st.drops = st.drops or {}
+  st.drifting = nil -- (2.3.0 tests: real suitable asteroids drifting in, gone 2026-12-07)
 end
 
 ------------------------------------------------------------------------------------------------
@@ -430,6 +431,36 @@ local function size_of(name)
 end
 SL.size_of = size_of
 
+-- An asteroid's looks (2026-12-07): its round pictures with the light baked in, if it has any
+-- (S.SLINGER_LOOKS: keys of slinger_shapes.lua), and the outline of each, for the arms.
+local SHAPES = require("slinger_shapes")
+local OUTLINE = {}
+for _, v in pairs(SHAPES) do OUTLINE[v.key] = v.edges end
+local looks_cache
+local function looks_of(name)
+  if not looks_cache then
+    local m = prototypes.mod_data and prototypes.mod_data[S.SLINGER_LOOKS]
+    looks_cache = m and m.data or {}
+  end
+  return looks_cache[name]
+end
+-- One of its looks picked for a catch (nil: it has only its one picture).
+function SL.pick_look(name)
+  local l = looks_of(name)
+  return l and l[1] and math.random(#l) or nil
+end
+-- The picture of an asteroid in a look.
+function SL.look_sprite(name, look)
+  return S.HELD_SPRITE .. name .. (look and ("-" .. look) or "")
+end
+local look_sprite = SL.look_sprite
+-- Its outline in a look: the distance to its edge for each of 64 ways (nil: a circle).
+local function outline(name, look)
+  local l = look and looks_of(name)
+  return l and l[look] and OUTLINE[l[look]] or nil
+end
+SL.outline = outline
+
 -- The probability at distance d along a connection's spawn points (in between: by a straight line;
 -- before the first or past the last: that one's).
 function SL.point_rate(points, d)
@@ -478,8 +509,9 @@ end
 
 -- An asteroid caught: held in the middle of the dock (only drawn). render: its picture while it was being
 -- caught (5단계 3), kept; else (the test buildings, the probe) drawn now.
-local function hold(surface, dock, name, force, render)
-  local h = { position = { x = dock.center.x, y = dock.center.y }, size = size_of(name), asteroid = name, force = force.index }
+local function hold(surface, dock, name, force, render, look)
+  if not (render and render.valid) then look = look or SL.pick_look(name) end
+  local h = { position = { x = dock.center.x, y = dock.center.y }, size = size_of(name), asteroid = name, look = look, force = force.index }
   if render and render.valid then
     render.target = h.position
     render.render_layer = HELD_LAYER
@@ -488,8 +520,7 @@ local function hold(surface, dock, name, force, render)
     h.render = render
   else
     h.render = rendering.draw_sprite({
-      sprite = S.HELD_SPRITE .. name, target = h.position, surface = surface, render_layer = HELD_LAYER,
-      orientation = math.random(),
+      sprite = look_sprite(name, look), target = h.position, surface = surface, render_layer = HELD_LAYER,
     })
   end
   dock.held = h
@@ -555,12 +586,22 @@ function SL.catch_at(c, tick)
 end
 local catch_at = SL.catch_at
 
--- The point of an asteroid's edge (at x, y) toward an arm's root.
-local function edge(rx, ry, x, y, size)
+-- (pure, for the tests) How far an outline (n ways, 1 north, clockwise) reaches toward (dx, dy).
+function SL.outline_at(e, dx, dy)
+  local n = #e
+  local a = (math.atan2(dx, -dy) / (2 * math.pi) * n) % n
+  local i = math.floor(a)
+  local f = a - i
+  return e[i % n + 1] * (1 - f) + e[(i + 1) % n + 1] * f
+end
+
+-- The point of an asteroid's edge (at x, y) toward an arm's root: on its outline in its look (it does
+-- not turn while held or caught), else on a circle of its size.
+local function edge(rx, ry, x, y, size, shape)
   local dx, dy = rx - x, ry - y
   local l = math.sqrt(dx * dx + dy * dy)
   if l < 1e-6 then return x, y end
-  local r = (A.radius[size] or A.radius.big) + A.grip
+  local r = (shape and SL.outline_at(shape, dx / l, dy / l) or A.radius[size] or A.radius.big) + A.grip
   return x + dx / l * r, y + dy / l * r
 end
 
@@ -575,21 +616,21 @@ function SL.arm_pose(e, dock, tick)
   if not dock then return rx, ry, ix, iy, 0 end
   local h, c, d = dock.held, dock.catch, dock.drop
   if h then
-    local hx, hy = edge(rx, ry, h.position.x, h.position.y, h.size)
+    local hx, hy = edge(rx, ry, h.position.x, h.position.y, h.size, outline(h.asteroid, h.look))
     return rx, ry, hx, hy, 1
   elseif c and not c.lost then
     local t = tick - c.start
     if t < c.ta then
       local s = ease((t - (c.ta - CA.reach)) / CA.reach)
-      local ex, ey = edge(rx, ry, c.x0, c.yc, c.size)
+      local ex, ey = edge(rx, ry, c.x0, c.yc, c.size, outline(c.asteroid, c.look))
       return rx, ry, ix + (ex - ix) * s, iy + (ey - iy) * s, s > 0 and 4 or 0
     end
     local x, y = catch_at(c, tick)
-    local hx, hy = edge(rx, ry, x, y, c.size)
+    local hx, hy = edge(rx, ry, x, y, c.size, outline(c.asteroid, c.look))
     return rx, ry, hx, hy, math.max(1, 4 - math.floor((t - c.ta) * 3 / CA.close))
   elseif d then
     local t = tick - d.start
-    local ex, ey = edge(rx, ry, d.position.x, d.position.y, d.size)
+    local ex, ey = edge(rx, ry, d.position.x, d.position.y, d.size, outline(d.asteroid, d.look))
     if t < DR.open then return rx, ry, ex, ey, math.min(4, 1 + math.floor(t / DR.open * 3)) end
     local back = ease((t - DR.open - DR.retract[1]) / (DR.retract[2] - DR.retract[1]))
     return rx, ry, ex + (ix - ex) * back, ey + (iy - ey) * back, back < 1 and 4 or 0
@@ -773,8 +814,8 @@ end
 -- the top, else up from under the floor by its top wall (toward an open side).
 local function start_catch(surface, dock, name, force, tick)
   local cx, cy = dock.center.x, dock.center.y
-  local c = { center = { x = cx, y = cy }, asteroid = name, size = size_of(name), force = force.index, start = tick,
-    o0 = math.random(), dock = dock }
+  local c = { center = { x = cx, y = cy }, asteroid = name, look = SL.pick_look(name), size = size_of(name),
+    force = force.index, start = tick, o0 = 0, dock = dock } -- (not turning: its light is in its picture)
   local top_open, left_open, right_open = open_sides(dock)
   if top_open then
     c.x0 = cx
@@ -788,7 +829,7 @@ local function start_catch(surface, dock, name, force, tick)
   end
   c.ta = (c.yc - c.y0) / CA.speed
   c.render = rendering.draw_sprite({
-    sprite = S.HELD_SPRITE .. name, target = { x = c.x0, y = c.y0 }, surface = surface,
+    sprite = look_sprite(name, c.look), target = { x = c.x0, y = c.y0 }, surface = surface,
     render_layer = HELD_LAYER, tint = { 0, 0, 0, 0 },
   })
   show_catch(c, tick)
@@ -822,7 +863,7 @@ local function start_drop(si, dock, h, tick)
   for _, t in pairs(h.texts or {}) do kill(t) end
   h.texts = nil
   local r = h.render
-  local d = { position = h.position, asteroid = h.asteroid, size = h.size, start = tick, render = r,
+  local d = { position = h.position, asteroid = h.asteroid, look = h.look, size = h.size, start = tick, render = r,
     o0 = r and r.valid and r.orientation or 0, dock = dock }
   dock.drop = d
   local st = storage.slinger
@@ -853,7 +894,7 @@ function SL.animate(tick)
         local dock = c.dock
         if dock then dock.catch = nil end
         local force = game.forces[c.force]
-        if dock and force and not dock.held then hold(surface, dock, c.asteroid, force, c.render) else kill(c.render) end
+        if dock and force and not dock.held then hold(surface, dock, c.asteroid, force, c.render, c.look) else kill(c.render) end
       elseif c.dock then
         moving[#moving + 1] = c.dock
       end
@@ -920,9 +961,8 @@ end
 -- Test buildings (map editor only; S.SLINGER_TEST)
 -- The test grappler is a dock by itself (over the middle of its reach), always holding the asteroid
 -- chosen in its window: the weapon drops it and leaves it held. Asked for the asteroids nothing
--- rolls: it needs no power and takes no settings. A suitable asteroid (S.SUITABLE) placed in the map
--- editor drifts down as the game's own do, and an empty dock holding its size catches it when it
--- reaches the dock's middle (no roll, power or settings asked).
+-- rolls: it needs no power and takes no settings. /iosys-catch: the dock of a grappler catches one
+-- there and then, as from a roll (no roll, power or settings asked).
 ------------------------------------------------------------------------------------------------
 -- The asteroids a test grappler can hold, smallest size first: { name, ... } (asked once a session).
 local test_list
@@ -969,10 +1009,10 @@ test_docks = function(surface, gone)
         if not (h and h.asteroid == name and h.render and h.render.valid
           and h.position.x == center.x and h.position.y == center.y) then
           if h then drop_held(h) end
-          h = { position = center, size = size_of(name), asteroid = name, force = e.force.index, test = true }
+          local look = SL.pick_look(name)
+          h = { position = center, size = size_of(name), asteroid = name, look = look, force = e.force.index, test = true }
           h.render = rendering.draw_sprite({
-            sprite = S.HELD_SPRITE .. name, target = center, surface = surface, render_layer = HELD_LAYER,
-            orientation = math.random(),
+            sprite = look_sprite(name, look), target = center, surface = surface, render_layer = HELD_LAYER,
           })
           t.held = h
         end
@@ -1011,135 +1051,6 @@ function SL.test_dock(docks, position, size)
   return best
 end
 
--- How far an asteroid's body reaches out from its middle (its collision box).
-local function body_radius(proto)
-  local box = proto and proto.collision_box
-  if not box then return 1 end
-  return math.max(math.abs(box.left_top.x), math.abs(box.left_top.y), math.abs(box.right_bottom.x), math.abs(box.right_bottom.y))
-end
-
--- (pure, for the tests) The area a drifting asteroid would meet the platform's floor in before it is
--- looked at again: its body and S.SLINGER_TEST.floor_ahead below it.
-function SL.floor_area(x, y, r)
-  return { { x - r, y - r }, { x + r, y + r + S.SLINGER_TEST.floor_ahead } }
-end
-local function near_floor(surface, x, y, r)
-  return surface.count_tiles_filtered({ area = SL.floor_area(x, y, r), name = "empty-space", invert = true, limit = 1 }) > 0
-end
-
--- A suitable asteroid that will not be caught taken away before it meets the floor (it would break
--- the platform as the game's own do): its picture fading away where it was, drifting on, a word why.
-local function drift_away(e, d, tick)
-  local surface = e.surface
-  local x, y = e.position.x, e.position.y
-  local name = d.asteroid
-  e.destroy()
-  local st = storage.slinger
-  local c = { center = { x = x, y = y }, asteroid = name, size = size_of(name), force = 1, o0 = math.random(),
-    start = tick - CA.fade_in, x0 = x, y0 = y - CA.speed * CA.fade_in, lost = tick }
-  c.ta = CA.fade_in + CA.lost + 1
-  c.render = rendering.draw_sprite({ sprite = S.HELD_SPRITE .. name, target = { x = x, y = y }, surface = surface,
-    render_layer = HELD_LAYER })
-  show_catch(c, tick)
-  st.catches[surface.index] = st.catches[surface.index] or {}
-  table.insert(st.catches[surface.index], c)
-  local player = d.player and game.get_player(d.player)
-  if player then player.print({ "iosys-msg.slinger-test-missed", "[entity=" .. name .. "]" }) end
-end
-
--- A suitable asteroid placed: it drifts down as the game's own asteroids do, as fast as one drawn
--- coming in to a dock (SL.drift_tick catches it); one placed off a platform is taken away with a word why.
-function SL.test_asteroid_placed(entity, player)
-  if not (entity and entity.valid) then return end
-  local name = entity.name:sub(#S.SUITABLE + 1)
-  local platform = entity.surface.platform
-  if not (platform and size_of(name)) then
-    entity.destroy()
-    if player then player.print({ "iosys-msg.slinger-test-no-dock", "[entity=" .. name .. "]" }) end
-    return
-  end
-  entity.force = "neutral" -- (no turret aims at it)
-  entity.set_movement({ 0, 1 }, CA.speed)
-  local st = storage.slinger
-  st.drifting = st.drifting or {}
-  local d = { entity = entity, asteroid = name, player = player and player.index or nil, r = body_radius(entity.prototype) }
-  table.insert(st.drifting, d)
-  -- (placed on the floor or right over it: away at once)
-  local p = entity.position
-  local docks = st.docks[entity.surface.index]
-  if not SL.drift_dock(docks, p, size_of(name), function(dock) return open_sides(dock) and -math.huge or nil end)
-    and near_floor(entity.surface, p.x, p.y, d.r) then
-    st.drifting[#st.drifting] = nil
-    if not st.drifting[1] then st.drifting = nil end
-    drift_away(entity, d, game.tick)
-  end
-end
-
--- (pure, for the tests) The dock a drifting asteroid of this size is caught by at this position, or
--- nil: an empty one (nothing being caught or let go there) holding its size, open at the top, that it
--- has drifted into -- within its sides, past from_y(dock) (nil: not open at the top), above its bottom.
-function SL.drift_dock(docks, position, size, from_y)
-  for _, dock in ipairs(docks or {}) do
-    local b = dock.box
-    if not dock.test and not dock.held and not dock.catch and not dock.drop and size_rank(dock.size) >= size_rank(size)
-      and position.x >= b[1] and position.x <= b[3] and position.y <= b[4] then
-      local y = from_y(dock)
-      if y and position.y >= y then return dock end
-    end
-  end
-  return nil
-end
-
--- Where a drifting asteroid is taken up by a dock's catch (5단계 3): where an asteroid it drew coming
--- in would be fully seen (its fade-in over), so the catch goes on from there as any other.
-local function drift_from(dock)
-  local top_open = open_sides(dock)
-  if not top_open then return nil end
-  return dock.center.y - (dock.side / 2 + CA.contact) - CA.ahead + CA.speed * CA.fade_in
-end
-
--- Every S.SLINGER_TEST.check_ticks: the suitable asteroids drifting; one that has drifted into a
--- dock is caught there (the asteroid gone, its picture going on from where it was, the arms reaching
--- out to it); those gone (out of the platform's reach, removed) forgotten.
-function SL.drift_tick()
-  local st = storage.slinger
-  local list = st and st.drifting
-  if not (list and list[1]) then return end
-  local tick = game.tick
-  for i = #list, 1, -1 do
-    local d = list[i]
-    local e = d.entity
-    if not (e and e.valid) then
-      table.remove(list, i)
-    else
-      local surface = e.surface
-      local platform = surface.platform
-      local size = size_of(d.asteroid)
-      local dock = platform and size and SL.drift_dock(st.docks[surface.index], e.position, size, drift_from)
-      if dock then
-        local x, y = e.position.x, e.position.y
-        e.destroy()
-        table.remove(list, i)
-        start_catch(surface, dock, d.asteroid, platform.force, tick)
-        local c = dock.catch
-        if c then
-          -- (as if it had been drawn coming in all along: seen in full now, where the asteroid was)
-          c.start = tick - CA.fade_in
-          c.x0 = x
-          c.yc = math.max(c.yc, y)
-          c.y0 = y - CA.speed * CA.fade_in
-          c.ta = (c.yc - c.y0) / CA.speed
-          show_catch(c, tick)
-        end
-      elseif near_floor(surface, e.position.x, e.position.y, d.r or 1) then
-        table.remove(list, i)
-        drift_away(e, d, tick)
-      end
-    end
-  end
-  if not list[1] then st.drifting = nil end
-end
-
 -- (pure, for the tests) The asteroid the command /iosys-catch asks for: "big-metallic" (or with
 -- "-asteroid") among choices; none given: the dock's own size, metallic if there is one, else the
 -- first of that size. nil: no such asteroid.
@@ -1161,8 +1072,7 @@ function SL.catch_name(param, dock_size, choices, size)
 end
 
 -- The command /iosys-catch [asteroid] (a test, admins only): the dock of the grappler under the mouse
--- catches one as from a roll -- open at the top: a suitable asteroid made S.SLINGER_TEST.command_distance
--- above it, drifting in (SL.drift_tick); else drawn coming up from under the floor (start_catch).
+-- catches one there and then, as from a roll (start_catch: in from above, or up from under the floor).
 function SL.command_catch(player, param)
   if not (player and player.valid) then return end
   local function say(key, ...) player.print({ "iosys-msg." .. key, ... }) end
@@ -1180,20 +1090,8 @@ function SL.command_catch(player, param)
   if not name then return say("slinger-catch-unknown", param or "") end
   local icon = { "", "[entity=" .. name .. "] ", prototypes.entity[name].localised_name }
   if size_rank(size_of(name)) > size_rank(dock.size) then return say("slinger-catch-too-big", icon) end
-  local b = dock.box
-  local coming = false
-  for _, d in ipairs(st.drifting or {}) do
-    local a = d.entity
-    if a and a.valid and a.surface == surface and a.position.x >= b[1] and a.position.x <= b[3] and a.position.y <= b[4] then coming = true end
-  end
-  if dock.test or dock.held or dock.catch or dock.drop or coming then return say("slinger-catch-busy") end
-  if open_sides(dock) then
-    local a = prototypes.entity[S.SUITABLE .. name] and surface.create_entity({ name = S.SUITABLE .. name,
-      position = { dock.center.x, b[2] - S.SLINGER_TEST.command_distance }, force = "neutral" })
-    if a then SL.test_asteroid_placed(a, player) end
-  else
-    start_catch(surface, dock, name, surface.platform.force, game.tick)
-  end
+  if dock.test or dock.held or dock.catch or dock.drop then return say("slinger-catch-busy") end
+  start_catch(surface, dock, name, surface.platform.force, game.tick)
 end
 
 ------------------------------------------------------------------------------------------------
@@ -1289,6 +1187,7 @@ function SD.on_point(player, surface, planet, target, shot)
     ammo_mult = 1,
     quality = "normal",
     asteroid = h.asteroid,
+    look = h.look,
     surface_index = surface.index,
     position = { x = target.x, y = target.y },
     force_index = player.force.index,

@@ -189,14 +189,6 @@ local function check_demolisher_research()
   end
 end
 
--- The Asteroid Slinger's suitable asteroids (placed in the map editor: caught or taken away at once)
-local SUITABLE_ASTEROIDS = {}
-if SL.on() then
-  for name in pairs(prototypes.get_entity_filtered({ { filter = "type", type = "asteroid" } })) do
-    if name:sub(1, #S.SUITABLE) == S.SUITABLE then SUITABLE_ASTEROIDS[#SUITABLE_ASTEROIDS + 1] = name end
-  end
-end
-
 -- What no recipe makes: unlocked with its research (S.UNLOCKS; the test buildings from the start).
 local function unlock(force, tech_name)
   for _, u in pairs(S.UNLOCKS) do
@@ -205,13 +197,6 @@ local function unlock(force, tech_name)
       for _, id in pairs(u[2]) do
         if prototypes[id[1]][id[2]] then force.set_script_visible({ type = id[1], name = id[2] }, on) end
       end
-    end
-  end
-  -- (the suitable asteroids, one for each asteroid a dock may hold: from the start, as the test buildings)
-  if tech_name == nil then
-    for _, name in ipairs(SUITABLE_ASTEROIDS) do
-      force.set_script_visible({ type = "entity", name = name }, true)
-      if prototypes.item[name] then force.set_script_visible({ type = "item", name = name }, true) end
     end
   end
 end
@@ -318,10 +303,6 @@ local function on_built(e)
     PA.on_built(entity, e.tags) -- (its settings, scripts/paste.lua: then its whole dock's)
     return
   end
-  if t == "asteroid" and entity.name:sub(1, #S.SUITABLE) == S.SUITABLE then
-    SL.test_asteroid_placed(entity, e.player_index and game.get_player(e.player_index) or nil)
-    return
-  end
   local player = e.player_index and game.get_player(e.player_index) or nil
   R.on_built(entity, player, e)
   -- built from a blueprint or a ghost with the mod's settings in its tags, or in the place of one
@@ -335,7 +316,6 @@ if prototypes.technology[S.TECH_EXPERIMENT] then built_filter[#built_filter + 1]
 -- and plants: second sun, those planted by hand or by robots (the towers' have their own event;
 -- only when built, so the many plants dying or mined on Gleba do not reach on_removed)
 if sun_on then built_filter[#built_filter + 1] = { filter = "type", type = "plant" } end
-for _, name in ipairs(SUITABLE_ASTEROIDS) do built_filter[#built_filter + 1] = { filter = "name", name = name } end
 -- and radars, built or gone: the gazers of that platform look for their radars again
 if gazer_on then
   built_filter[#built_filter + 1] = { filter = "type", type = "radar" }
@@ -473,15 +453,13 @@ end)
 
 -- (the same interval may serve several jobs, so each one is listed once)
 local intervals, seen_interval = {}, {}
-for _, n in ipairs({ S.THUNDER.charge_interval, S.GAZER_CFG.interval, S.QUEUE_INTERVAL, 30, 60, S.SLINGER.roll_ticks, S.SLINGER_TEST.check_ticks }) do
+for _, n in ipairs({ S.THUNDER.charge_interval, S.GAZER_CFG.interval, S.QUEUE_INTERVAL, 30, 60, S.SLINGER.roll_ticks }) do
   if not seen_interval[n] then seen_interval[n] = true; intervals[#intervals + 1] = n end
 end
 script.on_nth_tick(intervals, function(e)
   local n = e.nth_tick
   -- the Asteroid Slinger's empty docks roll for an asteroid
   if n == S.SLINGER.roll_ticks and slinger_on then SL.tick() end
-  -- (the suitable asteroids drifting: nothing to do when none is)
-  if n == S.SLINGER_TEST.check_ticks and slinger_on then SL.drift_tick() end
   if n == S.GAZER_CFG.interval then
     G.tick(e.tick)
     Z.tick(e.tick)

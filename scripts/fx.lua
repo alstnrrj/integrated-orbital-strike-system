@@ -322,7 +322,8 @@ local function asteroid_fall(s, r, a, left)
   local front = { x = rock.x, y = rock.y + rw * 0.45 }
   local fresh = not (r.rock and r.rock.valid)
   if fresh then
-    local sprite = S.HELD_SPRITE .. tostring(s.asteroid)
+    local sprite = S.HELD_SPRITE .. tostring(s.asteroid) .. (s.look and ("-" .. s.look) or "") -- (the look it was held in)
+    if not helpers.is_valid_sprite_path(sprite) then sprite = S.HELD_SPRITE .. tostring(s.asteroid) end
     if not helpers.is_valid_sprite_path(sprite) then sprite = "entity/medium-metallic-asteroid" end
     local turn = math.random()
     -- (made in this order: drawn in it -- shadow, flame under the rock)

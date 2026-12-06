@@ -1,9 +1,15 @@
--- Asteroid Slinger: a picture of every asteroid a dock may hold (S.HELD_SPRITE .. name), from its own
--- first picture, for the script to draw it held and falling. Every mod's asteroids, so this runs in
--- data-final-fixes. (Only its colour: the game lights asteroids with their normal maps, which a
--- sprite cannot; good enough for the draft.)
--- And the suitable asteroids: the mod's own copy of each (S.SUITABLE .. name).
+-- Asteroid Slinger: a picture of every asteroid a dock may hold, for the script to draw it caught,
+-- held and falling (the asteroid itself is only ever a picture). Every mod's asteroids, so this runs in
+-- data-final-fixes.
+-- The game lights asteroids with their normal maps, which a picture cannot; so for the game's own
+-- asteroid pictures the mod has its round ones with the light baked in (slinger_shapes.lua, 2026-12-07,
+-- tools/asteroid_bake_light.py): an asteroid whose looks include any of them gets those
+--   S.HELD_SPRITE .. name .. "-" .. i  (one picked for each catch; listed in mod-data S.SLINGER_LOOKS,
+--                                       with the key of each, for its outline),
+-- and S.HELD_SPRITE .. name is its first of them. Any other: S.HELD_SPRITE .. name is its own first
+-- picture, colour only, caught as a circle.
 local S = require("shared")
+local SHAPES = require("slinger_shapes")
 
 local function radius_of(box)
   if not box then return nil end
@@ -14,52 +20,42 @@ local function radius_of(box)
   return math.max(math.abs(x1), math.abs(y1), math.abs(x2), math.abs(y2))
 end
 
+local function sprite(name, tex, filename)
+  return {
+    type = "sprite",
+    name = name,
+    filename = filename or tex.filename,
+    size = tex.size,
+    width = tex.width, height = tex.height,
+    scale = tex.scale or 0.5,
+    tint = tex.tint, -- (another mod's asteroid tinting the game's picture: the baked one too)
+    flags = { "no-crop" },
+  }
+end
+
 local sprites = {}
-local suitables = {} -- (added after the loop: it goes over the asteroids)
--- (the suitable asteroids take no damage of any kind)
-local resist_all = {}
-for dt in pairs(data.raw["damage-type"] or {}) do resist_all[#resist_all + 1] = { type = dt, percent = 100 } end
+local looks = {} -- asteroid name -> { key, ... } (its baked looks, S.HELD_SPRITE .. name .. "-" .. i)
 for name, a in pairs(data.raw.asteroid or {}) do
   if S.asteroid_size(radius_of(a.collision_box)) then
     local v = a.graphics_set and a.graphics_set.variations
-    local one = v and (v[1] or v)
-    local tex = one and one.color_texture
-    if tex and tex.filename then
-      sprites[#sprites + 1] = {
-        type = "sprite",
-        name = S.HELD_SPRITE .. name,
-        filename = tex.filename,
-        size = tex.size,
-        width = tex.width, height = tex.height,
-        scale = tex.scale or 0.5,
-        flags = { "no-crop" },
-      }
-      -- the suitable asteroid (2026-12-06): the mod's own copy of this one, of a path, spin and size
-      -- fit to catch. Untouched by turrets (scripts give it the neutral force) and by damage. Placed in
-      -- the map editor or made by /iosys-catch, it drifts down into a dock (scripts/slinger.lua
-      -- "Test buildings"), taken away before it meets the floor.
-      local suitable = table.deepcopy(a)
-      suitable.name = S.SUITABLE .. name
-      suitable.hidden = true
-      suitable.hidden_in_factoriopedia = true
-      suitable.resistances = resist_all
-      suitable.damage_per_hp = 0 -- (meeting the platform breaks nothing; scripts take it away before)
-      -- only the look its picture has (the first), so it does not change shape when the picture takes
-      -- over: the game neither tells nor lets a script set which look an asteroid has (2026-12-07)
-      if v and v[1] then suitable.graphics_set.variations = { table.deepcopy(v[1]) } end
-      suitable.localised_name = { "entity-name.iosys-suitable-asteroid", { "entity-name." .. name } }
-      suitable.localised_description = { "entity-description.iosys-suitable-asteroid" }
-      suitables[#suitables + 1] = suitable
-      local icons = a.icons or (a.icon and { { icon = a.icon, icon_size = a.icon_size or 64 } }) or nil
-      if icons then
-        suitables[#suitables + 1] = {
-          type = "item", name = suitable.name, icons = icons, hidden = true, hidden_in_factoriopedia = true,
-          subgroup = "other", order = "z[iosys-test]-z[test]-e[asteroid]-" .. name, place_result = suitable.name,
-          stack_size = 50, auto_recycle = false, localised_name = suitable.localised_name,
-        }
+    local list = v and (v[1] and v or { v }) or {}
+    local keys = {}
+    for _, one in ipairs(list) do
+      local tex = one.color_texture
+      local baked = tex and tex.filename and SHAPES[tex.filename]
+      if baked then
+        keys[#keys + 1] = baked.key
+        sprites[#sprites + 1] = sprite(S.HELD_SPRITE .. name .. "-" .. #keys, tex, baked.file)
+        if #keys == 1 then sprites[#sprites + 1] = sprite(S.HELD_SPRITE .. name, tex, baked.file) end
       end
+    end
+    if keys[1] then
+      looks[name] = keys
+    else
+      local tex = list[1] and list[1].color_texture
+      if tex and tex.filename then sprites[#sprites + 1] = sprite(S.HELD_SPRITE .. name, tex) end
     end
   end
 end
 if sprites[1] then data:extend(sprites) end
-if suitables[1] then data:extend(suitables) end
+if next(looks) then data:extend({ { type = "mod-data", name = S.SLINGER_LOOKS, data = looks } }) end

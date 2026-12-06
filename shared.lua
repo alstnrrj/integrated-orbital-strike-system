@@ -532,25 +532,16 @@ S.GRAPPLER_CATEGORY = "iosys-asteroid-grappler"
 S.TECH_SLINGER = "iosys-asteroid-slinger"
 S.TECH_SLINGER_HUGE = "iosys-asteroid-slinger-huge" -- (the huge ones and their reservoir: after promethium)
 S.HELD_SPRITE = "iosys-held-asteroid-"               -- + asteroid name: its picture (data-final-fixes)
+-- The asteroid's looks (2026-12-07): mod-data, asteroid name -> { key of slinger_shapes.lua, ... }, its
+-- baked round pictures S.HELD_SPRITE .. name .. "-" .. i (prototypes/slinger_sprites.lua).
+S.SLINGER_LOOKS = "iosys-slinger-looks"
 -- The test grapplers, for the map editor only (2026-12-06): a dock by itself, always holding the
--- asteroid chosen in its window (fired, it holds it again at once). The suitable asteroids: the mod's
--- own copy of each asteroid a dock may hold (data-final-fixes), to be flown in to the docks (step 5-3);
--- for now placed in the map editor only, where a dock near it catches it there and then.
--- scripts/slinger.lua "Test buildings".
+-- asteroid chosen in its window (fired, it holds it again at once). scripts/slinger.lua "Test buildings";
+-- /iosys-catch has a dock catch one as from a roll.
 S.INF_GRAPPLER = "iosys-infinite-asteroid-grappler"
-S.SUITABLE = "iosys-suitable-"                       -- + asteroid name
 S.SLINGER_TEST = {
   asteroid = "medium-metallic-asteroid", -- what a new test grappler holds (another of its size, or any, if gone)
-  catch_distance = 16,                   -- (unused since the suitable asteroids drift: kept for SL.test_dock)
-  -- A suitable asteroid placed drifts down (+y) as the game's own do, as fast as one drawn coming in
-  -- (S.SLINGER.catch.speed), looked at every check_ticks while any drifts: an empty dock open at
-  -- the top that holds its size catches it once it has drifted in (scripts/slinger.lua SL.drift_tick).
-  check_ticks = 10,
-  -- One that will not be caught is taken away (fading) once the platform's floor is within its body or
-  -- this many tiles below it, before it meets it: asteroids break the platform (2026-12-07).
-  floor_ahead = 1,
-  -- /iosys-catch: how far above a dock open at the top its suitable asteroid starts (~17 s drifting).
-  command_distance = 20,
+  catch_distance = 16,                   -- (SL.test_dock: an empty dock this near a position)
 }
 function S.is_grappler(name) return name == S.GRAPPLER or name == S.INF_GRAPPLER end
 S.SLINGER = {
@@ -658,13 +649,13 @@ S.SLINGER = {
       { 224, 222, 249 }, { 219, 216, 224 }, { 231, 226, 238 }, { 223, 223, 224 }, { 255, 255, 255 } },
   },
   -- Catching (5단계 3, tools/grappler_catch_gif.py), ticks and tiles. The asteroid comes from the top of
-  -- the screen at speed, turning (spin: turns a tick). A dock open at the top: in from ahead tiles
+  -- the screen at speed, not turning (spin 0 since 2026-12-07: its picture has the light baked in). A dock open at the top: in from ahead tiles
   -- before the contact (side / 2 + contact tiles above the middle), fading in. Else under the floor along
   -- the top wall (its x toward an open side by side_x of the side), dim and smaller (rise), coming up
   -- from rise_from to rise_to tiles past the top edge of the dock's square, caught there. The arms shoot
   -- out over reach, close over close, reel it in to the middle over pull; it stops turning over spin_stop.
   -- A dock gone while catching: it fades over lost.
-  catch = { speed = 1.2 / 60, ahead = 6, contact = 1, fade_in = 60, spin = 0.3 / (2 * math.pi) / 60,
+  catch = { speed = 1.2 / 60, ahead = 6, contact = 1, fade_in = 60, spin = 0,
     reach = 48, close = 16, pull = 150, spin_stop = 48, lost = 60,
     start = -7, rise_from = -2.5, rise_to = 2, side_x = 0.45, dim = 0.3, small = 0.85 },
   -- Letting go (5단계 5, tools/grappler_drop_gif.py): the hands open over open; then it sinks over sink,
@@ -1321,7 +1312,7 @@ S.UNLOCKS = {
   { nil, {
     { "item", S.INF_CORE }, { "entity", S.INF_CORE }, { "item", S.INF_GAZER }, { "entity", S.INF_GAZER },
     { "item", S.INF_CONDENSER }, { "entity", S.INF_CONDENSER },
-    { "item", S.INF_GRAPPLER }, { "entity", S.INF_GRAPPLER }, -- (the suitable asteroids: control.lua)
+    { "item", S.INF_GRAPPLER }, { "entity", S.INF_GRAPPLER },
   } },
   { S.TECH_BASE, { { "item", S.DESIGNATOR } } },
   { S.TECH_THUNDER, { { "item", S.THUNDER_DISPLAY } } },
