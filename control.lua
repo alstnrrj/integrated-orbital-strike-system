@@ -189,11 +189,11 @@ local function check_demolisher_research()
   end
 end
 
--- The Asteroid Slinger's test asteroids (map editor only: built, never removed by the player -- caught or taken away at once)
-local TEST_ASTEROIDS = {}
+-- The Asteroid Slinger's suitable asteroids (placed in the map editor: caught or taken away at once)
+local SUITABLE_ASTEROIDS = {}
 if SL.on() then
-  for name in pairs(prototypes.get_entity_filtered({ { filter = "type", type = "simple-entity" } })) do
-    if name:sub(1, #S.TEST_ASTEROID) == S.TEST_ASTEROID then TEST_ASTEROIDS[#TEST_ASTEROIDS + 1] = name end
+  for name in pairs(prototypes.get_entity_filtered({ { filter = "type", type = "asteroid" } })) do
+    if name:sub(1, #S.SUITABLE) == S.SUITABLE then SUITABLE_ASTEROIDS[#SUITABLE_ASTEROIDS + 1] = name end
   end
 end
 
@@ -207,9 +207,9 @@ local function unlock(force, tech_name)
       end
     end
   end
-  -- (the test asteroids, one for each asteroid a dock may hold: from the start, as the test buildings)
+  -- (the suitable asteroids, one for each asteroid a dock may hold: from the start, as the test buildings)
   if tech_name == nil then
-    for _, name in ipairs(TEST_ASTEROIDS) do
+    for _, name in ipairs(SUITABLE_ASTEROIDS) do
       force.set_script_visible({ type = "entity", name = name }, true)
       if prototypes.item[name] then force.set_script_visible({ type = "item", name = name }, true) end
     end
@@ -312,7 +312,7 @@ local function on_built(e)
     PA.on_built(entity, e.tags) -- (its settings, scripts/paste.lua: then its whole dock's)
     return
   end
-  if t == "simple-entity" and entity.name:sub(1, #S.TEST_ASTEROID) == S.TEST_ASTEROID then
+  if t == "asteroid" and entity.name:sub(1, #S.SUITABLE) == S.SUITABLE then
     SL.test_asteroid_placed(entity, e.player_index and game.get_player(e.player_index) or nil)
     return
   end
@@ -329,7 +329,7 @@ if prototypes.technology[S.TECH_EXPERIMENT] then built_filter[#built_filter + 1]
 -- and plants: second sun, those planted by hand or by robots (the towers' have their own event;
 -- only when built, so the many plants dying or mined on Gleba do not reach on_removed)
 if sun_on then built_filter[#built_filter + 1] = { filter = "type", type = "plant" } end
-for _, name in ipairs(TEST_ASTEROIDS) do built_filter[#built_filter + 1] = { filter = "name", name = name } end
+for _, name in ipairs(SUITABLE_ASTEROIDS) do built_filter[#built_filter + 1] = { filter = "name", name = name } end
 -- and radars, built or gone: the gazers of that platform look for their radars again
 if gazer_on then
   built_filter[#built_filter + 1] = { filter = "type", type = "radar" }

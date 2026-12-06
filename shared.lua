@@ -532,15 +532,16 @@ S.GRAPPLER_CATEGORY = "iosys-asteroid-grappler"
 S.TECH_SLINGER = "iosys-asteroid-slinger"
 S.TECH_SLINGER_HUGE = "iosys-asteroid-slinger-huge" -- (the huge ones and their reservoir: after promethium)
 S.HELD_SPRITE = "iosys-held-asteroid-"               -- + asteroid name: its picture (data-final-fixes)
--- Test buildings for the map editor only (2026-12-06): the test grappler is a dock by itself and
--- always holds the asteroid chosen in its window (fired, it holds it again at once); a test asteroid
--- (one for each asteroid a dock may hold, made in data-final-fixes) placed near a dock is caught by it
--- there and then. scripts/slinger.lua "Test buildings".
+-- The test grapplers, for the map editor only (2026-12-06): a dock by itself, always holding the
+-- asteroid chosen in its window (fired, it holds it again at once). The suitable asteroids: the mod's
+-- own copy of each asteroid a dock may hold (data-final-fixes), to be flown in to the docks (step 5-3);
+-- for now placed in the map editor only, where a dock near it catches it there and then.
+-- scripts/slinger.lua "Test buildings".
 S.INF_GRAPPLER = "iosys-infinite-asteroid-grappler"
-S.TEST_ASTEROID = "iosys-test-asteroid-"             -- + asteroid name
+S.SUITABLE = "iosys-suitable-"                       -- + asteroid name
 S.SLINGER_TEST = {
   asteroid = "medium-metallic-asteroid", -- what a new test grappler holds (another of its size, or any, if gone)
-  catch_distance = 16,                   -- a test asteroid is caught by a dock this far from it at most
+  catch_distance = 16,                   -- a suitable asteroid placed is caught by a dock this far from it at most
 }
 function S.is_grappler(name) return name == S.GRAPPLER or name == S.INF_GRAPPLER end
 S.SLINGER = {
@@ -1246,7 +1247,7 @@ S.UNLOCKS = {
   { nil, {
     { "item", S.INF_CORE }, { "entity", S.INF_CORE }, { "item", S.INF_GAZER }, { "entity", S.INF_GAZER },
     { "item", S.INF_CONDENSER }, { "entity", S.INF_CONDENSER },
-    { "item", S.INF_GRAPPLER }, { "entity", S.INF_GRAPPLER }, -- (the test asteroids: control.lua)
+    { "item", S.INF_GRAPPLER }, { "entity", S.INF_GRAPPLER }, -- (the suitable asteroids: control.lua)
   } },
   { S.TECH_BASE, { { "item", S.DESIGNATOR } } },
   { S.TECH_THUNDER, { { "item", S.THUNDER_DISPLAY } } },

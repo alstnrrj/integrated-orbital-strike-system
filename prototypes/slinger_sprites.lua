@@ -2,6 +2,7 @@
 -- first picture, for the script to draw it held and falling. Every mod's asteroids, so this runs in
 -- data-final-fixes. (Only its colour: the game lights asteroids with their normal maps, which a
 -- sprite cannot; good enough for the draft.)
+-- And the suitable asteroids: the mod's own copy of each (S.SUITABLE .. name).
 local S = require("shared")
 
 local function radius_of(box)
@@ -14,6 +15,10 @@ local function radius_of(box)
 end
 
 local sprites = {}
+local suitables = {} -- (added after the loop: it goes over the asteroids)
+-- (the suitable asteroids take no damage of any kind)
+local resist_all = {}
+for dt in pairs(data.raw["damage-type"] or {}) do resist_all[#resist_all + 1] = { type = dt, percent = 100 } end
 for name, a in pairs(data.raw.asteroid or {}) do
   if S.asteroid_size(radius_of(a.collision_box)) then
     local v = a.graphics_set and a.graphics_set.variations
@@ -29,35 +34,28 @@ for name, a in pairs(data.raw.asteroid or {}) do
         scale = tex.scale or 0.5,
         flags = { "no-crop" },
       }
-      -- the test asteroid (map editor only, scripts/slinger.lua "Test buildings"): this picture,
-      -- placeable over empty space, caught by a dock near it when placed
-      local r = radius_of(a.collision_box)
+      -- the suitable asteroid (2026-12-06): the mod's own copy of this one, of a path, spin and size
+      -- fit to catch. Untouched by turrets (scripts give it the neutral force) and by damage. For now
+      -- only placed in the map editor, where a dock near it catches it at once (scripts/slinger.lua
+      -- "Test buildings"); flown in to the docks with step 5-3 (docs/asteroid-slinger.md).
+      local suitable = table.deepcopy(a)
+      suitable.name = S.SUITABLE .. name
+      suitable.hidden = true
+      suitable.hidden_in_factoriopedia = true
+      suitable.resistances = resist_all
+      suitable.localised_name = { "entity-name.iosys-suitable-asteroid", { "entity-name." .. name } }
+      suitable.localised_description = { "entity-description.iosys-suitable-asteroid" }
+      suitables[#suitables + 1] = suitable
       local icons = a.icons or (a.icon and { { icon = a.icon, icon_size = a.icon_size or 64 } }) or nil
-      local test = S.TEST_ASTEROID .. name
-      sprites[#sprites + 1] = {
-        type = "simple-entity",
-        name = test,
-        icons = icons,
-        flags = { "placeable-neutral", "not-on-map" },
-        hidden = true,
-        hidden_in_factoriopedia = true,
-        collision_mask = { layers = {} },
-        collision_box = { { -r, -r }, { r, r } },
-        selection_box = { { -r, -r }, { r, r } },
-        render_layer = "object",
-        picture = { filename = tex.filename, size = tex.size, width = tex.width, height = tex.height, scale = tex.scale or 0.5 },
-        localised_name = { "entity-name.iosys-test-asteroid", { "entity-name." .. name } },
-        localised_description = { "entity-description.iosys-test-asteroid" },
-      }
       if icons then
-        sprites[#sprites + 1] = {
-          type = "item", name = test, icons = icons, hidden = true, hidden_in_factoriopedia = true,
-          subgroup = "other", order = "z[iosys-test]-z[test]-e[asteroid]-" .. name, place_result = test,
-          stack_size = 50, auto_recycle = false,
-          localised_name = { "entity-name.iosys-test-asteroid", { "entity-name." .. name } },
+        suitables[#suitables + 1] = {
+          type = "item", name = suitable.name, icons = icons, hidden = true, hidden_in_factoriopedia = true,
+          subgroup = "other", order = "z[iosys-test]-z[test]-e[asteroid]-" .. name, place_result = suitable.name,
+          stack_size = 50, auto_recycle = false, localised_name = suitable.localised_name,
         }
       end
     end
   end
 end
 if sprites[1] then data:extend(sprites) end
+if suitables[1] then data:extend(suitables) end

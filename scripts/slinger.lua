@@ -484,8 +484,9 @@ end
 -- Test buildings (map editor only; S.SLINGER_TEST)
 -- The test grappler is a dock by itself (over the middle of its reach), always holding the asteroid
 -- chosen in its window: the weapon drops it and leaves it held. Asked for the asteroids nothing
--- rolls: it needs no power and takes no settings. A test asteroid placed near a dock is caught there
--- and then (the dock empty and holding its size; no roll, power or settings asked).
+-- rolls: it needs no power and takes no settings. A suitable asteroid (S.SUITABLE) placed in the map
+-- editor near a dock is caught there and then (the dock empty and holding its size; no roll, power or
+-- settings asked).
 ------------------------------------------------------------------------------------------------
 -- The asteroids a test grappler can hold, smallest size first: { name, ... } (asked once a session).
 local test_list
@@ -574,10 +575,10 @@ function SL.test_dock(docks, position, size)
   return best
 end
 
--- A test asteroid placed: caught by the nearest dock that can, or taken away with a word why.
+-- A suitable asteroid placed: caught by the nearest dock that can, or taken away with a word why.
 function SL.test_asteroid_placed(entity, player)
   if not (entity and entity.valid) then return end
-  local name = entity.name:sub(#S.TEST_ASTEROID + 1)
+  local name = entity.name:sub(#S.SUITABLE + 1)
   local surface, position = entity.surface, entity.position
   entity.destroy()
   local size = size_of(name)
