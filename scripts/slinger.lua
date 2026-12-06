@@ -66,7 +66,7 @@ function SL.reach_box(position, direction, quality_level)
   local level, best = quality_level or 0, 0
   for l in pairs(C.reach_level) do if l <= level and l > best then best = l end end
   local half = C.reach_level[best] / 2
-  local mid = C.wall + half
+  local mid = C.wall + C.gap + half
   local cx, cy = position.x + f[1] * mid, position.y + f[2] * mid
   return { cx - half, cy - half, cx + half, cy + half }
 end
@@ -150,6 +150,14 @@ local function kill(obj) if obj and obj.valid then obj.destroy() end end
 local HELD_LAYER = "lower-object-overlay"
 local function inside(p, b) return p.x >= b[1] and p.x <= b[3] and p.y >= b[2] and p.y <= b[4] end
 
+-- A dock's line: the largest size it holds, its shared square's width x height and its grapplers.
+local function size_text(n) return string.format("%g", math.floor(n * 10 + 0.5) / 10) end
+function SL.dock_caption(dock)
+  local b = dock.box
+  return { "iosys-gui.slinger-dock", { "iosys-gui.slinger-size-" .. dock.size }, #dock.members,
+    size_text(b[3] - b[1]), size_text(b[4] - b[2]) }
+end
+
 -- The shared square of each dock drawn on the platform, with the largest size it holds (draft: so it
 -- can be seen whether the grapplers make one).
 local function mark_dock(surface, dock)
@@ -160,7 +168,7 @@ local function mark_dock(surface, dock)
       surface = surface, draw_on_ground = true,
     }),
     rendering.draw_text({
-      text = { "iosys-gui.slinger-dock", { "iosys-gui.slinger-size-" .. dock.size }, #dock.members },
+      text = SL.dock_caption(dock),
       color = { 0.6, 0.9, 0.6, 0.8 }, scale = 1.2, alignment = "center", vertical_alignment = "middle",
       target = { x = dock.center.x, y = dock.box[2] + 0.8 }, surface = surface,
     }),
@@ -880,6 +888,25 @@ local function start_drop(si, dock, h, tick)
 end
 SL.start_drop = start_drop
 
+-- The asteroid a grappler's dock holds thrown away (the button in its panel; user, 2026-12-07): let
+-- go as when fired, nothing falling on the planet. Returns whether there was one.
+function SL.discard(entity)
+  if not (entity and entity.valid) then return false end
+  local dock = SL.dock_of(entity)
+  local h = dock and dock.held
+  if not h or dock.test or dock.drop then return false end
+  local st = storage.slinger
+  local si = entity.surface_index
+  dock.held = nil
+  local mine = st.held[si] or {}
+  for i = #mine, 1, -1 do if mine[i] == h then table.remove(mine, i) end end
+  if not mine[1] then st.held[si] = nil end
+  start_drop(si, dock, h, game.tick)
+  SL.paint(si)
+  if SL.on_changed then SL.on_changed(si) end
+  return true
+end
+
 function SL.animating()
   local st = storage.slinger
   return st ~= nil and (next(st.catches or {}) ~= nil or next(st.drops or {}) ~= nil)
@@ -1358,12 +1385,24 @@ end
 
 local function draw_view(player, list)
   local surface = player.surface
-  local tiles = {}
+  -- (the tiles under the grapplers left out: their front rows stand out over space)
+  local tiles, under = {}, {}
+  local function cover(e)
+    if not (e and e.valid and e.surface == surface) then return end
+    local bb = e.bounding_box
+    for x = math.floor(bb.left_top.x), math.ceil(bb.right_bottom.x) - 1 do
+      under[x] = under[x] or {}
+      for y = math.floor(bb.left_top.y), math.ceil(bb.right_bottom.y) - 1 do under[x][y] = true end
+    end
+  end
+  local st = storage.slinger
+  for _, e in pairs(st.grapplers) do cover(e) end
+  for _, t in pairs(st.tests) do cover(t.entity) end
   for _, e in ipairs(list) do
     local b = SL.reach_box(e.position, e.direction, e.name == S.INF_GRAPPLER and 0 or e.quality.level)
     for x = math.floor(b[1] + 0.5), math.floor(b[3] + 0.5) - 1 do
       for y = math.floor(b[2] + 0.5), math.floor(b[4] + 0.5) - 1 do
-        if not (tiles[x] and tiles[x][y]) then
+        if not ((tiles[x] and tiles[x][y]) or (under[x] and under[x][y])) then
           local t = surface.get_tile(x, y)
           if t and t.valid and t.collides_with("empty_space") then
             tiles[x] = tiles[x] or {}

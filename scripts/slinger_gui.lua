@@ -41,6 +41,12 @@ handlers.switch = function(e)
   SL.set(g, s)
 end
 
+handlers.discard = function(e)
+  local player = game.get_player(e.player_index)
+  local g = player and grappler_of(player, e.element)
+  if g then SL.discard(g) end
+end
+
 handlers.size = function(e)
   local player = game.get_player(e.player_index)
   local g = player and grappler_of(player, e.element)
@@ -54,9 +60,9 @@ end
 -- What it shows, filled again on any change.
 local function fill(frame, entity)
   local box = frame.inner and frame.inner.box
-  if not box then return end
+  if not (box and box.heldrow) then return end -- (a panel of an older version: made again when opened)
   local dock = SL.dock_of(entity)
-  frame.inner.bar.dock.caption = dock and { "iosys-gui.slinger-dock", { "iosys-gui.slinger-size-" .. dock.size }, #dock.members }
+  frame.inner.bar.dock.caption = dock and dock.box and SL.dock_caption(dock)
     or { "iosys-gui.grappler-no-dock" }
   local s = SL.setting(entity.unit_number)
   box.catch.switch.switch_state = s.on and "right" or "left"
@@ -69,8 +75,9 @@ local function fill(frame, entity)
   box.size.choose.items = items
   box.size.choose.selected_index = selected
   local h = dock and dock.held
-  box.held.caption = h and { "iosys-gui.grappler-held", "[entity=" .. h.asteroid .. "]", { "entity-name." .. h.asteroid } }
+  box.heldrow.held.caption = h and { "iosys-gui.grappler-held", "[entity=" .. h.asteroid .. "]", { "entity-name." .. h.asteroid } }
     or { "iosys-gui.grappler-held-none" }
+  box.heldrow.discard.visible = h ~= nil
 end
 
 -- (from on_gui_opened)
@@ -109,7 +116,15 @@ function SG.open_panel(player, entity)
     tooltip = { "iosys-gui.grappler-min-tip" }, style_mods = { width = 140 },
     handler = { [defines.events.on_gui_selection_state_changed] = handlers.size },
   })
-  box.add({ type = "label", name = "held" })
+  local heldrow = box.add({ type = "flow", name = "heldrow", direction = "horizontal" })
+  heldrow.style.vertical_align = "center"
+  heldrow.style.horizontal_spacing = 8
+  heldrow.add({ type = "label", name = "held" })
+  flib_gui.add(heldrow, {
+    type = "button", name = "discard", style = "red_button", caption = { "iosys-gui.grappler-discard" },
+    tooltip = { "iosys-gui.grappler-discard-tip" }, tags = { unit = unit }, style_mods = { height = 28, minimal_width = 0 },
+    handler = { [defines.events.on_gui_click] = handlers.discard },
+  })
   fill(frame, entity)
 end
 

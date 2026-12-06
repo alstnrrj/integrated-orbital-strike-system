@@ -559,6 +559,7 @@ S.SLINGER = {
   -- tiles a side by quality level (a level not listed takes the nearest below). Nothing behind its
   -- front edge, so a dock is never over the platform (user, 2026-12-07: whole tiles, 10/12/14/16/20).
   wall = 2,                     -- (its front edge: 4 x 4 tiles)
+  gap = 1,                      -- tiles from its front edge to its reach (user, 2026-12-07: a dock keeps off the grapplers)
   reach = 10,                   -- (normal quality; the square the game draws while placing one)
   reach_level = { [0] = 10, [1] = 12, [2] = 14, [3] = 16, [5] = 20 },
   reach_color = { 0.05, 0.12, 0.3, 0.3 },  -- its square drawn over empty space (scripts/slinger.lua)
