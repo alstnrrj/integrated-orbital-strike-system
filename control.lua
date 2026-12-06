@@ -435,6 +435,8 @@ script.on_event(defines.events.on_tick, function(e)
   if thunder_on and next(storage.storms) then ST.tick() end
   -- the Asteroid Slinger: reservoirs filling (only while one is)
   if slinger_on and storage.reservoirs and next(storage.reservoirs) then RS.tick(tick) end
+  -- and asteroids being caught or let go, with the arms of their docks (only while any is)
+  if slinger_on and SL.animating() then SL.animate(tick) end
 
   -- where the rods landing a second from now come down is lit, out of sight
   if gazer_on then PR.light_landing(tick) end

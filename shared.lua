@@ -634,9 +634,39 @@ S.SLINGER = {
     plate = { 0.36, 0.4, 0.6 },
     lamp = { ready = { 0, 1, 0 }, holding = { 1, 0.5, 0 }, off = { 0.7, 0, 0 } },
   },
+  -- Its arm (5단계 2, tools/grappler_arm_preview.py): the collector's hand, its top and links in tungsten
+  -- colour, straight from root (tiles in front of its middle, under the body) to the hand; resting
+  -- just out of its front (rest), holding on the asteroid's edge (its radius by size, + grip). Links
+  -- every step tiles (the collector's 0.35, 4/3 larger), each its turn of the collector's gradient.
+  arm = {
+    color = { 0.66, 0.62, 0.72 },
+    root = 1.6, rest = 2.4, grip = 0.15, step = 0.35 * 4 / 3,
+    radius = { medium = 1.6, big = 2.1, huge = 3.5 },
+    gradient = { { 215, 212, 212 }, { 229, 227, 229 }, { 235, 235, 235 }, { 240, 240, 243 }, { 229, 245, 245 },
+      { 253, 248, 253 }, { 201, 198, 203 }, { 204, 201, 202 }, { 216, 212, 218 }, { 223, 223, 224 }, { 227, 212, 235 },
+      { 245, 245, 245 }, { 202, 197, 195 }, { 245, 245, 245 }, { 216, 223, 231 }, { 255, 245, 255 }, { 224, 219, 221 },
+      { 224, 222, 249 }, { 219, 216, 224 }, { 231, 226, 238 }, { 223, 223, 224 }, { 255, 255, 255 } },
+  },
+  -- Catching (5단계 3, tools/grappler_catch_gif.py), ticks and tiles. The asteroid comes from the top of
+  -- the screen at speed, turning (spin: turns a tick). A dock open at the top: in from ahead tiles
+  -- before the contact (side / 2 + contact tiles above the middle), fading in. Else under the floor along
+  -- the top wall (its x toward an open side by side_x of the side), dim and smaller (rise), coming up
+  -- from rise_from to rise_to tiles past the top edge of the dock's square, caught there. The arms shoot
+  -- out over reach, close over close, reel it in to the middle over pull; it stops turning over spin_stop.
+  -- A dock gone while catching: it fades over lost.
+  catch = { speed = 1.2 / 60, ahead = 6, contact = 1, fade_in = 60, spin = 0.3 / (2 * math.pi) / 60,
+    reach = 48, close = 16, pull = 150, spin_stop = 48, lost = 60,
+    start = -7, rise_from = -2.5, rise_to = 2, side_x = 0.45, dim = 0.3, small = 0.85 },
+  -- Letting go (5단계 5, tools/grappler_drop_gif.py): the hands open over open; then it sinks over sink,
+  -- faster and faster, to small of its size and dark of its brightness, fading over its last part
+  -- (from fade), starting to turn (spin: turns a second, a second); the arms fold back from
+  -- retract[1] to retract[2] after it goes.
+  drop = { open = 15, sink = 180, small = 0.3, dark = 0.35, fade = 0.55, spin = 0.25 / (2 * math.pi),
+    retract = { 24, 84 } },
 }
 S.GRAPPLER_LAMP = "iosys-grappler-lamp-"          -- + direction name
 S.GRAPPLER_LOWER = "iosys-grappler-"              -- + "bottom-" / "middle-" + direction name (not north)
+S.GRAPPLER_ARM = "iosys-grappler-arm-"            -- + "hand" / "hand-top" (32 ways x 5 frames) / "link" (64 ways)
 S.ASTEROID_PIECE = "iosys-asteroid-piece-"         -- + material: a piece of the rock flying out where it lands
 S.ASTEROID_ROCK = "iosys-asteroid-rock-"            -- + kind .. "-" .. chunk (or "none"): a rock left
 -- The shots: the size held, dropped. Their impact is the tungsten rod's for now (its effects and

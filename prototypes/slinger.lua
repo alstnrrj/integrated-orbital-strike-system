@@ -168,6 +168,15 @@ for i, dir in ipairs(DIRS) do
     end
   end
 end
+-- Its arm (scripts/slinger.lua): the collector's hand and its top (32 ways, 5 frames each: frame
+-- way x 5 + frame) and its link (64 ways), as animations the script stands still on one frame of.
+for _, a in ipairs({ { "hand", "head", 108, 84, -12, 160, 5 }, { "hand-top", "head-top", 76, 82, -12.5, 160, 5 },
+  { "link", "link", 36, 40, -3, 64, 16 } }) do
+  looks[#looks + 1] = {
+    type = "animation", name = S.GRAPPLER_ARM .. a[1], filename = COL .. a[2] .. ".png",
+    width = a[3], height = a[4], shift = px(0, a[5]), scale = 0.5 * K, frame_count = a[6], line_length = a[7],
+  }
+end
 data:extend(looks)
 
 data:extend({

@@ -17,6 +17,9 @@
 --   grapplers = { [unit_number] = entity },
 --   docks = { [surface index] = { { center, size, side, members = { entity, ... }, held, marks }, ... } },
 --   held = { [surface index] = { { position, size, asteroid, force, render }, ... } },
+--   catches = { [surface index] = { { center, asteroid, size, force, start, x0, y0, yc, ta, rise, o0, render, dock, lost }, ... } },
+--   drops = { [surface index] = { { position, asteroid, size, start, o0, render, dock }, ... } },
+--     (being caught and being let go: drawn moving every tick, SL.animate; 5단계 3, 5)
 --   settings = { [unit_number] = { on, min } },  (nil: on, from medium; see "Settings")
 --   tests = { [unit_number] = { entity, asteroid, held } },  (test grapplers; see "Test buildings")
 --   looks = { [unit_number] = { dir, lamp, state, lower = { render, ... } } },  (see "Its look")
@@ -41,6 +44,8 @@ function SL.init()
   st.settings = st.settings or {}
   st.tests = st.tests or {}
   st.looks = st.looks or {}
+  st.catches = st.catches or {}
+  st.drops = st.drops or {}
 end
 
 ------------------------------------------------------------------------------------------------
@@ -139,6 +144,9 @@ local function size_rank(size)
 end
 
 local function kill(obj) if obj and obj.valid then obj.destroy() end end
+-- An asteroid held: under the arm's links and the grapplers' bodies, over their hands (5단계 2).
+local HELD_LAYER = "lower-object-overlay"
+local function inside(p, b) return p.x >= b[1] and p.x <= b[3] and p.y >= b[2] and p.y <= b[4] end
 
 -- The shared square of each dock drawn on the platform, with the largest size it holds (draft: so it
 -- can be seen whether the grapplers make one).
@@ -216,6 +224,27 @@ function SL.refresh(surface, gone)
     end
   end
   st.held[si] = keep[1] and keep or nil
+  -- the asteroids being caught: to the dock they are coming to (its middle now), else they fade away;
+  -- those being let go: to the dock they were in, for its arms
+  for _, c in ipairs(st.catches[si] or {}) do
+    c.dock = nil
+    if not c.lost then
+      for _, dock in ipairs(docks) do
+        if not dock.held and not dock.catch and inside(c.center, dock.box) and size_rank(dock.size) >= size_rank(c.size) then
+          dock.catch, c.dock = c, dock
+          c.center = { x = dock.center.x, y = dock.center.y }
+          break
+        end
+      end
+      if not c.dock then c.lost = game.tick end
+    end
+  end
+  for _, d in ipairs(st.drops[si] or {}) do
+    d.dock = nil
+    for _, dock in ipairs(docks) do
+      if not dock.drop and inside(d.position, dock.box) then dock.drop, d.dock = d, dock; break end
+    end
+  end
   -- the test grapplers: each a dock by itself, after the others
   for _, dock in ipairs(test_docks(surface, gone)) do docks[#docks + 1] = dock end
   st.docks[si] = docks[1] and docks or nil
@@ -269,6 +298,8 @@ function SL.rescan()
   st.tests = tests
   for si in pairs(st.docks) do if not game.surfaces[si] then st.docks[si] = nil end end
   for si in pairs(st.held) do if not game.surfaces[si] then st.held[si] = nil end end
+  for si in pairs(st.catches or {}) do if not game.surfaces[si] then st.catches[si] = nil end end
+  for si in pairs(st.drops or {}) do if not game.surfaces[si] then st.drops[si] = nil end end
   for unit in pairs(st.settings or {}) do if not st.grapplers[unit] then st.settings[unit] = nil end end
   for _, surface in pairs(game.surfaces) do
     if surface.platform then SL.refresh(surface) end
@@ -287,6 +318,8 @@ function SL.forget_surface(si)
   local st = storage.slinger
   if not st then return end
   st.docks[si], st.held[si] = nil, nil
+  if st.catches then st.catches[si] = nil end
+  if st.drops then st.drops[si] = nil end
 end
 
 ------------------------------------------------------------------------------------------------
@@ -441,13 +474,22 @@ local function powered(dock)
   return true
 end
 
--- An asteroid caught: held in the middle of the dock (only drawn).
-local function hold(surface, dock, name, force)
+-- An asteroid caught: held in the middle of the dock (only drawn). render: its picture while it was being
+-- caught (5단계 3), kept; else (the test buildings, the probe) drawn now.
+local function hold(surface, dock, name, force, render)
   local h = { position = { x = dock.center.x, y = dock.center.y }, size = size_of(name), asteroid = name, force = force.index }
-  h.render = rendering.draw_sprite({
-    sprite = S.HELD_SPRITE .. name, target = h.position, surface = surface, render_layer = "object",
-    orientation = math.random(),
-  })
+  if render and render.valid then
+    render.target = h.position
+    render.render_layer = HELD_LAYER
+    render.color = { 1, 1, 1, 1 }
+    render.x_scale, render.y_scale = 1, 1
+    h.render = render
+  else
+    h.render = rendering.draw_sprite({
+      sprite = S.HELD_SPRITE .. name, target = h.position, surface = surface, render_layer = HELD_LAYER,
+      orientation = math.random(),
+    })
+  end
   dock.held = h
   local st = storage.slinger
   st.held[surface.index] = st.held[surface.index] or {}
@@ -470,11 +512,147 @@ local DIR_NAME = {
   [defines.direction.south] = "south", [defines.direction.west] = "west",
 }
 
-local function lamp_state(dock)
+local A, CA, DR = C.arm, C.catch, C.drop
+
+local function lamp_state(dock, tick)
   if not dock then return "off" end
   if dock.held then return "holding" end
+  local c, d = dock.catch, dock.drop
+  if c and not c.lost and tick - c.start >= c.ta then return "holding" end
+  if d and tick - d.start < DR.open + DR.retract[2] then return "holding" end
   if not dock.test and powered(dock) and SL.catching(dock) then return "ready" end
   return "off"
+end
+
+local function ease(s)
+  if s <= 0 then return 0 elseif s >= 1 then return 1 end
+  return s * s * (3 - 2 * s)
+end
+
+-- Where an asteroid being caught is at a tick: x, y, orientation, and how far it has come up out
+-- from under the floor (1: up, or one that does not rise). Drifting in (straight down the screen,
+-- turning), then reeled in to the middle (from its drift speed, faster, then settling), its turning
+-- stopping.
+function SL.catch_at(c, tick)
+  local t = tick - c.start
+  local x, y, o
+  if t <= c.ta then
+    x, y = c.x0, c.y0 + CA.speed * t
+    o = c.o0 + CA.spin * t
+  else
+    local s = math.min(1, (t - c.ta) / CA.pull)
+    local h00, h10, h01 = 2 * s ^ 3 - 3 * s ^ 2 + 1, s ^ 3 - 2 * s ^ 2 + s, -2 * s ^ 3 + 3 * s ^ 2
+    y = h00 * c.yc + h10 * CA.pull * CA.speed + h01 * c.center.y
+    x = c.x0 + (c.center.x - c.x0) * ease(s)
+    local tau = math.min(t - c.ta, CA.spin_stop)
+    o = c.o0 + CA.spin * c.ta + CA.spin * tau - CA.spin * tau * tau / (2 * CA.spin_stop)
+  end
+  local up = 1
+  if c.rise then up = math.max(0, math.min(1, (y - c.rise[1]) / (c.rise[2] - c.rise[1]))) end
+  return x, y, o, up
+end
+local catch_at = SL.catch_at
+
+-- The point of an asteroid's edge (at x, y) toward an arm's root.
+local function edge(rx, ry, x, y, size)
+  local dx, dy = rx - x, ry - y
+  local l = math.sqrt(dx * dx + dy * dy)
+  if l < 1e-6 then return x, y end
+  local r = (A.radius[size] or A.radius.big) + A.grip
+  return x + dx / l * r, y + dy / l * r
+end
+
+-- A grappler's arm now: its root, its hand and the hand's frame (0 closed, 1 gripping, 4 open).
+-- At rest just out of its front; on the asteroid held; shooting out to one being caught and reeling it
+-- in; opening and folding back from one let go.
+function SL.arm_pose(e, dock, tick)
+  local f = FORWARD[e.direction] or FORWARD[defines.direction.north]
+  local p = e.position
+  local rx, ry = p.x + f[1] * A.root, p.y + f[2] * A.root
+  local ix, iy = p.x + f[1] * A.rest, p.y + f[2] * A.rest
+  if not dock then return rx, ry, ix, iy, 0 end
+  local h, c, d = dock.held, dock.catch, dock.drop
+  if h then
+    local hx, hy = edge(rx, ry, h.position.x, h.position.y, h.size)
+    return rx, ry, hx, hy, 1
+  elseif c and not c.lost then
+    local t = tick - c.start
+    if t < c.ta then
+      local s = ease((t - (c.ta - CA.reach)) / CA.reach)
+      local ex, ey = edge(rx, ry, c.x0, c.yc, c.size)
+      return rx, ry, ix + (ex - ix) * s, iy + (ey - iy) * s, s > 0 and 4 or 0
+    end
+    local x, y = catch_at(c, tick)
+    local hx, hy = edge(rx, ry, x, y, c.size)
+    return rx, ry, hx, hy, math.max(1, 4 - math.floor((t - c.ta) * 3 / CA.close))
+  elseif d then
+    local t = tick - d.start
+    local ex, ey = edge(rx, ry, d.position.x, d.position.y, d.size)
+    if t < DR.open then return rx, ry, ex, ey, math.min(4, 1 + math.floor(t / DR.open * 3)) end
+    local back = ease((t - DR.open - DR.retract[1]) / (DR.retract[2] - DR.retract[1]))
+    return rx, ry, ex + (ix - ex) * back, ey + (iy - ey) * back, back < 1 and 4 or 0
+  end
+  return rx, ry, ix, iy, 0
+end
+
+-- The nearest of n ways to (dx, dy): 0 north, clockwise.
+local function way(dx, dy, n)
+  return math.floor(math.atan2(dx, -dy) / (2 * math.pi) * n + 0.5) % n
+end
+SL.way = way
+
+local function link_tint(i)
+  local g, c = A.gradient[(i - 1) % #A.gradient + 1], A.color
+  return { c[1] * g[1] / 255, c[2] * g[2] / 255, c[3] * g[3] / 255 }
+end
+
+local function kill_arm(arm)
+  if not arm then return end
+  kill(arm.hand)
+  kill(arm.top)
+  for _, l in pairs(arm.links or {}) do kill(l) end
+end
+
+-- The arm drawn as it is now (moved only when it moved): its hand under the bodies, the links and the
+-- hand's top over the asteroid and under the bodies.
+local function draw_arm(look, e, dock, tick)
+  local rx, ry, hx, hy, frame = SL.arm_pose(e, dock, tick)
+  local arm = look.arm
+  if arm and arm.hand and arm.hand.valid and look.hx == hx and look.hy == hy and look.frame == frame then return end
+  if not (arm and arm.hand and arm.hand.valid and arm.top and arm.top.valid) then
+    kill_arm(arm)
+    arm = { links = {} }
+    for _, part in ipairs({ { "hand", "lower-object-above-shadow" }, { "top", "object-under" } }) do
+      arm[part[1]] = rendering.draw_animation({
+        animation = S.GRAPPLER_ARM .. (part[1] == "hand" and "hand" or "hand-top"), target = { x = hx, y = hy },
+        surface = e.surface, render_layer = part[2], tint = A.color, animation_speed = 0, animation_offset = 0,
+      })
+    end
+    look.arm = arm
+  end
+  local dx, dy = hx - rx, hy - ry
+  local hw = way(dx, dy, 32) * 5 + frame
+  local at = { x = hx, y = hy }
+  arm.hand.target, arm.hand.animation_offset = at, hw
+  arm.top.target, arm.top.animation_offset = at, hw
+  local n = math.max(1, math.floor(math.sqrt(dx * dx + dy * dy) / A.step))
+  local lw = way(dx, dy, 64)
+  local links = arm.links
+  for i = 1, n do
+    local u = (i - 1) / n
+    local pos = { x = rx + dx * u, y = ry + dy * u }
+    local l = links[i]
+    if l and l.valid then
+      l.target, l.animation_offset = pos, lw
+    else
+      links[i] = rendering.draw_animation({
+        animation = S.GRAPPLER_ARM .. "link", target = pos, surface = e.surface, render_layer = "object-under",
+        tint = link_tint(i), animation_speed = 0, animation_offset = lw,
+      })
+    end
+  end
+  for i = #links, n + 1, -1 do kill(links[i]); links[i] = nil end
+  look.hx, look.hy, look.frame = hx, hy, frame
 end
 
 function SL.forget_look(unit)
@@ -483,10 +661,11 @@ function SL.forget_look(unit)
   if not look then return end
   kill(look.lamp)
   for _, r in pairs(look.lower or {}) do kill(r) end
+  kill_arm(look.arm)
   st.looks[unit] = nil
 end
 
-local function paint_one(e, state)
+local function paint_one(e, state, dock, tick)
   local st = storage.slinger
   st.looks = st.looks or {}
   local look = st.looks[e.unit_number]
@@ -513,6 +692,7 @@ local function paint_one(e, state)
     look.lamp.color = color
     look.state = state
   end
+  draw_arm(look, e, dock, tick)
 end
 
 -- An asteroid held: its two Alt-mode lines over it (once).
@@ -538,17 +718,165 @@ function SL.paint(si)
   local st = storage.slinger
   local surface = st and game.surfaces[si]
   if not surface then return end
+  local tick = game.tick
   local of = {}
   for _, dock in ipairs(st.docks[si] or {}) do
     for _, e in ipairs(dock.members) do if e.valid then of[e.unit_number] = dock end end
-    if dock.held then held_texts(surface, dock.held) end
+    local h = dock.held
+    if h then
+      held_texts(surface, h)
+      -- (one held before 5단계 2: under the arm now)
+      if h.render and h.render.valid and h.render.render_layer ~= HELD_LAYER then h.render.render_layer = HELD_LAYER end
+    end
   end
   for unit, e in pairs(st.grapplers) do
-    if e.valid and e.surface_index == si then paint_one(e, lamp_state(of[unit])) end
+    if e.valid and e.surface_index == si then paint_one(e, lamp_state(of[unit], tick), of[unit], tick) end
   end
   for unit, t in pairs(st.tests) do
     local e = t.entity
-    if e and e.valid and e.surface_index == si then paint_one(e, lamp_state(of[unit])) end
+    if e and e.valid and e.surface_index == si then paint_one(e, lamp_state(of[unit], tick), of[unit], tick) end
+  end
+end
+
+------------------------------------------------------------------------------------------------
+-- Catching and letting go (5단계 3, 5): drawn moving every tick while any is (SL.animate), only those.
+------------------------------------------------------------------------------------------------
+-- Which sides of a dock are open (no grapplers in that wall): top, left, right. (Facing south: the top
+-- wall; east: the left; west: the right.)
+local function open_sides(dock)
+  local walls = {}
+  for _, e in ipairs(dock.members) do if e.valid then walls[e.direction] = true end end
+  return not walls[defines.direction.south], not walls[defines.direction.east], not walls[defines.direction.west]
+end
+
+-- The asteroid being caught drawn where it is now: fading in (from ahead) or coming up from under the
+-- floor (dim and smaller, under the floor tiles until up); fading away if its dock is gone.
+local function show_catch(c, tick)
+  local r = c.render
+  if not (r and r.valid) then return end
+  local x, y, o, up = catch_at(c, tick)
+  r.target = { x = x, y = y }
+  r.orientation = o % 1
+  local a = c.rise and 1 or math.min(1, (tick - c.start) / CA.fade_in)
+  if c.lost then a = a * math.max(0, 1 - (tick - c.lost) / CA.lost) end
+  local v = (c.rise and (CA.dim + (1 - CA.dim) * up) or 1) * a
+  r.color = { v, v, v, a }
+  local k = c.rise and (CA.small + (1 - CA.small) * up) or 1
+  r.x_scale, r.y_scale = k, k
+  local layer = (c.rise and up < 1) and "under-tiles" or HELD_LAYER
+  if c.layer ~= layer then r.render_layer = layer; c.layer = layer end
+end
+
+-- An asteroid coming to an empty dock: from the top of the screen, straight in if the dock is open at
+-- the top, else up from under the floor by its top wall (toward an open side).
+local function start_catch(surface, dock, name, force, tick)
+  local cx, cy = dock.center.x, dock.center.y
+  local c = { center = { x = cx, y = cy }, asteroid = name, size = size_of(name), force = force.index, start = tick,
+    o0 = math.random(), dock = dock }
+  local top_open, left_open, right_open = open_sides(dock)
+  if top_open then
+    c.x0 = cx
+    c.yc = cy - (dock.side / 2 + CA.contact)
+    c.y0 = c.yc - CA.ahead
+  else
+    local top = dock.box[2]
+    c.x0 = cx + (left_open and -1 or right_open and 1 or 0) * dock.side * CA.side_x
+    c.y0, c.yc = top + CA.start, top + CA.rise_to
+    c.rise = { top + CA.rise_from, top + CA.rise_to }
+  end
+  c.ta = (c.yc - c.y0) / CA.speed
+  c.render = rendering.draw_sprite({
+    sprite = S.HELD_SPRITE .. name, target = { x = c.x0, y = c.y0 }, surface = surface,
+    render_layer = HELD_LAYER, tint = { 0, 0, 0, 0 },
+  })
+  show_catch(c, tick)
+  dock.catch = c
+  local st = storage.slinger
+  st.catches[surface.index] = st.catches[surface.index] or {}
+  table.insert(st.catches[surface.index], c)
+  SL.paint(surface.index)
+end
+SL.start_catch = start_catch
+
+-- The asteroid let go drawn where it is now: still while the hands open, then sinking (smaller,
+-- darker, faster and faster), fading at the end, starting to turn.
+local function show_drop(d, tick)
+  local r = d.render
+  local t = tick - d.start
+  if not (r and r.valid) or t < DR.open then return end
+  local u = math.min(1, (t - DR.open) / DR.sink)
+  local fall = u * u
+  local k = 1 - (1 - DR.small) * fall
+  local b = 1 - (1 - DR.dark) * fall
+  local a = u < DR.fade and 1 or math.max(0, 1 - (u - DR.fade) / (1 - DR.fade))
+  r.x_scale, r.y_scale = k, k
+  r.color = { b * a, b * a, b * a, a }
+  local sec = (t - DR.open) / 60
+  r.orientation = (d.o0 + DR.spin * sec * sec / 2) % 1
+end
+
+-- An asteroid held let go (fired): its lines gone, it sinks away, the arms fold back.
+local function start_drop(si, dock, h, tick)
+  for _, t in pairs(h.texts or {}) do kill(t) end
+  h.texts = nil
+  local r = h.render
+  local d = { position = h.position, asteroid = h.asteroid, size = h.size, start = tick, render = r,
+    o0 = r and r.valid and r.orientation or 0, dock = dock }
+  dock.drop = d
+  local st = storage.slinger
+  st.drops[si] = st.drops[si] or {}
+  table.insert(st.drops[si], d)
+end
+SL.start_drop = start_drop
+
+function SL.animating()
+  local st = storage.slinger
+  return st ~= nil and (next(st.catches or {}) ~= nil or next(st.drops or {}) ~= nil)
+end
+
+-- Every tick while any asteroid is being caught or let go: those, and the arms and lamps of their docks.
+function SL.animate(tick)
+  local st = storage.slinger
+  local moving = {}
+  for si, list in pairs(st.catches) do
+    local surface = game.surfaces[si]
+    for i = #list, 1, -1 do
+      local c = list[i]
+      show_catch(c, tick)
+      if not surface or (c.lost and tick - c.lost >= CA.lost) then
+        kill(c.render)
+        table.remove(list, i)
+      elseif not c.lost and tick - c.start >= c.ta + CA.pull then
+        table.remove(list, i)
+        local dock = c.dock
+        if dock then dock.catch = nil end
+        local force = game.forces[c.force]
+        if dock and force and not dock.held then hold(surface, dock, c.asteroid, force, c.render) else kill(c.render) end
+      elseif c.dock then
+        moving[#moving + 1] = c.dock
+      end
+    end
+    if not list[1] then st.catches[si] = nil end
+  end
+  for si, list in pairs(st.drops) do
+    for i = #list, 1, -1 do
+      local d = list[i]
+      show_drop(d, tick)
+      local dock = d.dock
+      if tick - d.start >= DR.open + math.max(DR.sink, DR.retract[2]) or not game.surfaces[si] then
+        kill(d.render)
+        table.remove(list, i)
+        if dock and dock.drop == d then dock.drop = nil end
+        if game.surfaces[si] then SL.paint(si) end
+      elseif dock then
+        moving[#moving + 1] = dock
+      end
+    end
+    if not list[1] then st.drops[si] = nil end
+  end
+  for _, dock in ipairs(moving) do
+    local state = lamp_state(dock, tick)
+    for _, e in ipairs(dock.members) do if e.valid then paint_one(e, state, dock, tick) end end
   end
 end
 
@@ -563,7 +891,7 @@ function SL.tick()
     if platform and platform.valid then
       local rates
       for _, dock in ipairs(docks) do
-        if not dock.held and not dock.test and powered(dock) and SL.catching(dock) then
+        if not dock.held and not dock.catch and not dock.drop and not dock.test and powered(dock) and SL.catching(dock) then
           rates = rates or rates_at(platform)
           local total, can, min = 0, size_rank(dock.size), SL.dock_setting(dock).min
           for name, p in pairs(rates) do
@@ -575,7 +903,7 @@ function SL.tick()
             for name, p in pairs(rates) do
               if SL.catches(size_of(name), can, min) then
                 pick = pick - p
-                if pick <= 0 then hold(surface, dock, name, platform.force); break end
+                if pick <= 0 then start_catch(surface, dock, name, platform.force, game.tick); break end
               end
             end
           end
@@ -641,7 +969,7 @@ test_docks = function(surface, gone)
           if h then drop_held(h) end
           h = { position = center, size = size_of(name), asteroid = name, force = e.force.index, test = true }
           h.render = rendering.draw_sprite({
-            sprite = S.HELD_SPRITE .. name, target = center, surface = surface, render_layer = "object",
+            sprite = S.HELD_SPRITE .. name, target = center, surface = surface, render_layer = HELD_LAYER,
             orientation = math.random(),
           })
           t.held = h
@@ -781,7 +1109,7 @@ function SD.on_point(player, surface, planet, target, shot)
     local mine = st.held[pick.si] or {}
     for i = #mine, 1, -1 do if mine[i] == h then table.remove(mine, i) end end
     if not mine[1] then st.held[pick.si] = nil end
-    drop_held(h)
+    start_drop(pick.si, pick.dock, h, game.tick)
     SL.paint(pick.si)
   end
   local strike = {
