@@ -564,7 +564,26 @@ S.SLINGER = {
   reservoir = { radius = 50, rough = 3, edge = 2, mid = 6, delay = 60, fill = 6 * 60 },
   confirm_ticks = 5 * 60,
   confirm_distance = 5,
+  -- The rocks left where it lands (prototypes/slinger_rocks.lua, scripts/slinger.lua SL.leave_rocks):
+  -- the game's rocks tinted by the asteroid's material, mined for what its chunk is crushed into.
+  -- kinds: the game's rock each copies, and how much of each thing it gives (promethium: chunks).
+  -- layouts: a big rock in the middle or not, how many round it (min..max) and how far (from..to).
+  rocks = {
+    kinds = { huge = { from = "huge-rock", amount = 100, chunks = 10 },
+              big = { from = "big-rock", amount = 30, chunks = 3 },
+              sand = { from = "big-sand-rock", amount = 30, chunks = 3 } },
+    layouts = {
+      medium = { middle = true, min = 2, max = 3, from = 3, to = 5 },
+      big = { middle = true, min = 5, max = 7, from = 4, to = 10 },
+      rim = { middle = false, min = 10, max = 12, from = 50, to = 58, huge_only = true }, -- (round a reservoir)
+      dry = { middle = true, min = 10, max = 12, from = 5, to = 15 },                    -- (huge, no liquid)
+    },
+    tries = 6,                  -- spots tried for each rock before it is left out
+    tint = { ["metallic-asteroid-chunk"] = { 235, 140, 100 }, ["carbonic-asteroid-chunk"] = { 120, 110, 130 },
+             ["oxide-asteroid-chunk"] = { 130, 200, 215 }, ["promethium-asteroid-chunk"] = { 230, 90, 100 } },
+  },
 }
+S.ASTEROID_ROCK = "iosys-asteroid-rock-"            -- + kind .. "-" .. chunk (or "none"): a rock left
 -- The shots: the size held, dropped. Their impact is the tungsten rod's for now (its effects and
 -- sounds), wider and harder: medium x1.5, big x3 of its damage (user, 2026-12-06). Cliffs are left.
 S.SLINGER_SHOTS = { medium = "iosys-slinger-medium", big = "iosys-slinger-large", huge = "iosys-slinger-huge" }

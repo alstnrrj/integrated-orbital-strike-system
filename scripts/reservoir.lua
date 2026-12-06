@@ -129,7 +129,11 @@ end
 -- A huge asteroid landed (scripts/kinetic.lua K.impact): its reservoir begins after C.delay.
 function RS.start(strike)
   local surface = game.surfaces[strike.surface_index]
-  if not (surface and surface.planet) then return end
+  if not surface then return end
+  if not surface.planet then
+    if RS.on_rocks then RS.on_rocks(surface, strike.position, strike.asteroid, "dry") end
+    return
+  end
   RS.init()
   storage.next_reservoir = storage.next_reservoir + 1
   local tau = 2 * math.pi
@@ -141,7 +145,7 @@ function RS.start(strike)
     bins = {}, row = -RS.reach(), -- (its shape, worked out a few rows a tick while it waits)
     strike = {
       force_index = strike.force_index, ammo = strike.ammo, from_surface = strike.from_surface,
-      player_index = strike.player_index, weapon = strike.weapon,
+      player_index = strike.player_index, weapon = strike.weapon, asteroid = strike.asteroid,
     },
   }
 end
@@ -308,6 +312,8 @@ local function finish(job, surface)
     if tile.valid and job.nameset[tile.name] then e.destroy() end
   end
   if job.kills > 0 and RS.on_kills then RS.on_kills(job.strike, surface, job.kills, 0) end
+  -- (rocks round its edge, scripts/slinger.lua)
+  if RS.on_rocks then RS.on_rocks(surface, { x = job.x + 0.5, y = job.y + 0.5 }, job.strike.asteroid, "rim") end
 end
 
 -- Every tick while a reservoir is filling.
@@ -324,7 +330,11 @@ function RS.tick(tick)
       RS.shape_rows(job.bins, job.row, job.row + ROWS - 1, job.phases)
       job.row = job.row + ROWS
     elseif not job.xs then
-      if begin(job, surface) == false then list[id] = nil end
+      if begin(job, surface) == false then
+        -- (no liquid there: rocks where it landed, as a big one leaves)
+        list[id] = nil
+        if RS.on_rocks then RS.on_rocks(surface, { x = job.x + 0.5, y = job.y + 0.5 }, job.strike.asteroid, "dry") end
+      end
     elseif tick >= job.start_tick then
       -- (one tick files what stands there; then the steps)
       if not job.buckets then

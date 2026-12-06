@@ -98,6 +98,12 @@ K.on_landed = AC.rod_impact
 -- the Asteroid Slinger: a huge asteroid leaves a reservoir, and what it drowns is in the kill records
 K.on_reservoir = RS.start
 RS.on_kills = K.record_kills
+-- (the rocks an asteroid leaves: S.SLINGER.rocks)
+K.on_rocks = function(strike, size)
+  local surface = game.surfaces[strike.surface_index]
+  if surface then SL.leave_rocks(surface, strike.position, strike.asteroid, size) end
+end
+RS.on_rocks = SL.leave_rocks
 T.on_landed = AC.bolt_impact
 BM.on_hit = AC.beam_hit
 -- (for other mods: scripts/remote.lua)

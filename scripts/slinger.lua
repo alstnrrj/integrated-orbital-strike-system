@@ -457,4 +457,58 @@ function SD.on_point(player, surface, planet, target, shot)
   return nil
 end
 
+------------------------------------------------------------------------------------------------
+-- The rocks left where it lands
+------------------------------------------------------------------------------------------------
+-- (read once a session: reading the mod data copies all of it each time)
+local rock_chunks
+local function chunk_of(asteroid)
+  if rock_chunks == nil then
+    local m = prototypes.mod_data and prototypes.mod_data[S.MOD_DATA]
+    rock_chunks = m and m.data and m.data.slinger_rocks or false
+  end
+  return rock_chunks and asteroid and rock_chunks[asteroid] or nil
+end
+
+-- The rocks of a layout (S.SLINGER.rocks.layouts): { { dx, dy, kind }, ... }, kind huge, big or sand.
+-- random(m, n) as math.random.
+function SL.rock_spots(layout, random)
+  random = random or math.random
+  local out = {}
+  if layout.middle then out[1] = { 0, 0, "huge" } end
+  local n = random(layout.min, layout.max)
+  local turn = random() * 2 * math.pi
+  for i = 1, n do
+    -- (spread round: each its own share of the circle, a little off)
+    local t = turn + (i - 1 + 0.6 * random()) / n * 2 * math.pi
+    local d = layout.from + (layout.to - layout.from) * random()
+    local kind = layout.huge_only and "huge" or (random() < 0.5 and "big" or "sand")
+    out[#out + 1] = { d * math.cos(t), d * math.sin(t), kind }
+  end
+  return out
+end
+
+-- Rocks of the asteroid's material round pos, by the layout's name; spots taken (buildings, cliffs,
+-- water) are tried again a little elsewhere, then left out. Returns how many were left.
+function SL.leave_rocks(surface, pos, asteroid, layout_name)
+  local chunk = chunk_of(asteroid)
+  local layout = C.rocks.layouts[layout_name]
+  if not (chunk and layout and surface and surface.valid) then return 0 end
+  local left = 0
+  for _, s in ipairs(SL.rock_spots(layout)) do
+    local name = S.ASTEROID_ROCK .. s[3] .. "-" .. chunk
+    if prototypes.entity[name] then
+      local x, y = pos.x + s[1], pos.y + s[2]
+      for try = 1, C.rocks.tries do
+        if surface.can_place_entity({ name = name, position = { x, y } }) then
+          if surface.create_entity({ name = name, position = { x, y }, force = "neutral" }) then left = left + 1 end
+          break
+        end
+        x, y = x + math.random() * 4 - 2, y + math.random() * 4 - 2
+      end
+    end
+  end
+  return left
+end
+
 return SL

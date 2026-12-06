@@ -660,7 +660,9 @@ function K.impact(strike)
   end
   if K.on_impact then K.on_impact(strike) end
   -- (a huge asteroid of the Asteroid Slinger: its reservoir, scripts/reservoir.lua)
-  if a.reservoir and K.on_reservoir then K.on_reservoir(strike) end
+  if a.reservoir and K.on_reservoir then K.on_reservoir(strike)
+  -- (the others: their rocks, past the impact's own damage, scripts/slinger.lua)
+  elseif strike.asteroid and K.on_rocks then K.on_rocks(strike, a.asteroid) end
 end
 
 -- The ring of a rod's shockwave something at distance d is hit in (nil: in the core, hit as it
