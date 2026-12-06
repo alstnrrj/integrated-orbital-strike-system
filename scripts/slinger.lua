@@ -59,10 +59,11 @@ end
 
 local function overlap(a, b) return a[1] < b[3] and b[1] < a[3] and a[2] < b[4] and b[2] < a[4] end
 
--- The docks the grapplers make. list: { { entity, box, dir }, ... }. tile_at(x, y): whether the
--- position is over empty space (nil: not asked). Returns { { center, size, side, members }, ... }.
+-- The docks the grapplers make. list: { { entity, box, dir }, ... }. empty_at(x, y): whether the
+-- position is over empty space (nil: not asked). max_size: the largest size a dock may hold (nil: any;
+-- the huge ones need their research). Returns { { center, size, side, members }, ... }.
 -- (Pure, for the tests.)
-function SL.find_docks(list, empty_at)
+function SL.find_docks(list, empty_at, max_size)
   -- groups of overlapping squares
   local n = #list
   local parent = {}
@@ -112,6 +113,7 @@ function SL.find_docks(list, empty_at)
           for _, s in ipairs(C.sizes) do
             local need = C.need[s]
             if side >= need.side and #members >= need.grapplers then size = s end
+            if s == max_size then break end
           end
           if size and (not empty_at or empty_at(center.x, center.y)) then
             docks[#docks + 1] = { center = center, size = size, side = side, members = members, box = shared }
@@ -148,6 +150,12 @@ local function mark_dock(surface, dock)
   }
 end
 
+-- The largest size the force's docks hold: the huge ones once researched.
+function SL.max_size(force)
+  if force and U.researched(force, S.TECH_SLINGER_HUGE) then return "huge" end
+  return "big"
+end
+
 local function forget_marks(dock) for _, m in pairs(dock.marks or {}) do kill(m) end end
 
 local function drop_held(h) kill(h.render) end
@@ -165,10 +173,11 @@ function SL.refresh(surface, gone)
       list[#list + 1] = { entity = e, dir = e.direction, box = SL.reach_box(e.position, e.direction, e.quality.level) }
     end
   end
+  local platform = surface.platform
   local docks = SL.find_docks(list, function(x, y)
     local t = surface.get_tile(math.floor(x), math.floor(y))
     return t and t.valid and t.collides_with("empty_space")
-  end)
+  end, SL.max_size(platform and platform.force))
   st.docks[si] = docks[1] and docks or nil
   for _, dock in ipairs(docks) do mark_dock(surface, dock) end
   -- the asteroids held: to the dock they are in, if it holds their size
@@ -220,6 +229,14 @@ function SL.rescan()
   for si in pairs(st.held) do if not game.surfaces[si] then st.held[si] = nil end end
   for _, surface in pairs(game.surfaces) do
     if surface.platform then SL.refresh(surface) end
+  end
+end
+
+-- The huge ones researched (or taken back): the force's docks worked out again.
+function SL.on_research(force)
+  for _, surface in pairs(game.surfaces) do
+    local platform = surface.platform
+    if platform and platform.valid and platform.force == force and storage.slinger then SL.refresh(surface) end
   end
 end
 
@@ -362,6 +379,20 @@ SL.held_over = held_over
 
 local SD = require("scripts.weapons").get("slinger")
 
+-- Choosing the size: the huge ones only once researched.
+function SD.cycle_shot(st, force, dir, cycle)
+  local n = (SL.max_size(force) == "huge") and #S.SLINGER_ORDER or #S.SLINGER_ORDER - 1
+  st.slinger_size = cycle(math.min(st.slinger_size or 1, n), n, dir)
+end
+
+-- Whether the size chosen can be dropped over the planet now: nil, or what to tell the player.
+function SD.can_fire(player, planet, shot)
+  local a = S.AMMO[shot]
+  if not a then return { "iosys-msg.slinger-none", "?" } end
+  if not held_over(player.force, planet, a.asteroid)[1] then return { "iosys-msg.slinger-none", SD.size_name(shot) } end
+  return nil
+end
+
 function SD.ready_count(force, planet, shot)
   local a = S.AMMO[shot]
   return #held_over(force, planet, a and a.asteroid)
@@ -417,6 +448,10 @@ function SD.on_point(player, surface, planet, target, shot)
     fire_tick = game.tick,
     impact_tick = game.tick + C.flight,
   }
+  -- (a reservoir to come: its ground made by the time it lands, scripts/reservoir.lua)
+  if a.reservoir then
+    surface.request_to_generate_chunks(target, math.ceil((C.reservoir.radius + C.reservoir.rough) / 32) + 1)
+  end
   FX.kinetic_incoming(strike, surface, player.force)
   D.add("strikes", strike)
   return nil

@@ -530,15 +530,18 @@ S.GRAPPLER = "iosys-asteroid-grappler"
 S.GRAPPLER_RECIPE = "iosys-asteroid-grappler-hold"   -- its fixed hidden recipe (keeps it working)
 S.GRAPPLER_CATEGORY = "iosys-asteroid-grappler"
 S.TECH_SLINGER = "iosys-asteroid-slinger"
+S.TECH_SLINGER_HUGE = "iosys-asteroid-slinger-huge" -- (the huge ones and their reservoir: after promethium)
 S.HELD_SPRITE = "iosys-held-asteroid-"               -- + asteroid name: its picture (data-final-fixes)
 S.SLINGER = {
   -- Sizes it can hold, smallest first: the collision radius of the asteroid below `radius` (vanilla
-  -- and the other mods' alike: medium 1, big 2, huge 4.5). The huge ones come with the reservoir.
-  sizes = { "medium", "big" },
-  radius = { medium = 1.5, big = 3.25 },
+  -- and the other mods' alike: medium 1, big 2, huge 4.5). The huge ones need their own research
+  -- (S.TECH_SLINGER_HUGE) and leave a reservoir where they land (scripts/reservoir.lua).
+  sizes = { "medium", "big", "huge" },
+  radius = { medium = 1.5, big = 3.25, huge = 6 },
   -- What a dock needs for each: grapplers reaching into it, and the side of the square all their
   -- reaches share (the asteroid and room for the arms)
-  need = { medium = { grapplers = 3, side = 6 }, big = { grapplers = 5, side = 10 } },
+  -- (huge: 16 tiles, which no grappler below epic quality reaches round a dock that wide)
+  need = { medium = { grapplers = 3, side = 6 }, big = { grapplers = 5, side = 10 }, huge = { grapplers = 7, side = 16 } },
   min_directions = 3,           -- a dock is grapplers facing in at least this many directions
   -- Each grappler reaches over a square in front of it: from its front edge (wall), reach tiles
   -- each side, its quality making it larger (about its middle, as the game draws it)
@@ -553,12 +556,19 @@ S.SLINGER = {
   max_chance = 0.5,
   power = 300e3,                -- W, each grappler
   flight = 15 * 60,             -- ticks from firing to impact, every size
-  fall_scale = { medium = 3, big = 5 }, -- the falling asteroid's picture, times its own size
+  fall_scale = { medium = 3, big = 5, huge = 7 }, -- the falling asteroid's picture, times its own size
+  -- The reservoir a huge one leaves (scripts/reservoir.lua): a ragged circle of the planet's liquid
+  -- (radius, +- rough), its edge shallower (edge, then mid tiles in), filled from the outside in over
+  -- fill ticks, starting delay ticks after the impact. Second click: within confirm_ticks and
+  -- confirm_distance tiles of the first.
+  reservoir = { radius = 50, rough = 3, edge = 2, mid = 6, delay = 60, fill = 6 * 60 },
+  confirm_ticks = 5 * 60,
+  confirm_distance = 5,
 }
 -- The shots: the size held, dropped. Their impact is the tungsten rod's for now (its effects and
 -- sounds), wider and harder: medium x1.5, big x3 of its damage (user, 2026-12-06). Cliffs are left.
-S.SLINGER_SHOTS = { medium = "iosys-slinger-medium", big = "iosys-slinger-large" }
-S.SLINGER_ORDER = { S.SLINGER_SHOTS.medium, S.SLINGER_SHOTS.big }
+S.SLINGER_SHOTS = { medium = "iosys-slinger-medium", big = "iosys-slinger-large", huge = "iosys-slinger-huge" }
+S.SLINGER_ORDER = { S.SLINGER_SHOTS.medium, S.SLINGER_SHOTS.big, S.SLINGER_SHOTS.huge }
 do
   local t = S.AMMO["iosys-tungsten-impact-rod"]
   local function shot(size, core, outer, mult, flash)
@@ -578,6 +588,8 @@ do
   end
   S.AMMO[S.SLINGER_SHOTS.medium] = shot("medium", 15, 30, 1.5, 30)
   S.AMMO[S.SLINGER_SHOTS.big] = shot("big", 25, 50, 3, 40)
+  S.AMMO[S.SLINGER_SHOTS.huge] = shot("huge", 35, 70, 6, 50)
+  S.AMMO[S.SLINGER_SHOTS.huge].reservoir = true
 end
 -- The size of an asteroid (by its collision radius), or nil when it is too small or too large.
 function S.asteroid_size(radius)

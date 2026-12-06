@@ -144,4 +144,27 @@ data:extend({
       time = 60,
     },
   },
+  -- the huge ones and the reservoir they leave: after promethium (user, 2026-12-06: it makes water
+  -- tiles, so it comes last). Every science pack.
+  {
+    type = "technology",
+    name = S.TECH_SLINGER_HUGE,
+    icon = "__space-age__/graphics/icons/huge-metallic-asteroid.png",
+    icon_size = 64,
+    effects = {
+      { type = "nothing", icon = "__space-age__/graphics/icons/huge-metallic-asteroid.png", icon_size = 64,
+        effect_description = { "modifier-description.iosys-slinger-huge" } },
+    },
+    prerequisites = { S.TECH_SLINGER, "promethium-science-pack" },
+    unit = {
+      count = 3000,
+      ingredients = {
+        { "automation-science-pack", 1 }, { "logistic-science-pack", 1 }, { "military-science-pack", 1 },
+        { "chemical-science-pack", 1 }, { "production-science-pack", 1 }, { "utility-science-pack", 1 },
+        { "space-science-pack", 1 }, { "metallurgic-science-pack", 1 }, { "electromagnetic-science-pack", 1 },
+        { "agricultural-science-pack", 1 }, { "cryogenic-science-pack", 1 }, { "promethium-science-pack", 1 },
+      },
+      time = 60,
+    },
+  },
 })

@@ -1259,6 +1259,51 @@ function TG.point_press(event)
   })
 end
 
+-- The Asteroid Slinger's huge asteroid: the first click draws the reservoir it would make and how
+-- many of the force's buildings it would take; a second one within S.SLINGER.confirm_ticks and
+-- confirm_distance tiles of it returns where to drop it (the first spot). Elsewhere: begins again.
+-- (The drawings go by themselves: nothing runs meanwhile.)
+local function forget_confirm(st)
+  local c = st.slinger_confirm
+  if c then for _, r in pairs(c.renders or {}) do if r.valid then r.destroy() end end end
+  st.slinger_confirm = nil
+end
+TG.forget_confirm = forget_confirm
+
+function TG.slinger_confirm(player, st, surface, target)
+  local C = S.SLINGER
+  local c = st.slinger_confirm
+  if c and c.surface == surface.index and game.tick - c.tick <= C.confirm_ticks then
+    local dx, dy = target.x - c.x, target.y - c.y
+    if dx * dx + dy * dy <= C.confirm_distance * C.confirm_distance then
+      forget_confirm(st)
+      return { x = c.x, y = c.y }
+    end
+  end
+  forget_confirm(st)
+  local r = C.reservoir.radius
+  -- the force's own buildings there (not ghosts or characters)
+  local all = surface.count_entities_filtered({ position = target, radius = r, force = player.force })
+  local not_built = surface.count_entities_filtered({ position = target, radius = r, force = player.force,
+    type = { "entity-ghost", "tile-ghost", "character", "item-request-proxy", "deconstructible-tile-proxy" } })
+  local renders = {}
+  for _, rm in ipairs({ "game", "chart" }) do
+    renders[#renders + 1] = rendering.draw_circle({
+      color = { 1, 0.3, 0.2, 0.9 }, radius = r, width = rm == "chart" and 3 or 6, filled = false,
+      target = target, surface = surface, players = { player }, draw_on_ground = rm == "game" or nil,
+      render_mode = rm, time_to_live = C.confirm_ticks, blink_interval = 20,
+    })
+    renders[#renders + 1] = rendering.draw_text({
+      text = { "iosys-msg.slinger-confirm", math.max(0, all - not_built) },
+      color = { 1, 0.45, 0.35 }, scale = 1.6, scale_with_zoom = true,
+      target = { x = target.x, y = target.y - r - 1 }, surface = surface, players = { player },
+      alignment = "center", vertical_alignment = "bottom", render_mode = rm, time_to_live = C.confirm_ticks,
+    })
+  end
+  st.slinger_confirm = { surface = surface.index, x = target.x, y = target.y, tick = game.tick, renders = renders }
+  return nil
+end
+
 -- The left button let go: one shot where the cursor is then (however far it was dragged).
 function TG.on_select(event)
   if event.item ~= S.DESIGNATOR then return end
@@ -1292,13 +1337,25 @@ function TG.on_select(event)
     TG.update_hud(player)
     return
   end
-  -- the Asteroid Slinger: one asteroid held over this planet dropped here (scripts/slinger.lua)
+  -- the Asteroid Slinger: one asteroid held over this planet dropped here (scripts/slinger.lua).
+  -- A huge one only on a second click near the first (TG.slinger_confirm), where the first was.
   if def.kind == "direct" then
+    local shot = shot_of(st, weapon)
+    local a = S.AMMO[shot]
     if not U.generated(surface, target) and not G.make_ground(player.force, surface, planet, target) then
       fail(player, { "iosys-msg.skipped-void", 1 })
     else
-      local msg = def.on_point(player, surface, planet, target, shot_of(st, weapon))
-      if msg then fail(player, msg) end
+      local msg = def.can_fire and def.can_fire(player, planet, shot)
+      if msg then
+        fail(player, msg)
+      else
+        local at = target
+        if a and a.reservoir then at = TG.slinger_confirm(player, st, surface, target) end
+        if at then
+          msg = def.on_point(player, surface, planet, at, shot)
+          if msg then fail(player, msg) end
+        end
+      end
     end
     TG.update_hud(player)
     return

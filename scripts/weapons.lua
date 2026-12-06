@@ -365,9 +365,12 @@ local SD = {
 }
 W.defs.slinger = SD
 -- (the asteroid each size shows: the game's metallic one)
-SD.ICON = { [S.SLINGER_SHOTS.medium] = "[entity=medium-metallic-asteroid]", [S.SLINGER_SHOTS.big] = "[entity=big-metallic-asteroid]" }
+SD.ICON = {
+  [S.SLINGER_SHOTS.medium] = "[entity=medium-metallic-asteroid]", [S.SLINGER_SHOTS.big] = "[entity=big-metallic-asteroid]",
+  [S.SLINGER_SHOTS.huge] = "[entity=huge-metallic-asteroid]",
+}
 function SD.shot(st) return S.SLINGER_ORDER[st.slinger_size or 1] or S.SLINGER_ORDER[1] end
-function SD.cycle_shot(st, force, dir, cycle) st.slinger_size = cycle(st.slinger_size or 1, #S.SLINGER_ORDER, dir) end
+-- (SD.cycle_shot, SD.can_fire: scripts/slinger.lua -- the huge ones only once researched)
 function SD.valid_shot(shot) return S.AMMO[shot] ~= nil and S.AMMO[shot].asteroid ~= nil end
 function SD.params(shot) return S.AMMO[shot] end
 function SD.radius(shot) return S.AMMO[shot].outer_radius end

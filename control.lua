@@ -31,6 +31,7 @@ local UN = require("scripts.uninstall")
 local ST = require("scripts.storm")
 local PA = require("scripts.paste")
 local SL = require("scripts.slinger")
+local RS = require("scripts.reservoir")
 
 -- Only the weapons turned on in the startup settings exist in this game.
 for i = #S.WEAPONS, 1, -1 do
@@ -94,6 +95,9 @@ if prototypes.item[S.INERT_CHELIOPHYLL] then T.on_struck = CS.bolt_struck end
 K.on_follow = PR.land
 -- achievements
 K.on_landed = AC.rod_impact
+-- the Asteroid Slinger: a huge asteroid leaves a reservoir, and what it drowns is in the kill records
+K.on_reservoir = RS.start
+RS.on_kills = K.record_kills
 T.on_landed = AC.bolt_impact
 BM.on_hit = AC.beam_hit
 -- (for other mods: scripts/remote.lua)
@@ -131,6 +135,7 @@ local function init_storage()
   DK.init()
   ST.init()
   SL.init()
+  RS.init()
 end
 
 -- The orbital weapons research completes by itself once someone of the force is on a space
@@ -373,6 +378,8 @@ script.on_event(defines.events.on_tick, function(e)
   end
   -- thunderstorm induction: the bolts over each planet with a storm
   if thunder_on and next(storage.storms) then ST.tick() end
+  -- the Asteroid Slinger: reservoirs filling (only while one is)
+  if slinger_on and storage.reservoirs and next(storage.reservoirs) then RS.tick(tick) end
 
   -- where the rods landing a second from now come down is lit, out of sight
   if gazer_on then PR.light_landing(tick) end
@@ -707,6 +714,8 @@ local function on_research(e)
   end
   if name == S.TECH_EXPERIMENT or name == S.TECH_THUNDER then EX.refresh() end
   if e.name == defines.events.on_research_finished then DK.on_research(e.research.force, name) end
+  -- the huge asteroids: the docks may hold them now (or no longer)
+  if name == S.TECH_SLINGER_HUGE and slinger_on then SL.on_research(e.research.force) end
 end
 script.on_event(defines.events.on_research_finished, on_research)
 script.on_event(defines.events.on_research_reversed, on_research)

@@ -62,7 +62,10 @@ for name in pairs(data.raw["lightning-attractor"] or {}) do
     charges[name] = { ticks = math.ceil((l.frame_count or 1) / speed), speed = speed, frames = l.frame_count or 1 }
   end
 end
+-- Asteroid Slinger: the liquid of each planet's reservoir (other mods' planets too, so here)
+local reservoir = data.raw.technology[S.TECH_SLINGER_HUGE] and require("prototypes.reservoir_tiles")() or nil
 data:extend({ { type = "mod-data", name = S.MOD_DATA, data = {
+  reservoir = reservoir,
   ranges = ranges, efficiency = efficiency, offsets = offsets, lightning_energy = lightning_energy,
   charges = next(charges) and charges or nil,
   -- (nil rather than an empty table)

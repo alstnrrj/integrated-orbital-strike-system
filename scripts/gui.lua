@@ -268,6 +268,7 @@ local KIND_ICON = {
   -- (the Asteroid Slinger: the asteroid of each size it dropped)
   [S.SLINGER_SHOTS.medium] = "[entity=medium-metallic-asteroid]",
   [S.SLINGER_SHOTS.big] = "[entity=big-metallic-asteroid]",
+  [S.SLINGER_SHOTS.huge] = "[entity=huge-metallic-asteroid]",
 }
 local function kind_name(kind)
   if kind == "blue" or kind == "red" then return { "iosys-gui.thunder-kind-" .. kind } end
