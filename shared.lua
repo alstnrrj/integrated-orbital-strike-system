@@ -542,7 +542,7 @@ S.SLINGER = {
   min_directions = 3,           -- a dock is grapplers facing in at least this many directions
   -- Each grappler reaches over a square in front of it: from its front edge (wall), reach tiles
   -- each side, its quality making it larger (about its middle, as the game draws it)
-  wall = 1.5,
+  wall = 2,                     -- (its front edge: 4 x 4 tiles)
   reach = 12.5,
   reach_quality = { uncommon = 14 / 12.5, rare = 15.8 / 12.5, epic = 17.5 / 12.5, legendary = 21 / 12.5 },
   reach_level = { [0] = 1, [1] = 14 / 12.5, [2] = 15.8 / 12.5, [3] = 17.5 / 12.5, [5] = 21 / 12.5 },

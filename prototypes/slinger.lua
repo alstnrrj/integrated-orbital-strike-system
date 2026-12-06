@@ -10,6 +10,21 @@ local collector = data.raw["asteroid-collector"] and data.raw["asteroid-collecto
 local pictures = require("__space-age__.prototypes.entity.asteroid-collector-pictures")
 local ICON = "__space-age__/graphics/icons/asteroid-collector.png"
 
+-- 4 x 4 tiles (user, 2026-12-06): the collector's 3 x 3 picture made larger by K. Its back three rows
+-- on the platform's floor, its front row out over space (the collector: two and one).
+local K = 4 / 3
+local function enlarge(animation)
+  local a = table.deepcopy(animation)
+  for _, way in pairs(a) do
+    for _, layer in pairs(way.layers or { way }) do
+      layer.scale = (layer.scale or 1) * K
+      local s = layer.shift
+      if s then layer.shift = { (s[1] or s.x or 0) * K, (s[2] or s.y or 0) * K } end
+    end
+  end
+  return a
+end
+
 -- An assembling machine turns only with a fluid box: one with no pipe to connect (as the C.H.E.L.I.O.S.
 -- condenser's), so it can be built facing any way.
 local no_pipe = { { connection_type = "linked", linked_connection_id = 1, flow_direction = "input",
@@ -41,14 +56,15 @@ local grappler = {
   max_health = 1000,
   corpse = "asteroid-collector-remnants",
   dying_explosion = "asteroid-collector-explosion",
-  collision_box = { { -1.2, -1.2 }, { 1.2, 1.2 } },
+  collision_box = { { -1.7, -1.7 }, { 1.7, 1.7 } },
   collision_mask = { layers = { is_object = true, is_lower_object = true, transport_belt = true } },
-  selection_box = { { -1.5, -1.5 }, { 1.5, 1.5 } },
-  -- (the collector's: on the platform's edge, the space in front of it empty)
-  tile_buildability_rules = collector and table.deepcopy(collector.tile_buildability_rules) or {
-    { area = { { -1.4, -0.4 }, { 1.4, 1.4 } }, required_tiles = { layers = { ground_tile = true } },
+  selection_box = { { -2, -2 }, { 2, 2 } },
+  -- (as the collector's: on the platform's edge, the space in front of it empty -- its back three
+  -- rows on the floor, and about five tiles of space in front of the floor's edge)
+  tile_buildability_rules = {
+    { area = { { -1.9, -0.9 }, { 1.9, 1.9 } }, required_tiles = { layers = { ground_tile = true } },
       colliding_tiles = { layers = { empty_space = true } }, remove_on_collision = true },
-    { area = { { -1.4, -4.4 }, { 1.4, -0.6 } }, required_tiles = { layers = { empty_space = true } }, remove_on_collision = true },
+    { area = { { -1.9, -6.1 }, { 1.9, -1.1 } }, required_tiles = { layers = { empty_space = true } }, remove_on_collision = true },
   },
   surface_conditions = space_only,
   crafting_categories = { S.GRAPPLER_CATEGORY },
@@ -60,7 +76,7 @@ local grappler = {
   energy_usage = tostring(C.power) .. "W",
   fluid_boxes = { { production_type = "input", volume = 1, pipe_connections = no_pipe } },
   fluid_boxes_off_when_no_fluid_recipe = false,
-  graphics_set = { animation = table.deepcopy(pictures.animation) },
+  graphics_set = { animation = enlarge(pictures.animation) },
   radius_visualisation_specification = reach_spec,
   impact_category = "metal",
   open_sound = collector and collector.open_sound or nil,
