@@ -25,6 +25,30 @@ local function enlarge(animation)
   return a
 end
 
+-- The collector's circuit connectors, moved out with its picture (their sprites kept their size).
+local function v_scale(v)
+  if type(v) ~= "table" then return v end
+  if v.x or v.y then return { x = (v.x or 0) * K, y = (v.y or 0) * K } end
+  return { (v[1] or 0) * K, (v[2] or 0) * K }
+end
+local function enlarge_connectors(list)
+  if not list then return nil end
+  local out = table.deepcopy(list)
+  for _, def in pairs(out) do
+    for _, kind in pairs(def.points or {}) do
+      for color, v in pairs(kind) do kind[color] = v_scale(v) end
+    end
+    for _, sprite in pairs(def.sprites or {}) do
+      if type(sprite) == "table" then
+        for _, layer in pairs(sprite.layers or { sprite }) do
+          if layer.shift then layer.shift = v_scale(layer.shift) end
+        end
+      end
+    end
+  end
+  return out
+end
+
 -- An assembling machine turns only with a fluid box: one with no pipe to connect (as the C.H.E.L.I.O.S.
 -- condenser's), so it can be built facing any way.
 local no_pipe = { { connection_type = "linked", linked_connection_id = 1, flow_direction = "input",
@@ -78,6 +102,9 @@ local grappler = {
   fluid_boxes_off_when_no_fluid_recipe = false,
   graphics_set = { animation = enlarge(pictures.animation) },
   radius_visualisation_specification = reach_spec,
+  -- (wires: the game's enable condition stops it catching, scripts/slinger.lua; step 4)
+  circuit_wire_max_distance = collector and collector.circuit_wire_max_distance or 9,
+  circuit_connector = enlarge_connectors(collector and collector.circuit_connector),
   impact_category = "metal",
   open_sound = collector and collector.open_sound or nil,
   close_sound = collector and collector.close_sound or nil,

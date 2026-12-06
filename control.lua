@@ -32,6 +32,7 @@ local ST = require("scripts.storm")
 local PA = require("scripts.paste")
 local SL = require("scripts.slinger")
 local RS = require("scripts.reservoir")
+local SG = require("scripts.slinger_gui")
 
 -- Only the weapons turned on in the startup settings exist in this game.
 for i = #S.WEAPONS, 1, -1 do
@@ -104,6 +105,14 @@ K.on_rocks = function(strike, size)
   if surface then SL.leave_rocks(surface, strike.position, strike.asteroid, size) end
 end
 RS.on_rocks = SL.leave_rocks
+-- (a grappler's settings in copies and blueprints, scripts/paste.lua)
+PA.grappler_get = function(entity)
+  local s = SL.setting(entity.unit_number)
+  return { kind = "grappler", on = s.on, min = s.min }
+end
+PA.grappler_set = SL.set
+-- (its panel filled again when its platform's docks change)
+SL.on_changed = SG.refresh
 T.on_landed = AC.bolt_impact
 BM.on_hit = AC.beam_hit
 -- (for other mods: scripts/remote.lua)
@@ -273,7 +282,11 @@ local function on_built(e)
   if t == "storage-tank" then if chelios_on then CH.tank_built(entity) end return end
   if t == "plant" then if sun_on then SU.plant_built(entity) end return end
   if t == "radar" then G.radars_changed(entity.surface); A.radar_built(entity) return end
-  if entity.name == S.GRAPPLER then SL.built(entity) return end
+  if entity.name == S.GRAPPLER then
+    SL.built(entity)
+    PA.on_built(entity, e.tags) -- (its settings, scripts/paste.lua: then its whole dock's)
+    return
+  end
   local player = e.player_index and game.get_player(e.player_index) or nil
   R.on_built(entity, player, e)
   -- built from a blueprint or a ghost with the mod's settings in its tags, or in the place of one
@@ -307,7 +320,11 @@ local function on_removed(e)
   if t == "solar-panel" or t == "simple-entity-with-owner" and S.is_leaf(entity.name) then if chelios_on then CH.panel_removed(entity) end return end
   if t == "storage-tank" then if chelios_on then CH.tank_removed(entity) end return end
   if t == "radar" then G.radars_changed(entity.surface); A.radar_gone(entity) return end
-  if entity.name == S.GRAPPLER then SL.removed(entity) return end
+  if entity.name == S.GRAPPLER then
+    PA.on_gone(entity) -- (its settings kept for the rest of the tick, as below)
+    SL.removed(entity)
+    return
+  end
   -- (only on_entity_died has them)
   if t == "accumulator" then CS.accumulator_died(entity) return end
   -- (its settings kept for the rest of the tick: a dead one's ghost, a quality upgrade; scripts/paste.lua)
@@ -494,7 +511,7 @@ end)
 do
   local types, filter = {}, {}
   if chelios_on then types["simple-entity-with-owner"] = true end
-  for _, name in pairs({ S.BOMBARDER, S.CORE, S.CONDENSER }) do
+  for _, name in pairs({ S.BOMBARDER, S.CORE, S.CONDENSER, S.GRAPPLER }) do
     local proto = prototypes.entity[name]
     if proto then types[proto.type] = true end
   end
@@ -582,6 +599,8 @@ script.on_event(defines.events.on_gui_opened, function(e)
     CS.open_panel(player, entity)
   elseif name == S.BOMBARDER then
     CI.open_panel(player, entity)
+  elseif name == S.GRAPPLER then
+    SG.open_panel(player, entity)
   elseif name == S.BODY_REPLACE then
     CS.open_panel(player, entity)
   elseif name == S.CORE then

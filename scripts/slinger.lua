@@ -17,6 +17,7 @@
 --   grapplers = { [unit_number] = entity },
 --   docks = { [surface index] = { { center, size, side, members = { entity, ... }, held, marks }, ... } },
 --   held = { [surface index] = { { position, size, asteroid, force, render }, ... } },
+--   settings = { [unit_number] = { on, min } },  (nil: on, from medium; see "Settings")
 -- }
 local S = require("shared")
 local U = require("scripts.util")
@@ -34,6 +35,7 @@ function SL.init()
   st.grapplers = st.grapplers or {}
   st.docks = st.docks or {}
   st.held = st.held or {}
+  st.settings = st.settings or {}
 end
 
 ------------------------------------------------------------------------------------------------
@@ -160,6 +162,8 @@ local function forget_marks(dock) for _, m in pairs(dock.marks or {}) do kill(m)
 
 local function drop_held(h) kill(h.render) end
 
+local share -- (below, "Settings": every grappler of a dock given its first built's setting)
+
 -- The docks of a surface worked out again (a grappler built or removed; gone: one being removed).
 -- Asteroids held stay where a dock still holds their size there; the others float away.
 function SL.refresh(surface, gone)
@@ -179,7 +183,7 @@ function SL.refresh(surface, gone)
     return t and t.valid and t.collides_with("empty_space")
   end, SL.max_size(platform and platform.force))
   st.docks[si] = docks[1] and docks or nil
-  for _, dock in ipairs(docks) do mark_dock(surface, dock) end
+  for _, dock in ipairs(docks) do mark_dock(surface, dock); share(dock) end
   -- the asteroids held: to the dock they are in, if it holds their size
   local keep = {}
   for _, h in ipairs(st.held[si] or {}) do
@@ -202,6 +206,7 @@ function SL.refresh(surface, gone)
     end
   end
   st.held[si] = keep[1] and keep or nil
+  if SL.on_changed then SL.on_changed(si) end
 end
 
 function SL.built(entity)
@@ -212,7 +217,9 @@ end
 
 function SL.removed(entity)
   if not (entity and entity.valid and entity.name == S.GRAPPLER) then return end
-  storage.slinger.grapplers[entity.unit_number] = nil
+  local st = storage.slinger
+  st.grapplers[entity.unit_number] = nil
+  if st.settings then st.settings[entity.unit_number] = nil end
   SL.refresh(entity.surface, entity)
 end
 
@@ -227,6 +234,7 @@ function SL.rescan()
   end
   for si in pairs(st.docks) do if not game.surfaces[si] then st.docks[si] = nil end end
   for si in pairs(st.held) do if not game.surfaces[si] then st.held[si] = nil end end
+  for unit in pairs(st.settings or {}) do if not st.grapplers[unit] then st.settings[unit] = nil end end
   for _, surface in pairs(game.surfaces) do
     if surface.platform then SL.refresh(surface) end
   end
@@ -244,6 +252,93 @@ function SL.forget_surface(si)
   local st = storage.slinger
   if not st then return end
   st.docks[si], st.held[si] = nil, nil
+end
+
+------------------------------------------------------------------------------------------------
+-- Settings (step 4): catching on or off and the smallest size caught, the same in every grappler
+-- of a dock (scripts/slinger_gui.lua, copied and in blueprints by scripts/paste.lua). Kept by
+-- grappler (storage.slinger.settings[unit], nil: the default); a dock takes its first built's
+-- (the lowest unit number), so one built into a dock takes the dock's.
+------------------------------------------------------------------------------------------------
+local DEFAULT = { on = true, min = "medium" }
+
+-- A setting given (from a window, a copy or a blueprint) made sound: { on, min }.
+function SL.sound(s)
+  s = type(s) == "table" and s or {}
+  local min = DEFAULT.min
+  for _, size in ipairs(C.sizes) do if s.min == size then min = size end end
+  return { on = s.on ~= false, min = min }
+end
+
+function SL.setting(unit)
+  local st = storage.slinger
+  return SL.sound(st and st.settings and st.settings[unit])
+end
+
+local function put(unit, s)
+  local st = storage.slinger
+  st.settings = st.settings or {}
+  st.settings[unit] = (s.on and s.min == DEFAULT.min) and nil or { on = s.on, min = s.min }
+end
+
+-- The dock a grappler is in, or nil.
+function SL.dock_of(entity)
+  local st = storage.slinger
+  for _, dock in ipairs(st and st.docks[entity.surface_index] or {}) do
+    for _, e in ipairs(dock.members) do if e == entity then return dock end end
+  end
+  return nil
+end
+
+-- The first built of a dock's grapplers (its setting the dock's).
+local function first_of(dock)
+  local best
+  for _, e in ipairs(dock.members) do
+    if e.valid and (not best or e.unit_number < best.unit_number) then best = e end
+  end
+  return best
+end
+
+function SL.dock_setting(dock)
+  local first = first_of(dock)
+  return first and SL.setting(first.unit_number) or SL.sound(nil)
+end
+
+-- Every grappler of a dock given its first built's setting.
+share = function(dock)
+  local s = SL.dock_setting(dock)
+  for _, e in ipairs(dock.members) do if e.valid then put(e.unit_number, s) end end
+end
+
+-- A grappler's setting changed: its whole dock's, or its own if it is in none.
+function SL.set(entity, s)
+  if not (entity and entity.valid and entity.unit_number) then return end
+  s = SL.sound(s)
+  local dock = SL.dock_of(entity)
+  if dock then
+    for _, e in ipairs(dock.members) do if e.valid then put(e.unit_number, s) end end
+  else
+    put(entity.unit_number, s)
+  end
+  if SL.on_changed then SL.on_changed(entity.surface_index) end
+end
+
+-- Whether a dock catches now: switched on, and none of its grapplers stopped by its wires (the
+-- game's enable condition).
+function SL.catching(dock)
+  local STOPPED = defines.entity_status.disabled_by_control_behavior
+  if not SL.dock_setting(dock).on then return false end
+  for _, e in ipairs(dock.members) do
+    if e.valid and e.status == STOPPED then return false end
+  end
+  return true
+end
+
+-- Whether a dock holding up to size rank `can`, set to catch from `min` up, catches this size.
+-- (Pure, for the tests.)
+function SL.catches(size, can, min)
+  local r = size_rank(size)
+  return r > 0 and r <= can and r >= size_rank(min)
 end
 
 ------------------------------------------------------------------------------------------------
@@ -322,9 +417,11 @@ local function hold(surface, dock, name, force)
   table.insert(st.held[surface.index], h)
   local name_of = surface.platform and surface.platform.name or surface.name
   force.print({ "iosys-msg.slinger-caught", "[entity=" .. name .. "]", { "iosys-gui.slinger-size-" .. h.size }, name_of })
+  if SL.on_changed then SL.on_changed(surface.index) end
 end
 
--- Every S.SLINGER.roll_ticks: each empty dock with power rolls for an asteroid.
+-- Every S.SLINGER.roll_ticks: each empty dock with power, catching, rolls for an asteroid of the
+-- sizes it holds and is set to catch.
 function SL.tick()
   local st = storage.slinger
   if not (st and next(st.docks)) then return end
@@ -334,17 +431,17 @@ function SL.tick()
     if platform and platform.valid then
       local rates
       for _, dock in ipairs(docks) do
-        if not dock.held and powered(dock) then
+        if not dock.held and powered(dock) and SL.catching(dock) then
           rates = rates or rates_at(platform)
-          local total, can = 0, size_rank(dock.size)
+          local total, can, min = 0, size_rank(dock.size), SL.dock_setting(dock).min
           for name, p in pairs(rates) do
-            if size_rank(size_of(name)) <= can then total = total + p end
+            if SL.catches(size_of(name), can, min) then total = total + p end
           end
           local chance = math.min(C.max_chance, total * C.chance_mult)
           if total > 0 and math.random() < chance then
             local pick = math.random() * total
             for name, p in pairs(rates) do
-              if size_rank(size_of(name)) <= can then
+              if SL.catches(size_of(name), can, min) then
                 pick = pick - p
                 if pick <= 0 then hold(surface, dock, name, platform.force); break end
               end
