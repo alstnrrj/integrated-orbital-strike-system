@@ -645,32 +645,43 @@ local function ease(s)
   return s * s * (3 - 2 * s)
 end
 
+-- How fast the game's own asteroids come at a platform now (tiles a tick): their own speed and the
+-- platform's (S.SLINGER.catch).
+function SL.incoming_speed(platform)
+  local v = platform and platform.valid and platform.speed or 0
+  return CA.speed + CA.platform_k * math.abs(v) ^ CA.platform_pow
+end
+-- (as one let loose speeds up: as from the game's own speed, loose_far tiles over loose_ticks)
+local LOOSE_ACCEL = 2 * (CA.loose_far - CA.speed * CA.loose_ticks) / (CA.loose_ticks * CA.loose_ticks)
+
 -- Where an asteroid being caught is at a tick: x, y, orientation, and how far it has come up out
--- from under the floor (1: up, or one that does not rise). Drifting in (straight down the screen,
--- turning), then reeled in to the middle (from its drift speed, faster, then settling), its turning
--- stopping.
+-- from under the floor at its dock (1: up, not there yet, or one that does not rise). Coming in
+-- (straight down the screen at its speed c.v), then reeled in to the middle (from its speed, at most
+-- as fast as reaches the middle without passing it, then settling), its turning stopping.
 function SL.catch_at(c, tick)
+  local v = c.v or CA.speed
   if c.lost then
     -- let loose: on down the screen from where it was, faster and faster
     local u = tick - c.lost
-    local accel = 2 * (CA.loose_far - CA.speed * CA.loose_ticks) / (CA.loose_ticks * CA.loose_ticks)
-    return c.lx, c.ly + CA.speed * u + accel * u * u / 2, c.lo, 1
+    return c.lx, c.ly + v * u + LOOSE_ACCEL * u * u / 2, c.lo, 1
   end
   local t = tick - c.start
   local x, y, o
   if t <= c.ta then
-    x, y = c.x0, c.y0 + CA.speed * t
+    x, y = c.x0, c.y0 + v * t
     o = c.o0 + CA.spin * t
   else
     local s = math.min(1, (t - c.ta) / CA.pull)
     local h00, h10, h01 = 2 * s ^ 3 - 3 * s ^ 2 + 1, s ^ 3 - 2 * s ^ 2 + s, -2 * s ^ 3 + 3 * s ^ 2
-    y = h00 * c.yc + h10 * CA.pull * CA.speed + h01 * c.center.y
+    -- (a cubic Hermite curve does not pass its end while its start slope is at most 3 times the way)
+    local m = math.min(CA.pull * v, 3 * math.abs(c.center.y - c.yc))
+    y = h00 * c.yc + h10 * m + h01 * c.center.y
     x = c.x0 + (c.center.x - c.x0) * ease(s)
     local tau = math.min(t - c.ta, CA.spin_stop)
     o = c.o0 + CA.spin * c.ta + CA.spin * tau - CA.spin * tau * tau / (2 * CA.spin_stop)
   end
   local up = 1
-  if c.rise then up = math.max(0, math.min(1, (y - c.rise[1]) / (c.rise[2] - c.rise[1]))) end
+  if c.rise and y >= c.rise[1] then up = math.min(1, (y - c.rise[1]) / (c.rise[2] - c.rise[1])) end
   return x, y, o, up
 end
 local catch_at = SL.catch_at
@@ -831,7 +842,7 @@ local function paint_one(e, state, dock, tick)
   -- its works moving while its dock catches, or lets go until its arms are back (2026-12-07, user):
   -- over its still body, under its lamp
   local c, d = dock and dock.catch, dock and dock.drop
-  local busy = (c and not c.lost) or (d and tick - d.start < DR.open + DR.retract[2])
+  local busy = (c and not c.lost and tick - c.start >= c.ta - CA.reach) or (d and tick - d.start < DR.open + DR.retract[2])
   if busy and not (look.work and look.work.valid) then
     look.work = rendering.draw_animation({ animation = S.GRAPPLER_WORK .. dir, target = e, surface = e.surface,
       render_layer = "higher-object-under", animation_speed = C.work_speed })
@@ -897,48 +908,77 @@ local function open_sides(dock)
   return not walls[defines.direction.south], not walls[defines.direction.east], not walls[defines.direction.west]
 end
 
--- The asteroid being caught drawn where it is now: fading in (from ahead) or coming up from under the
--- floor (dim and smaller, under the floor tiles until up); fading away if its dock is gone.
+-- How far one coming in has faded in at y (its first fade_far tiles).
+local function faded_in(c, y) return math.max(0, math.min(1, (y - c.y0) / CA.fade_far)) end
+
+-- Its marks while it comes (the corners round it, the dotted line from its dock's mouth): where it is,
+-- as bright as a (and gone once faded out after the grab).
+local function forget_marks_of(c)
+  kill(c.corners); kill(c.line)
+  c.corners, c.line = nil, nil
+end
+SL.forget_marks = forget_marks_of
+local function show_marks(c, x, y, a, out)
+  if out and a <= 0 then return forget_marks_of(c) end
+  local m = CA.mark_color
+  local color = { m[1] * a, m[2] * a, m[3] * a, a }
+  if c.corners and c.corners.valid then
+    c.corners.target = { x = x, y = y }
+    c.corners.color = color
+  end
+  if c.line and c.line.valid then
+    local half = (A.radius[c.size] or A.radius.big) * CA.mark_side / 2
+    c.line.to = { x = c.mx, y = math.min(c.my, y + half) }
+    c.line.color = color
+  end
+end
+
+-- The asteroid being caught drawn where it is now: fading in, under the floor where it passes over the
+-- platform's floor (dim and smaller, under the floor tiles) and coming up out of it at its dock, its
+-- marks round it until it is caught; let loose: on from where it was, fading out at the end.
 local function show_catch(c, tick, surface)
   local r = c.render
   if not (r and r.valid) then return end
   local x, y, o, up = catch_at(c, tick)
   r.target = { x = x, y = y }
   r.orientation = o % 1
-  if c.lost then
-    -- let loose: under the floor once over it, fading at the end
-    local u = tick - c.lost
-    if not c.under and surface and u % CA.loose_check == 0 then
+  -- under the floor: smoothly as the floor below it comes and goes (looked at every floor_check
+  -- ticks), as far down as it is still to come up at its dock
+  local w = c.w or 0
+  if c.rise and not c.lost and y >= c.rise[1] then
+    w = 1 - up
+  else
+    if surface and (tick - c.start) % CA.floor_check == 0 then
       local tile = surface.get_tile(math.floor(x), math.floor(y))
-      if tile and tile.valid and not tile.collides_with("empty_space") then c.under = tick end
+      c.over = (tile and tile.valid and not tile.collides_with("empty_space")) or nil
     end
-    local a = c.la * math.max(0, math.min(1, (CA.loose_ticks - u) / CA.loose_fade))
-    local w = c.under and math.min(1, (tick - c.under) / CA.under_ticks) or 0
-    local v = (1 - (1 - CA.dim) * w) * a
-    local k = 1 - (1 - CA.small) * w
-    r.color = { v, v, v, a }
-    r.x_scale, r.y_scale = k, k
-    local layer = w > 0 and "under-tiles" or HELD_LAYER
-    if c.layer ~= layer then r.render_layer = layer; c.layer = layer end
-    return
+    w = c.over and math.min(1, w + 1 / CA.under_ticks) or math.max(0, w - 1 / CA.under_ticks)
   end
-  local a = c.rise and 1 or math.min(1, (tick - c.start) / CA.fade_in)
-  local v = (c.rise and (CA.dim + (1 - CA.dim) * up) or 1) * a
+  c.w = w
+  local a
+  if c.lost then
+    a = c.la * math.max(0, math.min(1, (CA.loose_ticks - (tick - c.lost)) / CA.loose_fade))
+  else
+    a = faded_in(c, y)
+    local t = tick - c.start
+    if t < c.ta then show_marks(c, x, y, a) else show_marks(c, x, y, a * (1 - (t - c.ta) / CA.mark_fade), true) end
+  end
+  local v = (1 - (1 - CA.dim) * w) * a
+  local k = 1 - (1 - CA.small) * w
   r.color = { v, v, v, a }
-  local k = c.rise and (CA.small + (1 - CA.small) * up) or 1
   r.x_scale, r.y_scale = k, k
-  local layer = (c.rise and up < 1) and "under-tiles" or HELD_LAYER
+  local layer = w > 0 and "under-tiles" or HELD_LAYER
   if c.layer ~= layer then r.render_layer = layer; c.layer = layer end
 end
 
 -- An asteroid being caught let loose (its dock gone or too small, or no longer catching it): it goes on
--- from where it is now (SL.catch_at), as bright as it is (one still under the floor: under it).
+-- from where it is now (SL.catch_at), as bright as it is, its marks gone.
 function SL.let_loose(c, tick)
   if c.lost then return end
-  local x, y, o, up = catch_at(c, tick)
+  local x, y, o = catch_at(c, tick)
   c.lx, c.ly, c.lo = x, y, o
-  c.la = c.rise and 1 or math.min(1, (tick - c.start) / CA.fade_in)
-  if c.rise and up < 1 then c.under = tick - CA.under_ticks end
+  c.la = faded_in(c, y)
+  forget_marks_of(c)
   c.lost = tick
   local dock = c.dock
   if dock and dock.catch == c then dock.catch = nil end
@@ -951,29 +991,43 @@ local function still_wanted(dock, c)
     and SL.catches(c.size, size_rank(dock.size), SL.dock_setting(dock), kind_of(c.asteroid))
 end
 
--- An asteroid coming to an empty dock: from the top of the screen, straight in if the dock is open at
--- the top, else up from under the floor by its top wall (toward an open side).
+-- An asteroid coming to an empty dock: from far above its mouth at the speed the game's own come at,
+-- straight in if the dock is open at the top, else along its top wall (toward an open side), under the
+-- floor there and up out of it. Its marks with it.
 local function start_catch(surface, dock, name, force, tick, forced)
   local cx, cy = dock.center.x, dock.center.y
   local c = { center = { x = cx, y = cy }, asteroid = name, look = SL.pick_look(name), size = size_of(name),
-    force = force.index, start = tick, o0 = 0, dock = dock, forced = forced } -- (not turning: its light is in its picture)
+    force = force.index, start = tick, o0 = 0, dock = dock, forced = forced, -- (not turning: its light is in its picture)
+    v = SL.incoming_speed(surface.platform) }
   local top_open, left_open, right_open = open_sides(dock)
+  local top = dock.box[2]
   if top_open then
     c.x0 = cx
     c.yc = cy - (dock.side / 2 + CA.contact)
-    c.y0 = c.yc - CA.ahead
+    c.my = cy - dock.side / 2
   else
-    local top = dock.box[2]
     c.x0 = cx + (left_open and -1 or right_open and 1 or 0) * dock.side * CA.side_x
-    c.y0, c.yc = top + CA.start, top + CA.rise_to
+    c.yc = top + CA.rise_to
     c.rise = { top + CA.rise_from, top + CA.rise_to }
+    c.my = top
   end
-  c.ta = (c.yc - c.y0) / CA.speed
+  c.mx = c.x0
+  c.y0 = c.my - CA.far
+  c.ta = (c.yc - c.y0) / c.v
   c.render = rendering.draw_sprite({
     sprite = look_sprite(name, c.look), target = { x = c.x0, y = c.y0 }, surface = surface,
     render_layer = HELD_LAYER, tint = { 0, 0, 0, 0 },
   })
-  show_catch(c, tick)
+  local side = (A.radius[c.size] or A.radius.big) * CA.mark_side
+  c.corners = rendering.draw_sprite({
+    sprite = S.GRAPPLER_MARK, target = { x = c.x0, y = c.y0 }, surface = surface, render_layer = "air-object",
+    x_scale = side / 2, y_scale = side / 2, tint = { 0, 0, 0, 0 },
+  })
+  c.line = rendering.draw_line({
+    from = { x = c.mx, y = c.my }, to = { x = c.mx, y = c.y0 }, surface = surface, render_layer = "air-object",
+    color = { 0, 0, 0, 0 }, width = CA.width, dash_length = CA.dash, gap_length = CA.gap,
+  })
+  show_catch(c, tick, surface)
   dock.catch = c
   local st = storage.slinger
   st.catches[surface.index] = st.catches[surface.index] or {}
@@ -1069,14 +1123,17 @@ function SL.animate(tick)
       if surface and not c.lost then catch_sounds(surface, c, tick) end
       if not surface or (c.lost and tick - c.lost >= CA.loose_ticks) then
         kill(c.render)
+        forget_marks_of(c)
         table.remove(list, i)
       elseif not c.lost and tick - c.start >= c.ta + CA.pull then
         table.remove(list, i)
+        forget_marks_of(c)
         local dock = c.dock
         if dock then dock.catch = nil end
         local force = game.forces[c.force]
         if dock and force and not dock.held then hold(surface, dock, c.asteroid, force, c.render, c.look) else kill(c.render) end
-      elseif c.dock then
+      elseif c.dock and tick - c.start >= c.ta - CA.reach then
+        -- (its arms move only from when they shoot out: still while it comes from afar)
         moving[#moving + 1] = c.dock
       end
     end

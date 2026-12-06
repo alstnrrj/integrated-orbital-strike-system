@@ -222,6 +222,13 @@ end
 data:extend({ sound("extend", "arm-extend", 0.7), sound("grab", "asteroid-deposit", 1),
   sound("retract", "arm-retract", 0.63) })
 
+-- The four corners round one coming in (2026-12-07, user; tools/grappler_tow_mark.py): white, glowing,
+-- 2 tiles a side at scale 1, tinted and sized by scripts/slinger.lua.
+data:extend({ {
+  type = "sprite", name = S.GRAPPLER_MARK, filename = G .. "tow-mark.png", width = 128, height = 128,
+  scale = 0.5, blend_mode = "additive", draw_as_glow = true,
+} })
+
 data:extend({
   { type = "recipe-category", name = S.GRAPPLER_CATEGORY },
   -- keeps the grappler working: nothing in, nothing out

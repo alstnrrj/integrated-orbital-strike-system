@@ -652,24 +652,34 @@ S.SLINGER = {
       { 224, 222, 249 }, { 219, 216, 224 }, { 231, 226, 238 }, { 223, 223, 224 }, { 255, 255, 255 } },
   },
   -- Catching (5단계 3, tools/grappler_catch_gif.py), ticks and tiles. The asteroid comes from the top of
-  -- the screen at speed, not turning (spin 0 since 2026-12-07: its picture has the light baked in). A dock open at the top: in from ahead tiles
-  -- before the contact (side / 2 + contact tiles above the middle), fading in. Else under the floor along
-  -- the top wall (its x toward an open side by side_x of the side), dim and smaller (rise), coming up
-  -- from rise_from to rise_to tiles past the top edge of the dock's square, caught there. The arms shoot
-  -- out over reach, close over close, reel it in to the middle over pull; it stops turning over spin_stop.
-  catch = { speed = 1.2 / 60, ahead = 6, contact = 1, fade_in = 60, spin = 0,
-    reach = 48, close = 16, pull = 150, spin_stop = 48,
+  -- the screen, not turning (spin 0 since 2026-12-07: its picture has the light baked in), from far tiles
+  -- above the dock's mouth, where the game's own asteroids come from (utility constant
+  -- asteroid_spawning_offset's 72 ahead), fading in over its first fade_far tiles (asteroid_fading_range),
+  -- at the speed the game's own come at there (user, 2026-12-07): speed a tick (their standard_speed, 1
+  -- tile a second) and platform_k x the platform's speed ^ platform_pow, as it is when it comes (measured
+  -- in the game, tools/slinger_probe.ps1 step 5: speed 1, 2, 4 -> 0.034, 0.054, 0.080 tiles a tick more). A dock open at the top: caught side / 2 + contact tiles above the
+  -- middle. Else along the top wall (its x toward an open side by side_x of the side), coming up from
+  -- under the floor from rise_from to rise_to tiles past the top edge of the dock's square, caught there.
+  -- Over the platform's floor it goes under it (dim and small of its brightness and size, over
+  -- under_ticks; the floor looked at every floor_check ticks). The arms shoot out over reach, close over
+  -- close, reel it in to the middle over pull (not overshooting the middle when it came fast); it stops
+  -- turning over spin_stop.
+  -- Its marks while it comes (user, 2026-12-07, tools/grappler_tow_preview.py 3): four corners round it
+  -- (S.GRAPPLER_MARK, mark_side of its arm radius) and a dotted line (dash, gap tiles; width px) from the
+  -- dock's mouth, in mark_color, fading in with it, out over mark_fade from the grab.
+  catch = { speed = 1 / 60, platform_k = 0.035, platform_pow = 0.6, far = 72, fade_far = 16, contact = 1, spin = 0,
+    reach = 48, close = 16, pull = 150, spin_stop = 48, floor_check = 15,
+    mark_color = { 0.43, 1, 0.59 }, mark_side = 2.3, mark_fade = 15, dash = 0.35, gap = 0.35, width = 2,
     -- its sounds: the arms shooting out as they start, the grab as the hands have closed, the arms
     -- coming back retract_sound ticks after that
     retract_sound = 10,
     -- One not caught (its dock gone or too small, or no longer catching it before its arms shoot
-    -- out; user, 2026-12-07): it goes on down the screen from where it is, from its drift speed
-    -- faster and faster, loose_far tiles over loose_ticks, fading over the last loose_fade; over the
-    -- platform's floor it goes under it (dim and smaller, as one coming up, over under_ticks; the
-    -- floor looked at every loose_check ticks). check: every this many ticks one coming in looks
-    -- whether its dock still catches it.
-    loose_ticks = 300, loose_far = 40, loose_fade = 60, under_ticks = 20, loose_check = 15, check = 15,
-    start = -7, rise_from = -2.5, rise_to = 2, side_x = 0.45, dim = 0.3, small = 0.85 },
+    -- out; user, 2026-12-07): it goes on down the screen from where it is, from its speed faster and
+    -- faster (as one coming at speed would go loose_far tiles over loose_ticks), fading over the last
+    -- loose_fade; under the floor where it passes over it. check: every this many ticks one coming in
+    -- looks whether its dock still catches it.
+    loose_ticks = 300, loose_far = 40, loose_fade = 60, under_ticks = 20, check = 15,
+    rise_from = -2.5, rise_to = 2, side_x = 0.45, dim = 0.3, small = 0.85 },
   -- Letting go (5단계 5, tools/grappler_drop_gif.py): the hands open over open; then it sinks over sink,
   -- faster and faster, to small of its size and dark of its brightness, fading over its last part
   -- (from fade), starting to turn (spin: turns a second, a second); the arms fold back from
@@ -681,6 +691,7 @@ S.GRAPPLER_LAMP = "iosys-grappler-lamp-"          -- + direction name
 S.GRAPPLER_LOWER = "iosys-grappler-"              -- + "bottom-" / "middle-" + direction name (not north)
 S.GRAPPLER_WORK = "iosys-grappler-work-"          -- + direction name: its works moving (catching, letting go)
 S.GRAPPLER_SOUND = "iosys-grappler-sound-"        -- + "extend" / "grab" / "retract" (catching)
+S.GRAPPLER_MARK = "iosys-grappler-mark"           -- the four corners round one coming in (a sprite)
 S.GRAPPLER_ARM = "iosys-grappler-arm-"            -- + "hand" / "hand-top" (32 ways x 5 frames) / "link" (64 ways)
 S.ASTEROID_PIECE = "iosys-asteroid-piece-"         -- + material: a piece of the rock flying out where it lands
 S.ASTEROID_ROCK = "iosys-asteroid-rock-"            -- + kind .. "-" .. chunk (or "none"): a rock left
