@@ -2,10 +2,10 @@
 -- held and falling (the asteroid itself is only ever a picture). Every mod's asteroids, so this runs in
 -- data-final-fixes.
 -- The game lights asteroids with their normal maps, which a picture cannot; so for the game's own
--- asteroid pictures the mod has its round ones with the light baked in (slinger_shapes.lua, 2026-12-07,
--- tools/asteroid_bake_light.py): an asteroid whose looks include any of them gets those
+-- asteroid pictures the mod has its own with the light baked in, each at 4 quarter turns (slinger_shapes.lua,
+-- 2026-12-07, tools/asteroid_bake_light.py): an asteroid whose looks include any of them gets those
 --   S.HELD_SPRITE .. name .. "-" .. i  (one picked for each catch; listed in mod-data S.SLINGER_LOOKS,
---                                       with the key of each, for its outline),
+--                                       with the key of each, "<key>@<turns>", for its outline),
 -- and S.HELD_SPRITE .. name is its first of them. Any other: S.HELD_SPRITE .. name is its own first
 -- picture, colour only, caught as a circle.
 local S = require("shared")
@@ -44,9 +44,11 @@ for name, a in pairs(data.raw.asteroid or {}) do
       local tex = one.color_texture
       local baked = tex and tex.filename and SHAPES[tex.filename]
       if baked then
-        keys[#keys + 1] = baked.key
-        sprites[#sprites + 1] = sprite(S.HELD_SPRITE .. name .. "-" .. #keys, tex, baked.file)
-        if #keys == 1 then sprites[#sprites + 1] = sprite(S.HELD_SPRITE .. name, tex, baked.file) end
+        for q, file in ipairs(baked.files) do
+          keys[#keys + 1] = baked.key .. "@" .. (q - 1)
+          sprites[#sprites + 1] = sprite(S.HELD_SPRITE .. name .. "-" .. #keys, tex, file)
+          if #keys == 1 then sprites[#sprites + 1] = sprite(S.HELD_SPRITE .. name, tex, file) end
+        end
       end
     end
     if keys[1] then

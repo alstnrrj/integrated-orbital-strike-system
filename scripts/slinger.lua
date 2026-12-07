@@ -595,7 +595,18 @@ function SL.kind_rep(k) kinds_known(); return kind_reps[k] end
 -- (S.SLINGER_LOOKS: keys of slinger_shapes.lua), and the outline of each, for the arms.
 local SHAPES = require("slinger_shapes")
 local OUTLINE = {}
-for _, v in pairs(SHAPES) do OUTLINE[v.key] = v.edges end
+-- (each baked at 4 quarter turns, "<key>@<turns>": its outline turned as far, clockwise)
+local function turned(e, q)
+  local n, out = #e, {}
+  local shift = q * n / 4
+  for i = 1, n do out[i] = e[(i - 1 - shift) % n + 1] end
+  return out
+end
+SL.turned = turned
+for _, v in pairs(SHAPES) do
+  OUTLINE[v.key] = v.edges
+  for q = 0, 3 do OUTLINE[v.key .. "@" .. q] = turned(v.edges, q) end
+end
 local looks_cache
 local function looks_of(name)
   if not looks_cache then
@@ -608,6 +619,11 @@ end
 function SL.pick_look(name)
   local l = looks_of(name)
   return l and l[1] and math.random(#l) or nil
+end
+-- Its tilt for a catch (turns, either way up to S.SLINGER.catch.tilt), kept until let go.
+function SL.pick_tilt()
+  local t = C.catch.tilt or 0
+  return (math.random() * 2 - 1) * t % 1
 end
 -- The picture of an asteroid in a look.
 function SL.look_sprite(name, look)
@@ -673,14 +689,17 @@ local function hold(surface, dock, name, force, render, look)
   if not (render and render.valid) then look = look or SL.pick_look(name) end
   local h = { position = { x = dock.center.x, y = dock.center.y }, size = size_of(name), asteroid = name, look = look, force = force.index }
   if render and render.valid then
+    h.o = render.orientation -- (its tilt kept, for the arms)
     render.target = h.position
     render.render_layer = ROCK_LAYER
     render.color = { 1, 1, 1, 1 }
     render.x_scale, render.y_scale = 1, 1
     h.render = render
   else
+    h.o = SL.pick_tilt()
     h.render = rendering.draw_sprite({
       sprite = look_sprite(name, look), target = h.position, surface = surface, render_layer = ROCK_LAYER,
+      orientation = h.o,
     })
   end
   dock.held = h
@@ -806,9 +825,10 @@ end
 local catch_at = SL.catch_at
 
 -- (pure, for the tests) How far an outline (n ways, 1 north, clockwise) reaches toward (dx, dy).
-function SL.outline_at(e, dx, dy)
+-- o: the picture's orientation (turns, clockwise): its outline turned as far.
+function SL.outline_at(e, dx, dy, o)
   local n = #e
-  local a = (math.atan2(dx, -dy) / (2 * math.pi) * n) % n
+  local a = ((math.atan2(dx, -dy) / (2 * math.pi) - (o or 0)) * n) % n
   local i = math.floor(a)
   local f = a - i
   return e[i % n + 1] * (1 - f) + e[(i + 1) % n + 1] * f
@@ -816,11 +836,11 @@ end
 
 -- The point of an asteroid's edge (at x, y) toward an arm's root: on its outline in its look (it does
 -- not turn while held or caught), else on a circle of its size.
-local function edge(rx, ry, x, y, size, shape)
+local function edge(rx, ry, x, y, size, shape, o)
   local dx, dy = rx - x, ry - y
   local l = math.sqrt(dx * dx + dy * dy)
   if l < 1e-6 then return x, y end
-  local r = (shape and SL.outline_at(shape, dx / l, dy / l) or A.radius[size] or A.radius.big) + A.grip
+  local r = (shape and SL.outline_at(shape, dx / l, dy / l, o) or A.radius[size] or A.radius.big) + A.grip
   return x + dx / l * r, y + dy / l * r
 end
 
@@ -835,21 +855,21 @@ function SL.arm_pose(e, dock, tick)
   if not dock then return rx, ry, ix, iy, 0 end
   local h, c, d = dock.held, dock.catch, dock.drop
   if h then
-    local hx, hy = edge(rx, ry, h.position.x, h.position.y, h.size, outline(h.asteroid, h.look))
+    local hx, hy = edge(rx, ry, h.position.x, h.position.y, h.size, outline(h.asteroid, h.look), h.o)
     return rx, ry, hx, hy, 1
   elseif c and not c.lost then
     local t = tick - c.start
     if t < c.ta then
       local s = ease((t - (c.ta - CA.reach)) / CA.reach)
-      local ex, ey = edge(rx, ry, c.x0, c.yc, c.size, outline(c.asteroid, c.look))
+      local ex, ey = edge(rx, ry, c.x0, c.yc, c.size, outline(c.asteroid, c.look), c.o0)
       return rx, ry, ix + (ex - ix) * s, iy + (ey - iy) * s, s > 0 and 4 or 0
     end
     local x, y = catch_at(c, tick)
-    local hx, hy = edge(rx, ry, x, y, c.size, outline(c.asteroid, c.look))
+    local hx, hy = edge(rx, ry, x, y, c.size, outline(c.asteroid, c.look), c.o0)
     return rx, ry, hx, hy, math.max(1, 4 - math.floor((t - c.ta) * 3 / CA.close))
   elseif d then
     local t = tick - d.start
-    local ex, ey = edge(rx, ry, d.position.x, d.position.y, d.size, outline(d.asteroid, d.look))
+    local ex, ey = edge(rx, ry, d.position.x, d.position.y, d.size, outline(d.asteroid, d.look), d.o0)
     if t < DR.open then return rx, ry, ex, ey, math.min(4, 1 + math.floor(t / DR.open * 3)) end
     local back = ease((t - DR.open - DR.retract[1]) / (DR.retract[2] - DR.retract[1]))
     return rx, ry, ex + (ix - ex) * back, ey + (iy - ey) * back, back < 1 and 4 or 0
@@ -1136,7 +1156,7 @@ end
 local function start_catch(surface, dock, name, force, tick, forced)
   local cx, cy = dock.center.x, dock.center.y
   local c = { center = { x = cx, y = cy }, asteroid = name, look = SL.pick_look(name), size = size_of(name),
-    force = force.index, start = tick, o0 = 0, dock = dock, forced = forced, -- (not turning: its light is in its picture)
+    force = force.index, start = tick, o0 = SL.pick_tilt(), dock = dock, forced = forced, -- (not turning: its light is in its picture; tilted a little)
     mark_kind = kind_of(name), -- (its marks' colour, S.SLINGER.catch.mark_kind)
     v = SL.incoming_speed(surface.platform) }
   local top_open, left_open, right_open = open_sides(dock)
@@ -1414,9 +1434,11 @@ test_docks = function(surface, gone)
           and h.position.x == center.x and h.position.y == center.y) then
           if h then drop_held(h) end
           local look = SL.pick_look(name)
-          h = { position = center, size = size_of(name), asteroid = name, look = look, force = e.force.index, test = true }
+          h = { position = center, size = size_of(name), asteroid = name, look = look, force = e.force.index, test = true,
+            o = SL.pick_tilt() }
           h.render = rendering.draw_sprite({
             sprite = look_sprite(name, look), target = center, surface = surface, render_layer = ROCK_LAYER,
+            orientation = h.o,
           })
           t.held = h
         end

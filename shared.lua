@@ -671,7 +671,10 @@ S.SLINGER = {
   -- mark_seen of the mark picture, the rest room for the glow) and a dotted line (dash, gap tiles; width
   -- px) from the dock's middle, where it is to be held, to the corners, in mark_color, fading in with it,
   -- out over mark_fade from the grab (tools/grappler_tow_size_preview.py).
+  -- tilt: each one tilted at random by up to this much either way (turns) when it comes, kept until it
+  -- is let go (user, 2026-12-07: its light, baked in, stays about right; 4 quarter turns are baked)
   catch = { speed = 1 / 60, platform_k = 0.035, platform_pow = 0.6, far = 72, fade_far = 16, contact = 1, spin = 0,
+    tilt = 20 / 360,
     reach = 48, close = 16, pull = 150, spin_stop = 48, spread = 8, room = 0.5,
     mark_color = { 0.43, 1, 0.59 }, mark_pad = 0.3, mark_seen = 1 - 2 * 12 / 128, mark_fade = 15,
     -- (user, 2026-12-07: at 60%, in the colour of its kind; another mod's kind in mark_color;
