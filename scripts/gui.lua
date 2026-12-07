@@ -1877,7 +1877,7 @@ local function fill_grappler(frame, rec)
   local e = rec.entity
   local dock = SL.dock_of(e)
   local key, color = SL.state_of(dock, game.tick)
-  local own = section(frame, { "iosys-gui.grappler-info-box-slinger" })
+  local own = section(frame)
   label(own, { "iosys-gui.info-status", { "", T.DOT[GRAPPLER_DOT[color]], " [color=255,230,192]",
     { "iosys-gui.grappler-state-" .. key }, "[/color]" } })
   local test = e.name == S.INF_GRAPPLER
@@ -1914,7 +1914,7 @@ local function fill_grappler(frame, rec)
   local held = h and named(h.asteroid)
     or c and not c.lost and { "iosys-gui.grappler-info-coming", named(c.asteroid) }
     or { "iosys-gui.grappler-info-none" }
-  local box = section(frame, { "iosys-gui.grappler-info-box-held" })
+  local box = section(frame)
   label(box, { "iosys-gui.grappler-info-held", held })
   if h then held_damage(box, h) end
 end
