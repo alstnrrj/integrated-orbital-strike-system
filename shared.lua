@@ -739,7 +739,9 @@ S.SLINGER = {
       fan = 70 / 360,
       -- sink: how far (tiles) inside the asteroid's edge it lands (half its reach there at most): the tip
       -- stood off it, in the air where its outline is hollow (user, 2026-12-07)
-      sink = 0.4,
+      -- (0.1 since the tip is drawn under the asteroid: its front half hidden in it, its back half seen.)
+      -- tail: how far (tiles) behind the tip's middle its line ends (its shaft's end; not over the rock)
+      sink = 0.1, tail = 0.3,
       -- wave: the line while it flies, in parts pieces: a ripple height tiles high (less on a line
       -- shorter than full tiles), waves of them along it, running out runs times, dying as it lands
       wave = { parts = 8, height = 0.35, full = 6, waves = 1.5, runs = 3, lap = 0.05 },
@@ -758,7 +760,7 @@ S.GRAPPLER_WORK = "iosys-grappler-work-"          -- + direction name: its works
 S.GRAPPLER_SOUND = "iosys-grappler-sound-"        -- + "extend" / "grab" / "retract" (catching), "fire" / "hit" / "reel" (harpoons)
 S.GRAPPLER_MARK = "iosys-grappler-mark"           -- the four corners round one coming in (a sprite)
 S.GRAPPLER_ROPE = "iosys-grappler-rope"           -- a harpoon's line: a white tile-sized square, stretched and tinted
-S.GRAPPLER_TIP = "iosys-grappler-harpoon-tip"     -- a harpoon's tip, pointing north
+S.GRAPPLER_TIP = "iosys-grappler-harpoon-tip"     -- a harpoon's tip, pointing north; .. "-d" "-u" "-l" "-r": drawn arm.sort tiles that way from its target
 S.GRAPPLER_ARM = "iosys-grappler-arm-"            -- + "hand" / "hand-top" (32 ways x 5 frames) / "link" (64 ways);
                                                   -- shifted by arm.sort: "hand-" / "hand-top-" + d u l r, "link-u"
 S.ASTEROID_PIECE = "iosys-asteroid-piece-"         -- + material: a piece of the rock flying out where it lands

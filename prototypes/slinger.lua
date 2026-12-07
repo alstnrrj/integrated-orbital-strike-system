@@ -264,6 +264,16 @@ data:extend({
     scale = 3.2 },
   { type = "sprite", name = S.GRAPPLER_TIP, filename = G .. "harpoon-tip.png", width = 48, height = 48, scale = 0.5 },
 })
+-- The tip drawn arm.sort tiles from its target, one each way (as the arm's hand above: the script picks
+-- the one that keeps its target above it as it is turned, so it is under the asteroid it is in; user,
+-- 2026-12-07: its front hidden in the rock, as if stuck in it).
+do
+  local D = S.SLINGER.arm.sort
+  for key, by in pairs({ d = { 0, D }, u = { 0, -D }, l = { -D, 0 }, r = { D, 0 } }) do
+    data:extend({ { type = "sprite", name = S.GRAPPLER_TIP .. "-" .. key, filename = G .. "harpoon-tip.png", width = 48, height = 48,
+      scale = 0.5, shift = by } })
+  end
+end
 
 data:extend({
   { type = "recipe-category", name = S.GRAPPLER_CATEGORY },

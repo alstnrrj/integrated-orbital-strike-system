@@ -172,7 +172,11 @@ local function size_rank(size)
   return 0
 end
 
-local function kill(obj) if obj and obj.valid then obj.destroy() end end
+-- (a rope's table holds its way, a string, beside its pictures: not those)
+local function kill(obj)
+  local t = type(obj)
+  if (t == "table" or t == "userdata") and obj.valid then obj.destroy() end
+end
 -- Every asteroid of a dock, coming, held, let go or drifting away, on the lowest layer, never changed
 -- (user, 2026-12-07): under the platform's floor, its sides and edge, the grapplers' hands and arms
 -- (on "background-transitions" it went over the edge's pieces lower down the screen; moved over the
@@ -927,6 +931,20 @@ local function edge(rx, ry, x, y, size, shape, o, sink)
   return x + dx / l * r, y + dy / l * r
 end
 
+-- (pure) Which shifted picture ("d" "u" "l" "r": drawn arm.sort tiles that way from its target) reaches
+-- furthest down the screen turned by turn, the opposite one, and where it is then drawn from its target
+-- (wx, wy; wy >= arm.sort * 0.7): its target at the place seen less that is far above (under the
+-- asteroids), the opposite one's at the place seen plus that far below (over them).
+function SL.sort_way(turn)
+  local an = turn * 2 * math.pi
+  local co, si = math.cos(an), math.sin(an)
+  if math.abs(co) >= math.abs(si) then
+    if co >= 0 then return "d", "u", -SORT * si, SORT * co end
+    return "u", "d", SORT * si, -SORT * co
+  elseif si >= 0 then return "r", "l", SORT * co, SORT * si end
+  return "l", "r", -SORT * co, -SORT * si
+end
+
 -- A grappler's arm now: its root, its hand and the hand's frame (0 closed, GRIP holding, 4 open); and
 -- the way its hand points (turns) where that is not the way from its root (aiming its harpoon).
 -- At rest just out of its front; on the asteroid held; shooting out to one being caught and reeling it
@@ -1049,13 +1067,7 @@ local function draw_arm(look, e, dock, tick)
   local turn = aim or (math.atan2(dx, -dy) / (2 * math.pi)) % 1
   -- the hand's shifted picture that reaches furthest down the screen as it is turned (its target above
   -- by wy: under the asteroids), its top's the opposite one (its target below: over them)
-  local an = turn * 2 * math.pi
-  local co, si = math.cos(an), math.sin(an)
-  local low, high, wx, wy
-  if math.abs(co) >= math.abs(si) then
-    if co >= 0 then low, high, wx, wy = "d", "u", -SORT * si, SORT * co else low, high, wx, wy = "u", "d", SORT * si, -SORT * co end
-  elseif si >= 0 then low, high, wx, wy = "r", "l", SORT * co, SORT * si
-  else low, high, wx, wy = "l", "r", -SORT * co, -SORT * si end
+  local low, high, wx, wy = SL.sort_way(turn)
   local under, over = { x = hx - wx, y = hy - wy }, { x = hx + wx, y = hy + wy }
   if not (arm and arm.hand and arm.hand.valid and arm.top and arm.top.valid) then
     kill_arm(arm)
@@ -1344,15 +1356,24 @@ local function show_ropes(c, tick, x, y, o)
       local dx, dy = tx - hx, ty - hy
       local len = math.sqrt(dx * dx + dy * dy)
       local turn = (math.atan2(dx, -dy) / (2 * math.pi)) % 1
+      -- (its tip under the asteroid whatever way it points: its front hidden in the rock; r.at: where it is seen)
+      local way, _, sx, sy = SL.sort_way(turn)
+      local under = { x = tx - sx, y = ty - sy }
       local r = ropes[unit]
       if not (r and r.tip and r.tip.valid) then
-        r = { tip = rendering.draw_sprite({ sprite = S.GRAPPLER_TIP, target = { x = tx, y = ty }, surface = surface,
-          render_layer = LOW_LAYER, orientation = turn }) }
+        r = { tip = rendering.draw_sprite({ sprite = S.GRAPPLER_TIP .. "-" .. way, target = under, surface = surface,
+          render_layer = LOW_LAYER, orientation = turn }), way = way }
         ropes[unit] = r
       end
-      r.tip.target, r.tip.orientation = { x = tx, y = ty }, turn
+      if r.way ~= way then r.tip.sprite, r.way = S.GRAPPLER_TIP .. "-" .. way, way end
+      r.tip.target, r.tip.orientation, r.at = under, turn, { x = tx, y = ty }
       local nx, ny = 0, 0
-      if len > 1e-6 then nx, ny = -dy / len, dx / len end
+      if len > 1e-6 then
+        nx, ny = -dy / len, dx / len
+        -- (the line: to its tip's tail, not over the rock)
+        local k = math.max(0, len - H.tail) / len
+        tx, ty, dx, dy, len = hx + dx * k, hy + dy * k, dx * k, dy * k, len * k
+      end
       local ax, ay = hx, hy
       for k = 1, parts do
         local bx, by = tx, ty
