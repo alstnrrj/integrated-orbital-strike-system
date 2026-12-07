@@ -175,18 +175,6 @@ end
 local COL = "__space-age__/graphics/entity/asteroid-collector/asteroid-collector-"
 local DIRS = { "north", "east", "south", "west" }
 local function px(x, y) return { x / 32 * K, y / 32 * K } end
--- The part of a lower picture kept (2026-12-07, user): made larger by K about the body's middle, the
--- bottom of one facing east or west reached 0.4 tiles in past the floor's edge (the collector's ends at
--- it) and showed over the platform's sides there; what is past the edge (a tile from the middle, as its
--- floor rows) cut off. Returns the first pixel kept and the width, in the frame (322 wide, middle 161).
-local EDGE = 161 + 1 / K * 64 -- (a tile in the frame's pixels: 64 / K at its scale 0.5 x K)
-local function CUT(part, dir)
-  if part ~= "bottom" then return 0, 322 end
-  local edge = math.floor(EDGE + 0.5)
-  if dir == "east" then return edge, 322 - edge end
-  if dir == "west" then return 0, 322 - edge end
-  return 0, 322
-end
 local looks = {}
 for i, dir in ipairs(DIRS) do
   looks[#looks + 1] = {
@@ -196,15 +184,13 @@ for i, dir in ipairs(DIRS) do
   }
   if dir ~= "north" then
     for part, frame in pairs({ bottom = { 106, 64 }, middle = { 140, 44 } }) do
-      local from, width = CUT(part, dir)
-      local dx = (from + width / 2) - 161 -- (the kept part's middle from the frame's, in its pixels)
       looks[#looks + 1] = {
         type = "sprite", name = S.GRAPPLER_LOWER .. part .. "-" .. dir,
         layers = {
-          { filename = COL .. part .. ".png", width = width, height = frame[1], x = (i - 1) * 322 + from,
-            shift = px(dx / 2, frame[2]), scale = 0.5 * K, tint = LOOK.body },
-          { filename = G .. "grappler-" .. part .. "-plates-" .. dir .. ".png", width = width, height = frame[1], x = from,
-            shift = px(dx / 2, frame[2]), scale = 0.5 * K, tint = LOOK.plate },
+          { filename = COL .. part .. ".png", width = 322, height = frame[1], x = (i - 1) * 322,
+            shift = px(0, frame[2]), scale = 0.5 * K, tint = LOOK.body },
+          { filename = G .. "grappler-" .. part .. "-plates-" .. dir .. ".png", width = 322, height = frame[1],
+            shift = px(0, frame[2]), scale = 0.5 * K, tint = LOOK.plate },
         },
       }
     end

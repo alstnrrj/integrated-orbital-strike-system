@@ -878,10 +878,10 @@ function SL.forget_look(unit)
   st.looks[unit] = nil
 end
 
--- Its lower parts (the bottom hanging under the platform's edge, the arm's socket): under the floor
--- tiles, over the platform's sides, as the collector's (2026-12-07, user; the part reaching past the
--- floor's edge cut off in their pictures, prototypes/slinger.lua. "zero" for a while: under the sides).
-local LOWER_LAYER = "under-tiles"
+-- Its lower parts (the bottom hanging under the platform's edge, the arm's socket): over the platform's
+-- sides, under its floor and the floor's edge reaching out past the tiles, as the collector's
+-- (2026-12-07, user's pictures: "zero" was under the sides too, "under-tiles" over the floor's edge).
+local LOWER_LAYER = "background-transitions"
 
 local function paint_one(e, state, dock, tick)
   local st = storage.slinger
