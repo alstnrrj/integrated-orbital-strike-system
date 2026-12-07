@@ -18,7 +18,9 @@
 --   docks = { [surface index] = { { center, size, side, members = { entity, ... }, held, marks }, ... } },
 --   held = { [surface index] = { { position, size, asteroid, look, force, render }, ... } },
 --   catches = { [surface index] = { { center, asteroid, look, size, force, start, x0, y0, yc, ta, o0, render, dock,
---     forced, lost, lx, ly, lo, la, under }, ... } },  (lost: let loose, going away from lx, ly; SL.let_loose)
+--     forced, lost, lx, ly, lo, la, lv, under,   (lost: let loose, going away from lx, ly at lv; SL.let_loose)
+--     tf, th, k, ramp, hold, hands = { [unit_number] = { x, y } }, ropes = { [unit_number] = { line, line, tip } } }, ... } },
+--     (its harpoons, SL.plan_catch: the arms come out at tf, the harpoons hit at th, reeled in k times as fast)
 --   drops = { [surface index] = { { position, asteroid, look, size, start, o0, render, dock }, ... } },
 --     (look: which of its round pictures, S.SLINGER_LOOKS; nil: its only one)
 --     (being caught and being let go: drawn moving every tick, SL.animate; 5단계 3, 5)
@@ -730,6 +732,7 @@ local DIR_NAME = {
 }
 
 local A, CA, DR = C.arm, C.catch, C.drop
+local H = CA.harpoon
 
 local function lamp_state(dock, tick)
   if not dock then return "off" end
@@ -813,19 +816,59 @@ function SL.sway(c, t)
 end
 local sway = SL.sway
 
+-- The harpoons' timetable of one coming in (S.SLINGER.catch.harpoon; pure): c.tf the arms come out
+-- (it is fire tiles above the middle, or at once), c.th the harpoons hit (arm + fly later), then reeled
+-- in -- over c.ramp ticks up to c.k times its speed, c.hold at that, c.ramp down to its own again --
+-- caught at c.ta. Less fast where there is less way left; with no room for it (too near, too fast):
+-- none of those (c.tf nil), straight in at its speed as before.
+function SL.plan_catch(c)
+  local v = c.v or CA.speed
+  c.ta = (c.yc - c.y0) / v
+  c.tf, c.th, c.k, c.ramp, c.hold = nil, nil, nil, nil, nil
+  local tf = math.max(0, (c.center.y - H.fire - c.y0) / v)
+  local th = tf + H.arm + H.fly
+  local left = c.yc - (c.y0 + v * th)
+  if left < v * (CA.reach + 1) then return end
+  local k = math.min(H.fast, left / (H.ramp * v) - 1)
+  local ramp, hold
+  if k <= 1 then
+    k, ramp, hold = 1, 0, left / v
+  else
+    ramp, hold = H.ramp, math.max(0, (left - H.ramp * v * (1 + k)) / (k * v))
+  end
+  c.tf, c.th, c.k, c.ramp, c.hold = tf, th, k, ramp, hold
+  c.ta = th + 2 * ramp + hold
+end
+
+-- How far one being reeled in has come, u ticks after its harpoons hit.
+local function reeled(c, u)
+  local v, k, r, h = c.v or CA.speed, c.k, c.ramp, c.hold
+  if r <= 0 then return v * u end
+  if u <= r then return v * u + (k - 1) * v * u * u / (2 * r) end
+  local d = v * r * (1 + k) / 2
+  if u <= r + h then return d + k * v * (u - r) end
+  local w = math.min(u - r - h, r)
+  return d + k * v * h + k * v * w - (k - 1) * v * w * w / (2 * r)
+end
+
+-- When its arms start to move: as its harpoons are shot, else (none) as they shoot out to grab it.
+local function arms_at(c) return c.tf or math.max(0, c.ta - CA.reach) end
+
 function SL.catch_at(c, tick)
   local v = c.v or CA.speed
   if c.lost then
-    -- let loose: on down the screen from where it was, faster and faster
+    -- let loose: on down the screen from where it was (as fast as it was), faster and faster
     local u = tick - c.lost
-    return c.lx, c.ly + v * u + LOOSE_ACCEL * u * u / 2, c.lo, 1
+    return c.lx, c.ly + (c.lv or v) * u + LOOSE_ACCEL * u * u / 2, c.lo, 1
   end
   local t = tick - c.start
   local x, y, o
   if t <= c.ta then
-    -- (on a slant from where it came from, c.xs, to where it is caught)
+    -- (on a slant from where it came from, c.xs, to where it is caught: as far across as down)
     local xs = c.xs or c.x0
-    x, y = xs + (c.x0 - xs) * t / c.ta, c.y0 + v * t
+    local d = v * t
+    if c.th and t > c.th then d = v * c.th + reeled(c, t - c.th) end
+    x, y = xs + (c.x0 - xs) * d / (c.th and (c.yc - c.y0) or v * c.ta), c.y0 + d
     o = sway(c, t) + CA.spin * t
   else
     local s = math.min(1, (t - c.ta) / CA.pull)
@@ -861,7 +904,8 @@ local function edge(rx, ry, x, y, size, shape, o)
   return x + dx / l * r, y + dy / l * r
 end
 
--- A grappler's arm now: its root, its hand and the hand's frame (0 closed, 1 gripping, 4 open).
+-- A grappler's arm now: its root, its hand and the hand's frame (0 closed, 1 gripping, 4 open); and
+-- the way its hand points (turns) where that is not the way from its root (aiming its harpoon).
 -- At rest just out of its front; on the asteroid held; shooting out to one being caught and reeling it
 -- in; opening and folding back from one let go.
 function SL.arm_pose(e, dock, tick)
@@ -876,6 +920,24 @@ function SL.arm_pose(e, dock, tick)
     return rx, ry, hx, hy, 1
   elseif c and not c.lost then
     local t = tick - c.start
+    local spot = c.tf and c.hands and c.hands[e.unit_number]
+    if spot and t < c.ta then
+      -- its harpoon: out (curling, SL.arm_curve) to its hand's place as it is shot, open, the hand toward
+      -- the asteroid; then from there to its edge
+      if t < c.tf then return rx, ry, ix, iy, 0 end
+      local hx, hy
+      local tr = c.ta - CA.reach
+      if t < tr then
+        local s = ease((t - c.tf) / H.arm)
+        hx, hy = ix + (spot.x - ix) * s, iy + (spot.y - iy) * s
+      else
+        local s = ease((t - tr) / CA.reach)
+        local ex, ey = edge(rx, ry, c.x0, c.yc, c.size, outline(c.asteroid, c.look), c.o0)
+        hx, hy = spot.x + (ex - spot.x) * s, spot.y + (ey - spot.y) * s
+      end
+      local x, y = catch_at(c, tick)
+      return rx, ry, hx, hy, 4, (math.atan2(x - hx, -(y - hy)) / (2 * math.pi)) % 1
+    end
     if t < c.ta then
       local s = ease((t - (c.ta - CA.reach)) / CA.reach)
       local ex, ey = edge(rx, ry, c.x0, c.yc, c.size, outline(c.asteroid, c.look), c.o0)
@@ -914,10 +976,46 @@ end
 
 -- The arm drawn as it is now (moved only when it moved): its hand under the bodies, the links and the
 -- hand's top over the asteroid and under the bodies.
+-- Its links lie on a curve (user, 2026-12-07): out of its front by up to curl tiles (half its length at
+-- most), bending to its hand -- straight when the hand is straight ahead. SL.arm_curve (pure): the
+-- places and ways (of 64) of its links, as many as its length has steps.
+local CURVE_N = 12
+local curve_x, curve_y, curve_l = {}, {}, {}
+function SL.arm_curve(rx, ry, hx, hy, fx, fy)
+  local dx, dy = hx - rx, hy - ry
+  local cl = math.min(H.curl, math.sqrt(dx * dx + dy * dy) / 2)
+  local cx, cy = rx + fx * cl, ry + fy * cl
+  local total = 0
+  for j = 0, CURVE_N do
+    local u = j / CURVE_N
+    local a, b, c2 = (1 - u) * (1 - u), 2 * (1 - u) * u, u * u
+    local x, y = a * rx + b * cx + c2 * hx, a * ry + b * cy + c2 * hy
+    if j > 0 then
+      local sx, sy = x - curve_x[j - 1], y - curve_y[j - 1]
+      total = total + math.sqrt(sx * sx + sy * sy)
+    end
+    curve_x[j], curve_y[j], curve_l[j] = x, y, total
+  end
+  local n = math.max(1, math.floor(total / A.step))
+  local out = {}
+  local j = 1
+  for i = 1, n do
+    local want = (i - 1) / n * total
+    while j < CURVE_N and curve_l[j] < want do j = j + 1 end
+    local l0, l1 = curve_l[j - 1], curve_l[j]
+    local f = l1 > l0 and (want - l0) / (l1 - l0) or 0
+    local sx, sy = curve_x[j] - curve_x[j - 1], curve_y[j] - curve_y[j - 1]
+    out[i] = { x = curve_x[j - 1] + sx * f, y = curve_y[j - 1] + sy * f, way = math.floor(math.atan2(sx, -sy) / (2 * math.pi) * 64 + 0.5) % 64 }
+  end
+  return out
+end
+
 local function draw_arm(look, e, dock, tick)
-  local rx, ry, hx, hy, frame = SL.arm_pose(e, dock, tick)
+  local rx, ry, hx, hy, frame, aim = SL.arm_pose(e, dock, tick)
+  -- (the hand's way told in 256ths: one aiming, still, is not drawn again each tick)
+  aim = aim and math.floor(aim * 256 + 0.5) / 256
   local arm = look.arm
-  if arm and arm.hand and arm.hand.valid and look.hx == hx and look.hy == hy and look.frame == frame then return end
+  if arm and arm.hand and arm.hand.valid and look.hx == hx and look.hy == hy and look.frame == frame and look.aim == aim then return end
   if not (arm and arm.hand and arm.hand.valid and arm.top and arm.top.valid) then
     kill_arm(arm)
     arm = { links = {} }
@@ -933,16 +1031,18 @@ local function draw_arm(look, e, dock, tick)
   -- (the collector's hand of way 0, its claws up, turned on the screen to point the way the arm
   -- does: its other ways stand the claws up whatever way the arm comes from; user, 2026-12-07)
   local hw = frame
-  local turn = (math.atan2(dx, -dy) / (2 * math.pi)) % 1
+  local turn = aim or (math.atan2(dx, -dy) / (2 * math.pi)) % 1
   local at = { x = hx, y = hy }
   arm.hand.target, arm.hand.animation_offset, arm.hand.orientation = at, hw, turn
   arm.top.target, arm.top.animation_offset, arm.top.orientation = at, hw, turn
-  local n = math.max(1, math.floor(math.sqrt(dx * dx + dy * dy) / A.step))
-  local lw = way(dx, dy, 64)
+  local f = FORWARD[e.direction] or FORWARD[defines.direction.north]
+  local places = SL.arm_curve(rx, ry, hx, hy, f[1], f[2])
+  local n = #places
   local links = arm.links
   for i = 1, n do
-    local u = (i - 1) / n
-    local pos = { x = rx + dx * u, y = ry + dy * u }
+    local pos = places[i]
+    local lw = pos.way
+    pos.way = nil
     local l = links[i]
     if l and l.valid then
       l.target, l.animation_offset = pos, lw
@@ -954,7 +1054,7 @@ local function draw_arm(look, e, dock, tick)
     end
   end
   for i = #links, n + 1, -1 do kill(links[i]); links[i] = nil end
-  look.hx, look.hy, look.frame = hx, hy, frame
+  look.hx, look.hy, look.frame, look.aim = hx, hy, frame, aim
 end
 
 function SL.forget_look(unit)
@@ -1015,7 +1115,7 @@ local function paint_one(e, state, dock, tick)
   -- its works moving while its dock catches, or lets go until its arms are back (2026-12-07, user):
   -- over its still body, under its lamp
   local c, d = dock and dock.catch, dock and dock.drop
-  local busy = (c and not c.lost and tick - c.start >= c.ta - CA.reach) or (d and tick - d.start < DR.open + DR.retract[2])
+  local busy = (c and not c.lost and tick - c.start >= arms_at(c)) or (d and tick - d.start < DR.open + DR.retract[2])
   if busy and not (look.work and look.work.valid) then
     look.work = rendering.draw_animation({ animation = S.GRAPPLER_WORK .. dir, target = e, surface = e.surface,
       render_layer = "higher-object-under", animation_speed = C.work_speed })
@@ -1137,6 +1237,69 @@ local function show_marks(c, x, y, a, out)
   end
 end
 
+-- Its harpoons' lines while it comes (user, 2026-12-07): from each hand to its edge toward that hand,
+-- flying out over fly ticks once the arm is out; under the floor tiles as the asteroid (seen over
+-- space, hidden under the platform's floor); gone as it is caught (the harpoons are in it, under the
+-- hands) or let loose. Each a wide dark and a thin light stretched square and the tip's picture.
+local function forget_ropes(c)
+  for _, r in pairs(c.ropes or {}) do for _, o in pairs(r) do kill(o) end end
+  c.ropes = nil
+end
+SL.forget_ropes = forget_ropes
+local function show_ropes(c, tick, x, y)
+  local t = tick - c.start
+  local dock = c.dock
+  if c.lost or not (c.tf and c.hands and dock) or t >= c.ta then
+    if c.ropes then forget_ropes(c) end
+    return
+  end
+  local f = (t - c.tf - H.arm) / H.fly
+  if f < 0 then return end
+  if f > 1 then f = 1 end
+  local surface = c.render.surface
+  local shape = outline(c.asteroid, c.look)
+  local ropes = c.ropes or {}
+  c.ropes = ropes
+  local seen = {}
+  for _, e in ipairs(dock.members) do
+    local unit = e.valid and e.unit_number
+    if unit and c.hands[unit] then
+      seen[unit] = true
+      local _, _, hx, hy = SL.arm_pose(e, dock, tick)
+      local ex, ey = edge(hx, hy, x, y, c.size, shape, c.o0)
+      local tx, ty = hx + (ex - hx) * f, hy + (ey - hy) * f
+      local dx, dy = tx - hx, ty - hy
+      local len = math.sqrt(dx * dx + dy * dy)
+      local turn = (math.atan2(dx, -dy) / (2 * math.pi)) % 1
+      local mid, tip = { x = (hx + tx) / 2, y = (hy + ty) / 2 }, { x = tx, y = ty }
+      local r = ropes[unit]
+      if r and r.tip and r.tip.valid then
+        for i = 1, #H.line do
+          local o = r[i]
+          if o and o.valid then o.target, o.y_scale, o.orientation = mid, len, turn end
+        end
+        r.tip.target, r.tip.orientation = tip, turn
+      else
+        r = {}
+        for i, l in ipairs(H.line) do
+          r[i] = rendering.draw_sprite({ sprite = S.GRAPPLER_ROPE, target = mid, surface = surface, render_layer = ROCK_LAYER,
+            tint = l.color, x_scale = l.width, y_scale = len, orientation = turn })
+        end
+        r.tip = rendering.draw_sprite({ sprite = S.GRAPPLER_TIP, target = tip, surface = surface, render_layer = ROCK_LAYER,
+          orientation = turn })
+        ropes[unit] = r
+      end
+    end
+  end
+  -- (a grappler gone meanwhile: its line with it)
+  for unit, r in pairs(ropes) do
+    if not seen[unit] then
+      for _, o in pairs(r) do kill(o) end
+      ropes[unit] = nil
+    end
+  end
+end
+
 -- The asteroid being caught drawn where it is now: fading in, under the floor tiles until caught (seen
 -- over space, hidden under the platform's floor), coming up at its dock (dim and smaller at first), its
 -- marks round it until it is caught; let loose: on from where it was, under the floor tiles, fading out
@@ -1147,6 +1310,7 @@ local function show_catch(c, tick)
   local x, y, o = catch_at(c, tick)
   r.target = { x = x, y = y }
   r.orientation = o % 1
+  if c.tf or c.ropes then show_ropes(c, tick, x, y) end
   local t = tick - c.start
   local a
   if c.lost then
@@ -1176,6 +1340,12 @@ function SL.let_loose(c, tick)
   if c.lost then return end
   local x, y, o = catch_at(c, tick)
   c.lx, c.ly, c.lo = x, y, o
+  -- (one being reeled in: as fast as it was coming then)
+  if c.th and tick - c.start > c.th and tick - c.start <= c.ta then
+    local _, yb = catch_at(c, tick - 1)
+    c.lv = y - yb
+  end
+  forget_ropes(c)
   c.la = faded_in(c, y)
   forget_marks_of(c)
   c.lost = tick
@@ -1204,6 +1374,51 @@ local function catch_point(dock, size)
   return cx + (left_open and -1 or right_open and 1 or 0) * dock.side * CA.side_x, dock.box[2] + CA.rise_to
 end
 
+-- Where each grappler of a dock holds its hand to shoot its harpoon (S.SLINGER.catch.harpoon; user,
+-- 2026-12-07): toward where the asteroid is caught (x0, yc) -- hand of the way there from the dock's
+-- middle (hand_back for a grappler facing that way: the back wall's) --, to the side by spread of its
+-- own place across that way, gap or more apart in the order they stand, inside the dock's square.
+function SL.hand_spots(dock, x0, yc)
+  local cx, cy = dock.center.x, dock.center.y
+  local dx, dy = x0 - cx, yc - cy
+  local l = math.sqrt(dx * dx + dy * dy)
+  local out = {}
+  if l < 1e-6 then return out end
+  local ux, uy = dx / l, dy / l
+  local rows = { {}, {} }
+  for _, e in ipairs(dock.members) do
+    if e.valid then
+      local f = FORWARD[e.direction] or FORWARD[defines.direction.north]
+      local back = f[1] * ux + f[2] * uy > 0.7
+      local p = e.position
+      local row = rows[back and 2 or 1]
+      row[#row + 1] = { unit = e.unit_number, k = back and H.hand_back or H.hand,
+        side = ((p.x - cx) * -uy + (p.y - cy) * ux) * H.spread }
+    end
+  end
+  local b = dock.box
+  for _, row in ipairs(rows) do
+    table.sort(row, function(p, q) if p.side ~= q.side then return p.side < q.side end return p.unit < q.unit end)
+    local was, now = 0, 0
+    for i, h in ipairs(row) do
+      was = was + h.side
+      if i > 1 and h.side < row[i - 1].side + H.gap then h.side = row[i - 1].side + H.gap end
+      now = now + h.side
+    end
+    local shift = row[1] and (was - now) / #row or 0
+    for _, h in ipairs(row) do
+      local side = h.side + shift
+      local x, y = cx + dx * h.k - uy * side, cy + dy * h.k + ux * side
+      if b then
+        x = math.max(b[1] + H.inset, math.min(b[3] - H.inset, x))
+        y = math.max(b[2] + H.inset, math.min(b[4] - H.inset, y))
+      end
+      out[h.unit] = { x = x, y = y }
+    end
+  end
+  return out
+end
+
 -- from: a broken piece's { x, y, x0, yc } -- coming from where it broke (straight, as bright as it was),
 -- not from far above.
 local function start_catch(surface, dock, name, force, tick, forced, from)
@@ -1221,7 +1436,8 @@ local function start_catch(surface, dock, name, force, tick, forced, from)
     c.y0 = dock.box[2] - CA.far
   end
   c.mx, c.my = cx, cy
-  c.ta = (c.yc - c.y0) / c.v
+  SL.plan_catch(c)
+  if c.tf then c.hands = SL.hand_spots(dock, c.x0, c.yc) end
   c.render = rendering.draw_sprite({
     sprite = look_sprite(name, c.look), target = { x = c.xs, y = c.y0 }, surface = surface,
     render_layer = ROCK_LAYER, tint = { 0, 0, 0, 0 },
@@ -1320,7 +1536,7 @@ local CATCH_SOUNDS = { "extend", "grab", "retract" }
 local function catch_sounds(surface, c, tick)
   local n = c.sounds or 0
   if n >= #CATCH_SOUNDS then return end
-  local at = ({ math.max(0, c.ta - CA.reach), c.ta + CA.close, c.ta + CA.close + CA.retract_sound })[n + 1]
+  local at = ({ arms_at(c), c.ta + CA.close, c.ta + CA.close + CA.retract_sound })[n + 1]
   if tick - c.start < at then return end
   c.sounds = n + 1
   surface.play_sound({ path = S.GRAPPLER_SOUND .. CATCH_SOUNDS[n + 1], position = c.center })
@@ -1335,10 +1551,11 @@ function SL.animate(tick)
     local surface = game.surfaces[si]
     for i = #list, 1, -1 do
       local c = list[i]
-      -- (no longer caught by its dock before its arms shoot out: let loose; /iosys-catch's always)
+      -- (no longer caught by its dock before its harpoons are shot (none: before its arms shoot out):
+      -- let loose; once shot it is caught to the end; /iosys-catch's always)
       local dock = c.dock
       if not c.lost and not c.forced and dock and (tick - c.start) % CA.check == 0
-        and tick - c.start < c.ta - CA.reach and not still_wanted(dock, c) then
+        and tick - c.start < arms_at(c) and not still_wanted(dock, c) then
         SL.let_loose(c, tick)
         if surface then SL.paint(si) end
       end
@@ -1355,8 +1572,8 @@ function SL.animate(tick)
         if dock then dock.catch = nil end
         local force = game.forces[c.force]
         if dock and force and not dock.held then hold(surface, dock, c.asteroid, force, c.render, c.look) else kill(c.render) end
-      elseif c.dock and tick - c.start >= c.ta - CA.reach then
-        -- (its arms move only from when they shoot out: still while it comes from afar)
+      elseif c.dock and tick - c.start >= arms_at(c) then
+        -- (its arms move only from when its harpoons are shot: still while it comes from afar)
         moving[#moving + 1] = c.dock
       end
     end

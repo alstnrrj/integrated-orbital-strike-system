@@ -715,7 +715,20 @@ S.SLINGER = {
     -- loose_fade; under the floor tiles. check: every this many ticks one coming in looks whether its
     -- dock still catches it.
     loose_ticks = 300, loose_far = 40, loose_fade = 60, check = 15,
-    rise_to = 2, side_x = 0.45 },
+    rise_to = 2, side_x = 0.45,
+    -- The harpoons (user, 2026-12-07, tools/grappler_catch_gif.py harpoon + HARPOON_CURL=1): when it is fire
+    -- tiles above the dock's middle (at once when it starts nearer) the arms come out over arm ticks to
+    -- their hands' places, curling toward it, and shoot; the harpoons fly fly ticks; then it is reeled
+    -- in: over ramp ticks up to fast times its speed, slowing over ramp again to its own speed as it
+    -- is caught (less fast where there is less room; none at all -- straight in as before -- where
+    -- there is no room). A hand's place: hand of the way from the dock's middle to where it is caught
+    -- (hand_back for a grappler facing that way), spread of the grappler's place across that way to
+    -- the side, gap tiles or more between hands, inset tiles inside the dock's square. The arm: a
+    -- curve out of its front by up to curl tiles (half its length at most), bending to its hand.
+    -- The line: two stretched pictures (wide dark, thin light; tiles wide), its tip a picture.
+    harpoon = { fire = 32, arm = 60, fly = 30, ramp = 60, fast = 3, hand = 0.7, hand_back = 0.45, spread = 0.5,
+      gap = 1.8, inset = 0.3, curl = 2.5,
+      line = { { width = 0.2, color = { 70 / 255, 72 / 255, 80 / 255 } }, { width = 0.07, color = { 150 / 255, 152 / 255, 165 / 255 } } } } },
   -- Letting go (5단계 5, tools/grappler_drop_gif.py): the hands open over open; then it sinks over sink,
   -- faster and faster, to small of its size and dark of its brightness, fading over its last part
   -- (from fade), starting to turn (spin: turns a second, a second); the arms fold back from
@@ -728,6 +741,8 @@ S.GRAPPLER_LOWER = "iosys-grappler-"              -- + "bottom-" / "middle-" + d
 S.GRAPPLER_WORK = "iosys-grappler-work-"          -- + direction name: its works moving (catching, letting go)
 S.GRAPPLER_SOUND = "iosys-grappler-sound-"        -- + "extend" / "grab" / "retract" (catching)
 S.GRAPPLER_MARK = "iosys-grappler-mark"           -- the four corners round one coming in (a sprite)
+S.GRAPPLER_ROPE = "iosys-grappler-rope"           -- a harpoon's line: a white tile-sized square, stretched and tinted
+S.GRAPPLER_TIP = "iosys-grappler-harpoon-tip"     -- a harpoon's tip, pointing north
 S.GRAPPLER_ARM = "iosys-grappler-arm-"            -- + "hand" / "hand-top" (32 ways x 5 frames) / "link" (64 ways)
 S.ASTEROID_PIECE = "iosys-asteroid-piece-"         -- + material: a piece of the rock flying out where it lands
 S.ASTEROID_ROCK = "iosys-asteroid-rock-"            -- + kind .. "-" .. chunk (or "none"): a rock left

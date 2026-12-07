@@ -229,6 +229,15 @@ data:extend({ {
   scale = 0.5, blend_mode = "additive", draw_as_glow = true,
 } })
 
+-- A harpoon's line and tip (2026-12-07, user): the game's lines cannot be drawn under the floor (no
+-- layer to choose), so the line is the core's white square (10 px: a tile at this scale) stretched and
+-- tinted by scripts/slinger.lua; the tip a picture pointing north (tools/grappler_harpoon_tip.py, 64 px a tile).
+data:extend({
+  { type = "sprite", name = S.GRAPPLER_ROPE, filename = "__core__/graphics/white-square.png", width = 10, height = 10,
+    scale = 3.2 },
+  { type = "sprite", name = S.GRAPPLER_TIP, filename = G .. "harpoon-tip.png", width = 48, height = 48, scale = 0.5 },
+})
+
 data:extend({
   { type = "recipe-category", name = S.GRAPPLER_CATEGORY },
   -- keeps the grappler working: nothing in, nothing out
