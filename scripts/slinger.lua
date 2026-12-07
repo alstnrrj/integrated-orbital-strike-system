@@ -184,6 +184,11 @@ function SL.dock_caption(dock)
   return { "iosys-gui.slinger-dock", { "iosys-gui.slinger-size-" .. dock.size }, #dock.members,
     size_text(b[3] - b[1]), size_text(b[4] - b[2]) }
 end
+-- The line over the dock itself: no grapplers counted (user, 2026-12-07; the windows keep them).
+function SL.dock_mark_caption(dock)
+  local b = dock.box
+  return { "iosys-gui.slinger-dock-mark", { "iosys-gui.slinger-size-" .. dock.size }, size_text(b[3] - b[1]), size_text(b[4] - b[2]) }
+end
 
 -- The shared square of each dock drawn on the platform, with the largest size it holds (draft: so it
 -- can be seen whether the grapplers make one). floor: one made no dock by the floor inside it, in red.
@@ -195,7 +200,7 @@ local function mark_dock(surface, dock, floor)
       surface = surface, draw_on_ground = true,
     }),
     rendering.draw_text({
-      text = floor and { "iosys-gui.slinger-dock-floor" } or SL.dock_caption(dock),
+      text = floor and { "iosys-gui.slinger-dock-floor" } or SL.dock_mark_caption(dock),
       color = floor and { 1, 0.4, 0.3, 0.9 } or { 0.6, 0.9, 0.6, 0.8 }, scale = 1.2, alignment = "center", vertical_alignment = "middle",
       target = { x = dock.center.x, y = dock.box[2] + 0.8 }, surface = surface,
     }),
