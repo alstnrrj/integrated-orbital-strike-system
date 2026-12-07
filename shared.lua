@@ -734,8 +734,14 @@ S.SLINGER = {
     -- reel's piece (sound/harpoon-reel.ogg, 0.52 s) again every reel_every ticks until it is caught.
     harpoon = { fire = 32, arm = 60, fly = 30, ramp = 60, fast = 3, hand = 0.7, hand_back = 0.45, spread = 0.5,
       gap = 1.8, inset = 0.3, curl = 2.5, reel_every = 31,
-      -- (lighter since 2026-12-07: the dark one was all but lost on space, the line looked see-through; user)
-      line = { { width = 0.2, color = { 110 / 255, 113 / 255, 124 / 255 } }, { width = 0.07, color = { 200 / 255, 202 / 255, 212 / 255 } } } } },
+      -- fan: how far round the asteroid's edge (turns) a harpoon lands from the point toward its hand,
+      -- toward where that hand will hold it (the lines met in one point from afar; user, 2026-12-07)
+      fan = 70 / 360,
+      -- wave: the line while it flies, in parts pieces: a ripple height tiles high (less on a line
+      -- shorter than full tiles), waves of them along it, running out runs times, dying as it lands
+      wave = { parts = 8, height = 0.35, full = 6, waves = 1.5, runs = 3, lap = 0.05 },
+      -- (all but black, thinner; user, 2026-12-07: the lighter one of the same day was too white)
+      line = { { width = 0.13, color = { 22 / 255, 23 / 255, 28 / 255 } }, { width = 0.045, color = { 72 / 255, 74 / 255, 84 / 255 } } } } },
   -- Letting go (5단계 5, tools/grappler_drop_gif.py): the hands open over open; then it sinks over sink,
   -- faster and faster, to small of its size and dark of its brightness, fading over its last part
   -- (from fade), starting to turn (spin: turns a second, a second); the arms fold back from

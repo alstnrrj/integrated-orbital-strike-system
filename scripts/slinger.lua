@@ -1270,7 +1270,8 @@ end
 -- flying out over fly ticks once the arm is out; under the floor tiles as the asteroid (seen over
 -- space, hidden under the platform's floor); gone as it is caught (the harpoons are in it, under the
 -- hands) or let loose. Each a wide dark and a thin light stretched square and the tip's picture,
--- behind the asteroid. One is gone for good (c.reeled) once the asteroid's edge has come to its hand
+-- behind the asteroid. They land spread round its edge (SL.harpoon_way) and fly rippling
+-- (SL.rope_wave), straight once landed (user, 2026-12-07). One is gone for good (c.reeled) once the asteroid's edge has come to its hand
 -- (reeled all the way in: the edge toward a hand under the asteroid is behind it, the line would
 -- stand out of its other side; user's video, 2026-12-07).
 local function forget_ropes(c)
@@ -1278,6 +1279,25 @@ local function forget_ropes(c)
   c.ropes = nil
 end
 SL.forget_ropes = forget_ropes
+-- (pure, for the tests) Where a harpoon lands, as the way from the asteroid (dx, dy: to its hand now;
+-- gx, gy: to where that hand will hold it): toward the hand, turned toward the hold by fan at most.
+function SL.harpoon_way(dx, dy, gx, gy)
+  local d = (math.atan2(gx, -gy) - math.atan2(dx, -dy)) / (2 * math.pi)
+  d = (d + 0.5) % 1 - 0.5
+  if d > H.fan then d = H.fan elseif d < -H.fan then d = -H.fan end
+  local an = d * 2 * math.pi
+  local co, si = math.cos(an), math.sin(an)
+  return dx * co - dy * si, dx * si + dy * co
+end
+
+-- (pure, for the tests) How far to the side (tiles) a flying line stands at s of its length (0 its
+-- hand, 1 its tip), f of its flight done, len tiles long now: a ripple running out, dying as it lands.
+function SL.rope_wave(s, f, len)
+  local W = H.wave
+  return W.height * math.min(1, len / W.full) * math.sin(math.pi * s)
+    * math.sin(2 * math.pi * (W.waves * s - W.runs * f)) * (1 - f)
+end
+
 local function show_ropes(c, tick, x, y)
   local t = tick - c.start
   local dock = c.dock
@@ -1293,38 +1313,63 @@ local function show_ropes(c, tick, x, y)
   local ropes = c.ropes or {}
   c.ropes = ropes
   local seen = {}
+  local lines = #H.line
+  -- (in the air: parts pieces a line, r[i + lines * (k - 1)] its kth; landed: one, the others gone)
+  local parts = f < 1 and H.wave.parts or 1
   for _, e in ipairs(dock.members) do
     local unit = e.valid and e.unit_number
     if unit and c.hands[unit] and not (c.reeled and c.reeled[unit]) then
-      local _, _, hx, hy = SL.arm_pose(e, dock, tick)
+      local rx, ry, hx, hy = SL.arm_pose(e, dock, tick)
       local ex, ey = edge(hx, hy, x, y, c.size, shape, c.o0)
-      local cx, cy, rx, ry = hx - x, hy - y, ex - x, ey - y
-      if f >= 1 and cx * cx + cy * cy <= rx * rx + ry * ry then
+      local cx, cy, qx, qy = hx - x, hy - y, ex - x, ey - y
+      if f >= 1 and cx * cx + cy * cy <= qx * qx + qy * qy then
         c.reeled = c.reeled or {}
         c.reeled[unit] = true
       else
       seen[unit] = true
+      local wx, wy = SL.harpoon_way(cx, cy, rx - c.x0, ry - c.yc)
+      ex, ey = edge(x + wx, y + wy, x, y, c.size, shape, c.o0)
       local tx, ty = hx + (ex - hx) * f, hy + (ey - hy) * f
       local dx, dy = tx - hx, ty - hy
       local len = math.sqrt(dx * dx + dy * dy)
       local turn = (math.atan2(dx, -dy) / (2 * math.pi)) % 1
-      local mid, tip = { x = (hx + tx) / 2, y = (hy + ty) / 2 }, { x = tx, y = ty }
       local r = ropes[unit]
-      if r and r.tip and r.tip.valid then
-        for i = 1, #H.line do
-          local o = r[i]
-          if o and o.valid then o.target, o.y_scale, o.orientation = mid, len, turn end
-        end
-        r.tip.target, r.tip.orientation = tip, turn
-      else
-        r = {}
-        for i, l in ipairs(H.line) do
-          r[i] = rendering.draw_sprite({ sprite = S.GRAPPLER_ROPE, target = mid, surface = surface, render_layer = LOW_LAYER,
-            tint = l.color, x_scale = l.width, y_scale = len, orientation = turn })
-        end
-        r.tip = rendering.draw_sprite({ sprite = S.GRAPPLER_TIP, target = tip, surface = surface, render_layer = LOW_LAYER,
-          orientation = turn })
+      if not (r and r.tip and r.tip.valid) then
+        r = { tip = rendering.draw_sprite({ sprite = S.GRAPPLER_TIP, target = { x = tx, y = ty }, surface = surface,
+          render_layer = LOW_LAYER, orientation = turn }) }
         ropes[unit] = r
+      end
+      r.tip.target, r.tip.orientation = { x = tx, y = ty }, turn
+      local nx, ny = 0, 0
+      if len > 1e-6 then nx, ny = -dy / len, dx / len end
+      local ax, ay = hx, hy
+      for k = 1, parts do
+        local bx, by = tx, ty
+        if k < parts then
+          local s = k / parts
+          local side = SL.rope_wave(s, f, len)
+          bx, by = hx + dx * s + nx * side, hy + dy * s + ny * side
+        end
+        local px, py = bx - ax, by - ay
+        local l = math.sqrt(px * px + py * py)
+        local o = parts > 1 and l > 1e-6 and (math.atan2(px, -py) / (2 * math.pi)) % 1 or turn
+        local mid = { x = (ax + bx) / 2, y = (ay + by) / 2 }
+        if parts > 1 and l > 1e-6 then l = l + H.wave.lap end
+        for i, line in ipairs(H.line) do
+          local key = i + lines * (k - 1)
+          local obj = r[key]
+          if obj and obj.valid then
+            obj.target, obj.y_scale, obj.orientation = mid, l, o
+          else
+            r[key] = rendering.draw_sprite({ sprite = S.GRAPPLER_ROPE, target = mid, surface = surface, render_layer = LOW_LAYER,
+              tint = line.color, x_scale = line.width, y_scale = l, orientation = o })
+          end
+        end
+        ax, ay = bx, by
+      end
+      for key = lines * parts + 1, #r do
+        kill(r[key])
+        r[key] = nil
       end
       end
     end
