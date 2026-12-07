@@ -731,7 +731,8 @@ S.SLINGER = {
     -- reel's piece (sound/harpoon-reel.ogg, 0.52 s) again every reel_every ticks until it is caught.
     harpoon = { fire = 32, arm = 60, fly = 30, ramp = 60, fast = 3, hand = 0.7, hand_back = 0.45, spread = 0.5,
       gap = 1.8, inset = 0.3, curl = 2.5, reel_every = 31,
-      line = { { width = 0.2, color = { 70 / 255, 72 / 255, 80 / 255 } }, { width = 0.07, color = { 150 / 255, 152 / 255, 165 / 255 } } } } },
+      -- (lighter since 2026-12-07: the dark one was all but lost on space, the line looked see-through; user)
+      line = { { width = 0.2, color = { 110 / 255, 113 / 255, 124 / 255 } }, { width = 0.07, color = { 200 / 255, 202 / 255, 212 / 255 } } } } },
   -- Letting go (5단계 5, tools/grappler_drop_gif.py): the hands open over open; then it sinks over sink,
   -- faster and faster, to small of its size and dark of its brightness, fading over its last part
   -- (from fade), starting to turn (spin: turns a second, a second); the arms fold back from

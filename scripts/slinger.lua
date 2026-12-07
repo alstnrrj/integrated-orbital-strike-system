@@ -177,7 +177,16 @@ local function kill(obj) if obj and obj.valid then obj.destroy() end end
 -- (user, 2026-12-07): under the platform's floor, its sides and edge, the grapplers' hands and arms
 -- (on "background-transitions" it went over the edge's pieces lower down the screen; moved over the
 -- floor at the grab, a big one came up over it).
-local ROCK_LAYER = "zero"
+-- Under the platform's floor there are three layers, one each so that their order never depends on
+-- the order within a layer (move_to_back did not hold: some hands over, some under; user's pictures,
+-- 2026-12-07): the hand (the collector's "head": both its claws) and the harpoons' lines lowest, the
+-- asteroids over them, the arm's links and the hand's top (its middle rod only) over those.
+local LOW_LAYER = "zero"
+local ROCK_LAYER = "background-transitions"
+local TOP_LAYER = "under-tiles"
+-- The hand's frame on an asteroid (user, 2026-12-07): a little open, not shut -- its claws, under the
+-- asteroid, reach out past its edge that way (shut they are all but hidden).
+local GRIP = 2
 local function inside(p, b) return p.x >= b[1] and p.x <= b[3] and p.y >= b[2] and p.y <= b[4] end
 
 -- A dock's line: the largest size it holds, its shared square's width x height and its grapplers.
@@ -904,7 +913,7 @@ local function edge(rx, ry, x, y, size, shape, o)
   return x + dx / l * r, y + dy / l * r
 end
 
--- A grappler's arm now: its root, its hand and the hand's frame (0 closed, 1 gripping, 4 open); and
+-- A grappler's arm now: its root, its hand and the hand's frame (0 closed, GRIP holding, 4 open); and
 -- the way its hand points (turns) where that is not the way from its root (aiming its harpoon).
 -- At rest just out of its front; on the asteroid held; shooting out to one being caught and reeling it
 -- in; opening and folding back from one let go.
@@ -917,7 +926,7 @@ function SL.arm_pose(e, dock, tick)
   local h, c, d = dock.held, dock.catch, dock.drop
   if h then
     local hx, hy = edge(rx, ry, h.position.x, h.position.y, h.size, outline(h.asteroid, h.look), h.o)
-    return rx, ry, hx, hy, 1
+    return rx, ry, hx, hy, GRIP
   elseif c and not c.lost then
     local t = tick - c.start
     local spot = c.tf and c.hands and c.hands[e.unit_number]
@@ -945,11 +954,11 @@ function SL.arm_pose(e, dock, tick)
     end
     local x, y = catch_at(c, tick)
     local hx, hy = edge(rx, ry, x, y, c.size, outline(c.asteroid, c.look), c.o0)
-    return rx, ry, hx, hy, math.max(1, 4 - math.floor((t - c.ta) * 3 / CA.close))
+    return rx, ry, hx, hy, math.max(GRIP, 4 - math.floor((t - c.ta) * 3 / CA.close))
   elseif d then
     local t = tick - d.start
     local ex, ey = edge(rx, ry, d.position.x, d.position.y, d.size, outline(d.asteroid, d.look), d.o0)
-    if t < DR.open then return rx, ry, ex, ey, math.min(4, 1 + math.floor(t / DR.open * 3)) end
+    if t < DR.open then return rx, ry, ex, ey, math.min(4, GRIP + math.floor(t / DR.open * (4 - GRIP))) end
     local back = ease((t - DR.open - DR.retract[1]) / (DR.retract[2] - DR.retract[1]))
     return rx, ry, ex + (ix - ex) * back, ey + (iy - ey) * back, back < 1 and 4 or 0
   end
@@ -975,7 +984,7 @@ local function kill_arm(arm)
 end
 
 -- The arm drawn as it is now (moved only when it moved): all of it under the platform's floor -- its
--- links and its hand's lower part behind the asteroid, the hand's top (claws) over it (TOP_LAYER).
+-- hand under the asteroids (LOW_LAYER), its links and the hand's top over them (TOP_LAYER).
 -- Its links lie on a curve (user, 2026-12-07): out of its front by up to curl tiles (half its length at
 -- most), bending to its hand -- straight when the hand is straight ahead. SL.arm_curve (pure): the
 -- places and ways (of 64) of its links, as many as its length has steps.
@@ -1010,35 +1019,29 @@ function SL.arm_curve(rx, ry, hx, hy, fx, fy)
   return out
 end
 
--- The arm under the platform's floor (user, 2026-12-07; as its socket): its links and the hand's lower
--- part on the asteroids' layer, behind them (and behind the lines); the hand's top (its claws) a layer
--- up, over the asteroid and still under the floor.
-local TOP_LAYER = "background-transitions"
-local function to_back(o) if o.move_to_back then o.move_to_back() end end
+-- The arm under the platform's floor (user, 2026-12-07; as its socket), on the layers above.
 
 local function draw_arm(look, e, dock, tick)
   local rx, ry, hx, hy, frame, aim = SL.arm_pose(e, dock, tick)
   -- (the hand's way told in 256ths: one aiming, still, is not drawn again each tick)
   aim = aim and math.floor(aim * 256 + 0.5) / 256
   local arm = look.arm
-  if arm and not arm.low and arm.hand and arm.hand.valid and arm.top and arm.top.valid then
-    -- (one drawn before, over the floor: put under it, once)
-    arm.hand.render_layer, arm.top.render_layer = ROCK_LAYER, TOP_LAYER
-    to_back(arm.hand)
-    for _, l in pairs(arm.links or {}) do if l.valid then l.render_layer = ROCK_LAYER; to_back(l) end end
-    arm.low = true
+  if arm and arm.low ~= 2 and arm.hand and arm.hand.valid and arm.top and arm.top.valid then
+    -- (one drawn before on other layers: put on these, once)
+    arm.hand.render_layer, arm.top.render_layer = LOW_LAYER, TOP_LAYER
+    for _, l in pairs(arm.links or {}) do if l.valid then l.render_layer = TOP_LAYER end end
+    arm.low = 2
   end
   if arm and arm.hand and arm.hand.valid and look.hx == hx and look.hy == hy and look.frame == frame and look.aim == aim then return end
   if not (arm and arm.hand and arm.hand.valid and arm.top and arm.top.valid) then
     kill_arm(arm)
-    arm = { links = {}, low = true }
-    for _, part in ipairs({ { "hand", ROCK_LAYER }, { "top", TOP_LAYER } }) do
+    arm = { links = {}, low = 2 }
+    for _, part in ipairs({ { "hand", LOW_LAYER }, { "top", TOP_LAYER } }) do
       arm[part[1]] = rendering.draw_animation({
         animation = S.GRAPPLER_ARM .. (part[1] == "hand" and "hand" or "hand-top"), target = { x = hx, y = hy },
         surface = e.surface, render_layer = part[2], tint = A.color, animation_speed = 0, animation_offset = 0,
       })
     end
-    to_back(arm.hand)
     look.arm = arm
   end
   local dx, dy = hx - rx, hy - ry
@@ -1062,10 +1065,9 @@ local function draw_arm(look, e, dock, tick)
       l.target, l.animation_offset = pos, lw
     else
       links[i] = rendering.draw_animation({
-        animation = S.GRAPPLER_ARM .. "link", target = pos, surface = e.surface, render_layer = ROCK_LAYER,
+        animation = S.GRAPPLER_ARM .. "link", target = pos, surface = e.surface, render_layer = TOP_LAYER,
         tint = link_tint(i), animation_speed = 0, animation_offset = lw,
       })
-      to_back(links[i])
     end
   end
   for i = #links, n + 1, -1 do kill(links[i]); links[i] = nil end
@@ -1305,12 +1307,11 @@ local function show_ropes(c, tick, x, y)
       else
         r = {}
         for i, l in ipairs(H.line) do
-          r[i] = rendering.draw_sprite({ sprite = S.GRAPPLER_ROPE, target = mid, surface = surface, render_layer = ROCK_LAYER,
+          r[i] = rendering.draw_sprite({ sprite = S.GRAPPLER_ROPE, target = mid, surface = surface, render_layer = LOW_LAYER,
             tint = l.color, x_scale = l.width, y_scale = len, orientation = turn })
         end
-        r.tip = rendering.draw_sprite({ sprite = S.GRAPPLER_TIP, target = tip, surface = surface, render_layer = ROCK_LAYER,
+        r.tip = rendering.draw_sprite({ sprite = S.GRAPPLER_TIP, target = tip, surface = surface, render_layer = LOW_LAYER,
           orientation = turn })
-        for _, o in pairs(r) do to_back(o) end
         ropes[unit] = r
       end
       end
