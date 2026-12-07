@@ -878,10 +878,12 @@ function SL.forget_look(unit)
   st.looks[unit] = nil
 end
 
--- Its lower parts (the bottom hanging under the platform's edge, the arm's socket): over the platform's
--- sides, under its floor and the floor's edge reaching out past the tiles, as the collector's
--- (2026-12-07, user's pictures: "zero" was under the sides too, "under-tiles" over the floor's edge).
-local LOWER_LAYER = "background-transitions"
+-- Its lower parts (the bottom hanging under the platform's edge, the arm's socket): the collector's are
+-- drawn over the platform's sides and under its floor's edge reaching out past the tiles, a place no
+-- layer a script draws on has ("zero" and "background-transitions" are under the sides, "under-tiles"
+-- over that edge; user's pictures, 2026-12-07). By its direction (user): facing south, over the sides;
+-- east and west under them for now.
+local function lower_layer(dir) return dir == "south" and "under-tiles" or "background-transitions" end
 
 local function paint_one(e, state, dock, tick)
   local st = storage.slinger
@@ -894,24 +896,26 @@ local function paint_one(e, state, dock, tick)
   end
   local color = C.look.lamp[state]
   if not look then
-    look = { dir = dir, state = state, lower = {}, low = LOWER_LAYER }
+    local layer = lower_layer(dir)
+    look = { dir = dir, state = state, lower = {}, low = layer }
     look.lamp = rendering.draw_sprite({
       sprite = S.GRAPPLER_LAMP .. dir, target = e, surface = e.surface, tint = color,
       render_layer = "higher-object-under",
     })
     if dir ~= "north" then
       look.lower[1] = rendering.draw_sprite({ sprite = S.GRAPPLER_LOWER .. "bottom-" .. dir, target = e,
-        surface = e.surface, render_layer = LOWER_LAYER })
+        surface = e.surface, render_layer = layer })
       -- (the arm's socket with it, over the bottom: as the collector's, hidden where it reaches under the
       -- platform's floor; user, 2026-12-07)
       look.lower[2] = rendering.draw_sprite({ sprite = S.GRAPPLER_LOWER .. "middle-" .. dir, target = e,
-        surface = e.surface, render_layer = LOWER_LAYER })
+        surface = e.surface, render_layer = layer })
     end
     st.looks[e.unit_number] = look
-  elseif look.low ~= LOWER_LAYER then
-    -- (one drawn before: its lower parts put on the lowest layer now, once)
-    for _, r in pairs(look.lower or {}) do if r.valid then r.render_layer = LOWER_LAYER end end
-    look.low, look.socket = LOWER_LAYER, nil
+  elseif look.low ~= lower_layer(dir) then
+    -- (one drawn before: its lower parts put on its direction's layer now, once)
+    local layer = lower_layer(dir)
+    for _, r in pairs(look.lower or {}) do if r.valid then r.render_layer = layer end end
+    look.low, look.socket = layer, nil
   end
   if look.state ~= state then
     look.lamp.color = color
