@@ -126,13 +126,14 @@ data:extend({
 
 ------------------------------------------------------------------------------------------------
 -- Thunderstrike inductor core (graphics: Hurricane046, quantum-stabilizer, CC BY), scaled to 6x6
+-- (2026-12-07: 0.8 times as large and stretched 110 % up, tools/core_stretch.py 451 496, so it fits its 6x6)
 ------------------------------------------------------------------------------------------------
-local core_scale = 0.6
+local core_scale = 0.48
 local function core_layer(files, extra)
   local l = {
-    filenames = files, width = 410, height = 451, scale = core_scale,
+    filenames = files, width = 410, height = 496, scale = core_scale,
     frame_count = 100, line_length = 8, lines_per_file = 8, animation_speed = 0.5,
-    shift = { 0.05, -0.51 },
+    shift = { -0.05, -0.355 },
   }
   for k, v in pairs(extra or {}) do l[k] = v end
   return l
@@ -141,7 +142,7 @@ end
 -- The core's circuit connector, on the machinery at its lower right (the game's connector sprite).
 -- (A turret without directions takes a list with one connector.)
 local core_plug = { circuit_connector_definitions.create_single(universal_connector_template, {
-  variation = 0, main_offset = { 2.2, 2.2 }, shadow_offset = { 2.5, 2.5 }, show_shadow = true,
+  variation = 0, main_offset = { 1.8, 1.8 }, shadow_offset = { 2.0, 2.0 }, show_shadow = true,
 }) }
 
 -- An electric turret (since 2.2.0; before, an accumulator), so it has the induced lightning's ammo
@@ -160,7 +161,7 @@ do
   core_input = core_input * top
 end
 local core_shadow = { filename = G .. "entity/core-shadow.png", width = 900, height = 420, scale = core_scale, draw_as_shadow = true,
-  shift = { 0.83, 0.73 }, repeat_count = 100, animation_speed = 0.5 }
+  shift = { 0.66, 0.58 }, repeat_count = 100, animation_speed = 0.5 }
 data:extend({
   {
     type = "electric-turret",
@@ -174,8 +175,8 @@ data:extend({
     dying_explosion = "big-explosion",
     collision_box = { { -2.9, -2.9 }, { 2.9, 2.9 } },
     selection_box = { { -3, -3 }, { 3, 3 } },
-    -- the picture reaches about 1.8 tiles above the box: the window and tooltip previews show it all
-    drawing_box_vertical_extension = 1.8,
+    -- the picture reaches about 0.4 tiles above the box: the window and tooltip previews show it all
+    drawing_box_vertical_extension = 0.5,
     surface_conditions = space_only,
     -- (copy and paste: the game's own circuit settings and the mod's storm settings, scripts/paste.lua)
     allow_copy_paste = true,

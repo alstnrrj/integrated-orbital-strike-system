@@ -20,6 +20,7 @@ local CH = require("scripts.chelios")
 local SU = require("scripts.sun")
 local BM = require("scripts.beam")
 local BA = require("scripts.beam_auto")
+local SL = require("scripts.slinger")
 
 local GUI = {}
 local handlers = {}
@@ -1845,7 +1846,51 @@ local function under_cursor(player)
   if S.is_gazer(sel.name) then return storage.gazers and storage.gazers[sel.unit_number] end
   if S.is_condenser(sel.name) then return storage.condensers and storage.condensers[sel.unit_number] end
   if sel.name == S.CANNON then return storage.cannons and storage.cannons[sel.unit_number] end
+  if S.is_grappler(sel.name) and storage.slinger then return { entity = sel } end
   return nil
+end
+
+-- The asteroid slinger's panel, a grappler pointed at (user, 2026-12-07): its state, its dock, the
+-- asteroid held (or coming), and the sizes and kinds it catches. A test grappler's: its state and asteroid.
+local GRAPPLER_DOT = { green = "green", orange = "yellow", red = "red" }
+local function fill_grappler(frame, rec)
+  local e = rec.entity
+  local dock = SL.dock_of(e)
+  local key, color = SL.state_of(dock, game.tick)
+  label(frame, { "iosys-gui.info-status", { "", T.DOT[GRAPPLER_DOT[color]], " [color=255,230,192]",
+    { "iosys-gui.grappler-state-" .. key }, "[/color]" } })
+  local test = e.name == S.INF_GRAPPLER
+  if not test then
+    local where = dock and dock.box and SL.dock_caption(dock)
+      or { "", "[color=255,110,90]", { SL.floor_blocked(e) and "iosys-gui.grappler-dock-floor" or "iosys-gui.grappler-no-dock" }, "[/color]" }
+    label(frame, { "iosys-gui.grappler-info-dock", where })
+  end
+  local function named(name)
+    local p = prototypes.entity[name]
+    return { "", "[entity=" .. name .. "] ", p and p.localised_name or name }
+  end
+  local h, c = dock and dock.held, dock and dock.catch
+  local held = h and named(h.asteroid)
+    or c and not c.lost and { "iosys-gui.grappler-info-coming", named(c.asteroid) }
+    or { "iosys-gui.grappler-info-none" }
+  label(frame, { "iosys-gui.grappler-info-held", held })
+  if test then return end
+  local s = SL.setting(e.unit_number)
+  local can = SL.size_rank(dock and dock.size or SL.max_size(e.force))
+  local sizes = { "" }
+  for i, size in ipairs(S.SLINGER.sizes) do
+    if i <= can and s.sizes[size] then
+      if sizes[2] then sizes[#sizes + 1] = " · " end
+      sizes[#sizes + 1] = { "iosys-gui.slinger-size-" .. size }
+    end
+  end
+  label(frame, { "iosys-gui.grappler-info-sizes", sizes[2] and sizes or { "iosys-gui.grappler-info-none" } })
+  local kinds = ""
+  for _, k in ipairs(s.kinds) do
+    local rep = SL.kind_rep(k)
+    if rep then kinds = kinds .. "[entity=" .. rep .. "]" end
+  end
+  label(frame, { "iosys-gui.grappler-info-kinds", kinds ~= "" and kinds or { "iosys-gui.grappler-info-all" } })
 end
 
 -- The photon condenser's panel: its state, its photons, the leaves gathering and the light they
@@ -2069,7 +2114,8 @@ function GUI.update_core_info(player)
       type = "frame", name = "iosys_core_info", direction = "vertical", style = mod_gui.frame_style,
       caption = { "", "[img=entity/" .. name .. "] ", { name == S.PREDICTOR and "iosys-gui.predictor-info-title"
         or S.is_gazer(name) and "iosys-gui.gazer-info-title" or S.is_condenser(name) and "iosys-gui.condenser-info-title"
-        or name == S.CANNON and "iosys-gui.cannon-info-title" or "iosys-gui.info-title" } },
+        or name == S.CANNON and "iosys-gui.cannon-info-title" or name == S.INF_GRAPPLER and "iosys-gui.grappler-info-test-title"
+        or name == S.GRAPPLER and "iosys-gui.grappler-info-title" or "iosys-gui.info-title" } },
       tags = { name = name },
     })
     frame.style.padding = 6
@@ -2078,6 +2124,7 @@ function GUI.update_core_info(player)
   if S.is_gazer(name) then fill_gazer(frame, rec)
   elseif S.is_condenser(name) then fill_condenser(frame, rec)
   elseif name == S.CANNON then fill_cannon(frame, rec)
+  elseif S.is_grappler(name) then fill_grappler(frame, rec)
   else fill_core(frame, rec) end
 end
 

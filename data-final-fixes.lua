@@ -172,6 +172,9 @@ end
 for _, group in ipairs({
   { "assembling-machine", { S.CONDENSER, S.INF_CONDENSER } },
   { "electric-turret", { S.CORE, S.INF_CORE } },
+  -- (grapplers: the game's paste and its sound even with no wire; the test one only onto itself)
+  { "assembling-machine", { S.GRAPPLER } },
+  { "assembling-machine", { S.INF_GRAPPLER } },
 }) do
   local kind, names = group[1], {}
   for _, n in ipairs(group[2]) do if data.raw[kind] and data.raw[kind][n] then names[#names + 1] = n end end

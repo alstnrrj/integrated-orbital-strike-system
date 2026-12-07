@@ -2,6 +2,7 @@
 Version: 2.3.0
 Date: 2026-12-06
   Changes:
+    - Resized the thunderstrike inductor core graphics to fit its 6×6 area.
     - C.H.E.L.I.O.S. area strikes no longer evaporate resources. Use selective strike or the held beam instead.
 ---------------------------------------------------------------------------------------------------
 Version: 2.2.2

@@ -191,21 +191,26 @@ function SL.dock_mark_caption(dock)
 end
 
 -- The shared square of each dock drawn on the platform, with the largest size it holds (draft: so it
--- can be seen whether the grapplers make one). floor: one made no dock by the floor inside it, in red.
-local function mark_dock(surface, dock, floor)
-  dock.marks = {
+-- can be seen whether the grapplers make one). floor: one made no dock by the floor inside it, in red
+-- (always seen); the others only in Alt mode (user, 2026-12-07). player: drawn for that player only,
+-- seen always (a grappler of it pointed at with Alt mode off; SL.reach_view).
+local function dock_marks(surface, dock, floor, player)
+  local alt = not floor and not player
+  return {
     rendering.draw_rectangle({
       color = floor and { 0.5, 0.1, 0.08, 0.4 } or { 0.15, 0.45, 0.2, 0.25 }, width = 2, filled = false,
       left_top = { dock.box[1], dock.box[2] }, right_bottom = { dock.box[3], dock.box[4] },
-      surface = surface, draw_on_ground = true,
+      surface = surface, draw_on_ground = true, only_in_alt_mode = alt, players = player and { player } or nil,
     }),
     rendering.draw_text({
       text = floor and { "iosys-gui.slinger-dock-floor" } or SL.dock_mark_caption(dock),
       color = floor and { 1, 0.4, 0.3, 0.9 } or { 0.6, 0.9, 0.6, 0.8 }, scale = 1.2, alignment = "center", vertical_alignment = "middle",
       target = { x = dock.center.x, y = dock.box[2] + 0.8 }, surface = surface,
+      only_in_alt_mode = alt, players = player and { player } or nil,
     }),
   }
 end
+local function mark_dock(surface, dock, floor) dock.marks = dock_marks(surface, dock, floor) end
 
 -- The largest size the force's docks hold: the huge ones once researched.
 function SL.max_size(force)
@@ -286,7 +291,7 @@ function SL.refresh(surface, gone)
   for _, d in ipairs(st.drops[si] or {}) do
     d.dock = nil
     for _, dock in ipairs(docks) do
-      if not dock.drop and inside(d.position, dock.box) then dock.drop, d.dock = d, dock; break end
+      if not d.free and not dock.drop and inside(d.position, dock.box) then dock.drop, d.dock = d, dock; break end
     end
   end
   -- the test grapplers: each a dock by itself, after the others
@@ -711,6 +716,49 @@ local function lamp_state(dock, tick)
   return "off"
 end
 
+-- Whether a dock is set to catch any size it holds.
+local function any_size(dock)
+  local s, can = SL.dock_setting(dock), size_rank(dock.size)
+  for i, size in ipairs(C.sizes) do if i <= can and s.sizes[size] then return true end end
+  return false
+end
+
+-- A grappler's state, for its panel and the game's own window (user, 2026-12-07): its key and colour
+-- (green, orange, red). Green: waiting, an asteroid coming; orange: holding one, letting one go; red:
+-- off (no power, no size set, a dock's wires) or no dock.
+local STATE_COLOR = { ready = "green", coming = "green", holding = "orange", letting = "orange",
+  ["no-power"] = "red", ["no-size"] = "red", wires = "red", ["no-dock"] = "red" }
+SL.STATE_COLOR = STATE_COLOR
+function SL.state_of(dock, tick)
+  if not dock then return "no-dock", "red" end
+  local function out(k) return k, STATE_COLOR[k] end
+  local c, d = dock.catch, dock.drop
+  if dock.held then return out("holding") end
+  if d and tick - d.start < DR.open + DR.retract[2] then return out("letting") end
+  if c and not c.lost and tick - c.start >= c.ta then return out("holding") end
+  if dock.test then return out("ready") end
+  if not powered(dock) then return out("no-power") end
+  if not SL.catching(dock) then return out("wires") end
+  if not any_size(dock) then return out("no-size") end
+  if c and not c.lost then return out("coming") end
+  return out("ready")
+end
+
+-- Its line in the game's own window (custom_status), set when it changes. Stopped by its own wires: the
+-- game's own line.
+local DIODE = { green = "green", orange = "yellow", red = "red" }
+local function set_status(e, look, dock, tick)
+  local key, color = SL.state_of(dock, tick)
+  local own = key == "wires" and e.status == defines.entity_status.disabled_by_control_behavior
+  local mark = own and "own" or key
+  if look.status == mark then return end
+  look.status = mark
+  local diodes = defines.entity_status_diode
+  e.custom_status = not own and diodes and {
+    diode = diodes[DIODE[color]], label = { "iosys-gui.grappler-state-" .. key },
+  } or nil
+end
+
 local function ease(s)
   if s <= 0 then return 0 elseif s >= 1 then return 1 end
   return s * s * (3 - 2 * s)
@@ -928,6 +976,7 @@ local function paint_one(e, state, dock, tick)
     look.lamp.color = color
     look.state = state
   end
+  set_status(e, look, dock, tick)
   -- its works moving while its dock catches, or lets go until its arms are back (2026-12-07, user):
   -- over its still body, under its lamp
   local c, d = dock and dock.catch, dock and dock.drop
@@ -1139,10 +1188,21 @@ SL.start_catch = start_catch
 
 -- The asteroid let go drawn where it is now: still while the hands open, then sinking (smaller,
 -- darker, faster and faster), fading at the end, starting to turn.
+local DRIFT_ACCEL = 2 * CA.loose_far / (CA.loose_ticks * CA.loose_ticks)
 local function show_drop(d, tick)
   local r = d.render
   local t = tick - d.start
   if not (r and r.valid) or t < DR.open then return end
+  if d.drift then
+    -- thrown away: drifting off down the screen as one let loose, faster and faster, under the floor;
+    -- fading at the end (user, 2026-12-07)
+    local u = t - DR.open
+    r.target = { x = d.position.x, y = d.position.y + DRIFT_ACCEL * u * u / 2 }
+    local a = math.max(0, math.min(1, (CA.loose_ticks - u) / CA.loose_fade))
+    r.color = { a, a, a, a }
+    if r.render_layer ~= COMING_LAYER then r.render_layer = COMING_LAYER end
+    return
+  end
   local u = math.min(1, (t - DR.open) / DR.sink)
   local fall = u * u
   local k = 1 - (1 - DR.small) * fall
@@ -1154,13 +1214,14 @@ local function show_drop(d, tick)
   r.orientation = (d.o0 + DR.spin * sec * sec / 2) % 1
 end
 
--- An asteroid held let go (fired): its lines gone, it sinks away, the arms fold back.
-local function start_drop(si, dock, h, tick)
+-- An asteroid held let go (fired): its lines gone, it sinks away, the arms fold back. drift: thrown away
+-- (it drifts off instead).
+local function start_drop(si, dock, h, tick, drift)
   for _, t in pairs(h.texts or {}) do kill(t) end
   h.texts = nil
   local r = h.render
   local d = { position = h.position, asteroid = h.asteroid, look = h.look, size = h.size, start = tick, render = r,
-    o0 = r and r.valid and r.orientation or 0, dock = dock }
+    o0 = r and r.valid and r.orientation or 0, dock = dock, drift = drift or nil }
   dock.drop = d
   local st = storage.slinger
   st.drops[si] = st.drops[si] or {}
@@ -1181,7 +1242,7 @@ function SL.discard(entity)
   local mine = st.held[si] or {}
   for i = #mine, 1, -1 do if mine[i] == h then table.remove(mine, i) end end
   if not mine[1] then st.held[si] = nil end
-  start_drop(si, dock, h, game.tick)
+  start_drop(si, dock, h, game.tick, true)
   SL.paint(si)
   if SL.on_changed then SL.on_changed(si) end
   return true
@@ -1250,7 +1311,14 @@ function SL.animate(tick)
         game.surfaces[si].play_sound({ path = S.GRAPPLER_SOUND .. "retract", position = d.position })
       end
       local dock = d.dock
-      if tick - d.start >= DR.open + math.max(DR.sink, DR.retract[2]) or not game.surfaces[si] then
+      -- (one drifting off: its dock free once its arms are back)
+      if d.drift and dock and tick - d.start >= DR.open + DR.retract[2] then
+        if dock.drop == d then dock.drop = nil end
+        d.dock, d.free, dock = nil, true, nil
+        if game.surfaces[si] then SL.paint(si) end
+      end
+      local last = d.drift and CA.loose_ticks or DR.sink
+      if tick - d.start >= DR.open + math.max(last, DR.retract[2]) or not game.surfaces[si] then
         kill(d.render)
         table.remove(list, i)
         if dock and dock.drop == d then dock.drop = nil end
@@ -1722,6 +1790,12 @@ local function draw_view(player, list)
     end
   end
   local renders = {}
+  -- one grappler pointed at, Alt mode off: its dock's square for this player (its marks show in Alt mode)
+  local one = list[2] == nil and player.selected == list[1] and list[1]
+  local dock = one and not player.game_view_settings.show_entity_info and SL.dock_of(one)
+  if dock and dock.box and not dock.test then
+    for _, m in ipairs(dock_marks(surface, dock, false, player)) do renders[#renders + 1] = m end
+  end
   for _, r in ipairs(SL.tile_rects(tiles)) do
     renders[#renders + 1] = rendering.draw_rectangle({
       color = C.reach_color, filled = true, left_top = { r[1], r[2] }, right_bottom = { r[3], r[4] },
