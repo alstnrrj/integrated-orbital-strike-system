@@ -819,13 +819,17 @@ local LOOSE_ACCEL = 2 * (CA.loose_far - CA.speed * CA.loose_ticks) / (CA.loose_t
 -- as fast as reaches the middle without passing it, then settling), its turning stopping.
 -- Its angle as it comes (turns): swaying slowly either way within its tilt (S.SLINGER.catch.sway ticks
 -- a swing there and back), at c.o0 when caught (t = c.ta) for the arms to take it there (user, 2026-12-07).
+-- With harpoons: at c.o0 as they hit (c.th) and still from then on, held by their lines (user,
+-- 2026-12-07: the lines' ends were read at c.o0 while its picture swayed, up to a tile off it).
 function SL.sway(c, t)
   local T, P = CA.tilt or 0, CA.sway
-  if T <= 0 or not P then return c.o0 end
   local o0 = c.o0 > 0.5 and c.o0 - 1 or c.o0
+  if T <= 0 or not P then return o0 end
+  local stop = c.th or c.ta
+  if c.th and t >= stop then return o0 end
   local a = math.asin(math.max(-1, math.min(1, o0 / T)))
   if c.sway_back then a = math.pi - a end
-  return T * math.sin(a + 2 * math.pi * (t - c.ta) / P)
+  return T * math.sin(a + 2 * math.pi * (t - stop) / P)
 end
 local sway = SL.sway
 
@@ -899,11 +903,14 @@ local catch_at = SL.catch_at
 
 -- (pure, for the tests) How far an outline (n ways, 1 north, clockwise) reaches toward (dx, dy).
 -- o: the picture's orientation (turns, clockwise): its outline turned as far.
-function SL.outline_at(e, dx, dy, o)
+-- near: the nearer of the two ways it lies between instead of the line joining them (a harpoon's:
+-- beside a spike that line runs over nothing).
+function SL.outline_at(e, dx, dy, o, near)
   local n = #e
   local a = ((math.atan2(dx, -dy) / (2 * math.pi) - (o or 0)) * n) % n
   local i = math.floor(a)
   local f = a - i
+  if near then return math.min(e[i % n + 1], e[(i + 1) % n + 1]) end
   return e[i % n + 1] * (1 - f) + e[(i + 1) % n + 1] * f
 end
 
@@ -914,7 +921,7 @@ local function edge(rx, ry, x, y, size, shape, o, sink)
   local dx, dy = rx - x, ry - y
   local l = math.sqrt(dx * dx + dy * dy)
   if l < 1e-6 then return x, y end
-  local r = shape and SL.outline_at(shape, dx / l, dy / l, o) or A.radius[size] or A.radius.big
+  local r = shape and SL.outline_at(shape, dx / l, dy / l, o, sink and true) or A.radius[size] or A.radius.big
   -- (a harpoon: sink inside it, half its reach there at most; a hand: grip outside it)
   if sink then r = math.max(r - sink, r / 2) else r = r + A.grip end
   return x + dx / l * r, y + dy / l * r
@@ -1301,7 +1308,8 @@ function SL.rope_wave(s, f, len)
     * math.sin(2 * math.pi * (W.waves * s - W.runs * f)) * (1 - f)
 end
 
-local function show_ropes(c, tick, x, y)
+local function show_ropes(c, tick, x, y, o)
+  o = o or c.o0
   local t = tick - c.start
   local dock = c.dock
   if c.lost or not (c.tf and c.hands and dock) or t >= c.ta then
@@ -1323,7 +1331,7 @@ local function show_ropes(c, tick, x, y)
     local unit = e.valid and e.unit_number
     if unit and c.hands[unit] and not (c.reeled and c.reeled[unit]) then
       local rx, ry, hx, hy = SL.arm_pose(e, dock, tick)
-      local ex, ey = edge(hx, hy, x, y, c.size, shape, c.o0)
+      local ex, ey = edge(hx, hy, x, y, c.size, shape, o)
       local cx, cy, qx, qy = hx - x, hy - y, ex - x, ey - y
       if f >= 1 and cx * cx + cy * cy <= qx * qx + qy * qy then
         c.reeled = c.reeled or {}
@@ -1331,7 +1339,7 @@ local function show_ropes(c, tick, x, y)
       else
       seen[unit] = true
       local wx, wy = SL.harpoon_way(cx, cy, rx - c.x0, ry - c.yc)
-      ex, ey = edge(x + wx, y + wy, x, y, c.size, shape, c.o0, H.sink)
+      ex, ey = edge(x + wx, y + wy, x, y, c.size, shape, o, H.sink)
       local tx, ty = hx + (ex - hx) * f, hy + (ey - hy) * f
       local dx, dy = tx - hx, ty - hy
       local len = math.sqrt(dx * dx + dy * dy)
@@ -1396,7 +1404,8 @@ local function show_catch(c, tick)
   local x, y, o = catch_at(c, tick)
   r.target = { x = x, y = y }
   r.orientation = o % 1
-  if c.tf or c.ropes then show_ropes(c, tick, x, y) end
+  -- (its lines' ends on its outline as its picture is turned now)
+  if c.tf or c.ropes then show_ropes(c, tick, x, y, o) end
   local t = tick - c.start
   local a
   if c.lost then
