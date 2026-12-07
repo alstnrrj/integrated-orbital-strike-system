@@ -1100,7 +1100,7 @@ local function open_sides(dock)
 end
 
 -- How far one coming in has faded in at y (its first fade_far tiles).
-local function faded_in(c, y) return math.max(0, math.min(1, (y - c.y0) / CA.fade_far)) end
+local function faded_in(c, y) return c.bright and 1 or math.max(0, math.min(1, (y - c.y0) / CA.fade_far)) end
 
 -- Its marks while it comes (the corners round it, the dotted line from its dock's middle): where it is,
 -- as bright as a (and gone once faded out after the grab).
@@ -1188,26 +1188,34 @@ end
 -- An asteroid coming to an empty dock: from far above its mouth at the speed the game's own come at,
 -- straight in if the dock is open at the top, else along its top wall (toward an open side), under the
 -- floor there and up out of it. Its marks with it.
-local function start_catch(surface, dock, name, force, tick, forced)
+-- Where a dock takes an asteroid of a size: x0, yc (anywhere across its mouth when open at the top).
+local function catch_point(dock, size)
+  local cx, cy = dock.center.x, dock.center.y
+  local top_open, left_open, right_open = open_sides(dock)
+  if top_open then
+    local room = math.max(0, dock.side / 2 - (A.radius[size] or A.radius.big) - CA.room)
+    return cx + (math.random() * 2 - 1) * room, cy - (dock.side / 2 + CA.contact)
+  end
+  return cx + (left_open and -1 or right_open and 1 or 0) * dock.side * CA.side_x, dock.box[2] + CA.rise_to
+end
+
+-- from: a broken piece's { x, y, x0, yc } -- coming from where it broke (straight, as bright as it was),
+-- not from far above.
+local function start_catch(surface, dock, name, force, tick, forced, from)
   local cx, cy = dock.center.x, dock.center.y
   local c = { center = { x = cx, y = cy }, asteroid = name, look = SL.pick_look(name), size = size_of(name),
     force = force.index, start = tick, o0 = SL.pick_tilt(), dock = dock, forced = forced, -- (not turning: its light is in its picture; tilted a little)
     sway_back = math.random() < 0.5, -- (which way it sways as it comes: SL.sway)
     mark_kind = kind_of(name), -- (its marks' colour, S.SLINGER.catch.mark_kind)
     v = SL.incoming_speed(surface.platform) }
-  local top_open, left_open, right_open = open_sides(dock)
-  local top = dock.box[2]
-  if top_open then
-    local room = math.max(0, dock.side / 2 - (A.radius[c.size] or A.radius.big) - CA.room)
-    c.x0 = cx + (math.random() * 2 - 1) * room
-    c.yc = cy - (dock.side / 2 + CA.contact)
+  if from then
+    c.x0, c.yc, c.xs, c.y0, c.bright = from.x0, from.yc, from.x, from.y, true
   else
-    c.x0 = cx + (left_open and -1 or right_open and 1 or 0) * dock.side * CA.side_x
-    c.yc = top + CA.rise_to
+    c.x0, c.yc = catch_point(dock, c.size)
+    c.xs = c.x0 + (math.random() * 2 - 1) * CA.spread
+    c.y0 = dock.box[2] - CA.far
   end
-  c.xs = c.x0 + (math.random() * 2 - 1) * CA.spread
   c.mx, c.my = cx, cy
-  c.y0 = top - CA.far
   c.ta = (c.yc - c.y0) / c.v
   c.render = rendering.draw_sprite({
     sprite = look_sprite(name, c.look), target = { x = c.xs, y = c.y0 }, surface = surface,
@@ -1385,6 +1393,79 @@ end
 
 -- Every S.SLINGER.roll_ticks: each empty dock with power, catching, rolls for an asteroid of the
 -- sizes it holds and is set to catch, of the kinds it is set to.
+-- A broken piece (S.SLINGER.piece, user 2026-12-07): the empty docks it may come to (on, powered,
+-- set to take it, their mouth below it, within catch.far, piece.min_ticks away or more) roll for it,
+-- nearest first; the first to win takes it -- the piece is gone, its picture comes from there.
+local PIECE_CHANCE = C.chance_mult / C.roll_ticks * C.piece.share
+SL.PIECE_CHANCE = PIECE_CHANCE
+function SL.on_piece(e)
+  if not (e and e.valid) then return end
+  local st = storage.slinger
+  local docks = st and st.docks and st.docks[e.surface_index]
+  if not (docks and docks[1]) then return end
+  local name = e.name
+  local size = size_of(name)
+  local surface = e.surface
+  local platform = surface.platform
+  if not (size and platform and platform.valid) then return end
+  local v = SL.incoming_speed(platform)
+  local x, y = e.position.x, e.position.y
+  local kind = kind_of(name)
+  local near = {}
+  for _, dock in ipairs(docks) do
+    if not (dock.held or dock.catch or dock.drop or dock.test) and dock.box and powered(dock) and SL.catching(dock)
+      and SL.catches(size, size_rank(dock.size), SL.dock_setting(dock), kind) then
+      local x0, yc = catch_point(dock, size)
+      local dy = yc - y
+      if dy > 0 and dy <= CA.far and math.abs(x0 - x) <= CA.far and dy / v >= C.piece.min_ticks then
+        near[#near + 1] = { dock = dock, dy = dy, x0 = x0, yc = yc }
+      end
+    end
+  end
+  table.sort(near, function(a, b) return a.dy < b.dy end)
+  for _, n in ipairs(near) do
+    if math.random() < PIECE_CHANCE then
+      e.destroy()
+      start_catch(surface, n.dock, name, platform.force, game.tick, nil, { x = x, y = y, x0 = n.x0, yc = n.yc })
+      return n.dock
+    end
+  end
+end
+
+-- What each asteroid breaks into (of those a dock may hold), asked once.
+local pieces_cache
+local function pieces_of(name)
+  if pieces_cache == nil then
+    local m = prototypes.mod_data and prototypes.mod_data[S.SLINGER_PIECES]
+    pieces_cache = m and m.data or false
+  end
+  return pieces_cache and pieces_cache[name]
+end
+-- Whether none of the asteroids a dock is set to take can come where its platform is now (its panel's
+-- red line, user 2026-12-07): the game's there, and what they break into (and theirs).
+function SL.none_here(dock)
+  local one = dock and dock.members and dock.members[1]
+  local platform = one and one.valid and one.surface.platform
+  if not (platform and platform.valid) then return false end
+  local list, seen = {}, {}
+  for name, p in pairs(rates_at(platform)) do
+    if p > 0 then seen[name] = true; list[#list + 1] = name end
+  end
+  local i = 1
+  while list[i] do
+    for _, child in ipairs(pieces_of(list[i]) or {}) do
+      if not seen[child] then seen[child] = true; list[#list + 1] = child end
+    end
+    i = i + 1
+  end
+  local can, s = size_rank(dock.size), SL.dock_setting(dock)
+  for _, name in ipairs(list) do
+    local size = size_of(name)
+    if size and SL.catches(size, can, s, kind_of(name)) then return false end
+  end
+  return true
+end
+
 function SL.tick()
   local st = storage.slinger
   if not (st and next(st.docks)) then return end

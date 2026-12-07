@@ -535,6 +535,8 @@ S.HELD_SPRITE = "iosys-held-asteroid-"               -- + asteroid name: its pic
 -- The asteroid's looks (2026-12-07): mod-data, asteroid name -> { key of slinger_shapes.lua, ... }, its
 -- baked round pictures S.HELD_SPRITE .. name .. "-" .. i (prototypes/slinger_sprites.lua).
 S.SLINGER_LOOKS = "iosys-slinger-looks"
+-- (which asteroids each one breaks into, of those a dock may hold: prototypes/slinger_sprites.lua)
+S.SLINGER_PIECES = "iosys-slinger-pieces"
 -- The test grapplers, for the map editor only (2026-12-06): a dock by itself, always holding the
 -- asteroid chosen in its window (fired, it holds it again at once). scripts/slinger.lua "Test buildings";
 -- /iosys-catch has a dock catch one as from a roll.
@@ -568,6 +570,11 @@ S.SLINGER = {
   roll_ticks = 10 * 60,
   chance_mult = 15,
   max_chance = 0.5,
+  -- A broken piece (an asteroid made by another breaking, user 2026-12-07): each empty dock it may come
+  -- to rolls once, nearest first, at share of the share of the game's asteroids the rolls above take
+  -- (chance_mult / roll_ticks: 1 in 40 if the game's rates are a tick's; half that, as fewer of them
+  -- come right), if it is above the dock's mouth, within catch.far, and min_ticks from it or more.
+  piece = { share = 0.5, min_ticks = 2 * 60 },
   power = 300e3,                -- W, each grappler
   flight = 20 * 60,             -- ticks from firing to impact, every size
   fall_scale = { medium = 3, big = 5, huge = 7 }, -- the falling asteroid's picture, times its own size

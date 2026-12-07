@@ -280,6 +280,11 @@ if slinger_on then
   end)
 end
 
+-- an asteroid's broken piece, made by an effect the slinger asked to be told of (prototypes/slinger_sprites.lua)
+if slinger_on then
+  script.on_event(defines.events.on_trigger_created_entity, function(e) SL.on_piece(e.entity) end)
+end
+
 -- C.H.E.L.I.O.S.: solar panels (artificial leaves near the condenser) and storage tanks (photons scatter)
 local chelios_on = prototypes.entity[S.CONDENSER] ~= nil
 if chelios_on then

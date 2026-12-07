@@ -33,6 +33,9 @@ local function sprite(name, tex, filename)
   }
 end
 
+-- (an asteroid a dock may hold: one of its sizes)
+local function looks_sizes(a) return S.asteroid_size(radius_of(a.collision_box)) end
+
 local sprites = {}
 local looks = {} -- asteroid name -> { key, ... } (its baked looks, S.HELD_SPRITE .. name .. "-" .. i)
 for name, a in pairs(data.raw.asteroid or {}) do
@@ -61,3 +64,25 @@ for name, a in pairs(data.raw.asteroid or {}) do
 end
 if sprites[1] then data:extend(sprites) end
 if next(looks) then data:extend({ { type = "mod-data", name = S.SLINGER_LOOKS, data = looks } }) end
+
+-- Broken pieces (user, 2026-12-07): an asteroid breaking makes smaller ones (the game's: 3 of the next
+-- size down). Each of its effects making one a dock may hold is told to the script
+-- (trigger_created_entity: on_trigger_created_entity), for a dock to take one now and then; and which
+-- asteroids each one breaks into, for "none of the selected asteroids here" (mod-data S.SLINGER_PIECES).
+local pieces = {}
+local function each_effect(t, f)
+  if type(t) ~= "table" then return end
+  if t.type then return f(t) end
+  for _, one in pairs(t) do each_effect(one, f) end
+end
+for name, a in pairs(data.raw.asteroid or {}) do
+  each_effect(a.dying_trigger_effect, function(eff)
+    local child = eff.type == "create-entity" and eff.entity_name and data.raw.asteroid[eff.entity_name]
+    if child and looks_sizes(child) then
+      eff.trigger_created_entity = true
+      pieces[name] = pieces[name] or {}
+      table.insert(pieces[name], eff.entity_name)
+    end
+  end)
+end
+if next(pieces) then data:extend({ { type = "mod-data", name = S.SLINGER_PIECES, data = pieces } }) end

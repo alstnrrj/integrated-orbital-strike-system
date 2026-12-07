@@ -1891,6 +1891,10 @@ local function fill_grappler(frame, rec)
     if rep then kinds = kinds .. "[entity=" .. rep .. "]" end
   end
   label(frame, { "iosys-gui.grappler-info-kinds", kinds ~= "" and kinds or { "iosys-gui.grappler-info-all" } })
+  -- (only when none of them can come here: user, 2026-12-07)
+  if dock and SL.none_here(dock) then
+    label(frame, { "", "[color=255,110,90]", { "iosys-gui.grappler-info-none-here" }, "[/color]" })
+  end
 end
 
 -- The photon condenser's panel: its state, its photons, the leaves gathering and the light they
