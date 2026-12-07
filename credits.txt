@@ -27,6 +27,10 @@ Sounds:
     https://pixabay.com/ko/sound-effects/%EC%98%81%ED%99%94-%EB%B0%8F-%ED%8A%B9%EC%88%98-%ED%9A%A8%EA%B3%BC-water-splash-199583/
   - sound/rod-impact.ogg, sound/rod-echo.ogg (impact rod blast and echo): distant explosion by singularitysmarauder from Pixabay (199372), split, cleaned and made louder for this mod
   - sound/rod-impact-accel.ogg (accelerated impact rod blast): sound/rod-impact.ogg above with a louder tail
+  - sound/harpoon-fire.ogg (asteroid grappler's harpoon shot): "072807_Heavy Machine Gun .50 caliber" by freesound_community from Pixabay, its first 1.5 s, faded out
+    https://pixabay.com/ko/sound-effects/%EC%98%81%ED%99%94-%EB%B0%8F-%ED%8A%B9%EC%88%98-%ED%9A%A8%EA%B3%BC-072807-heavy-machine-gun-50-caliber-39765/
+  - sound/harpoon-reel.ogg (asteroid grappler's harpoon reel): "Grappling Gun Soundeffect" by melbeebelbee from Pixabay, a quarter second of its reel, an octave lower
+    https://pixabay.com/ko/sound-effects/%EC%98%81%ED%99%94-%EB%B0%8F-%ED%8A%B9%EC%88%98-%ED%9A%A8%EA%B3%BC-grappling-gun-soundeffect-382148/
   Pixabay sounds are used under the Pixabay Content License.
   - sound/gazer-scan.ogg (L.U.M.E.N. scan): cut from Factorio's radar sound by Wube Software
   - sound/chelios-beam-impact.ogg (C.H.E.L.I.O.S. beam coming down): the first 1.2 s of Factorio's atomic bomb explosion sound by Wube Software, faded out

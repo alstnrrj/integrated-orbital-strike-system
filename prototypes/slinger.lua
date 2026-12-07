@@ -221,6 +221,19 @@ local function sound(name, file, volume)
 end
 data:extend({ sound("extend", "arm-extend", 0.7), sound("grab", "asteroid-deposit", 1),
   sound("retract", "arm-retract", 0.63) })
+-- The harpoons (user, 2026-12-07; for now): the shot (a heavy machine gun's, Pixabay), the hit (the game's
+-- bullet on stone), the reel (a piece of a grappling gun's, Pixabay, an octave lower; played again and
+-- again by scripts/slinger.lua while it is reeled in). credits.txt.
+local hits = {}
+for i = 1, 7 do hits[i] = { filename = "__base__/sound/bullets/bullet-impact-stone-" .. i .. ".ogg", volume = 1 } end
+local AGG = { max_count = 3, remove = true, count_already_playing = true }
+data:extend({
+  { type = "sound", name = S.GRAPPLER_SOUND .. "fire", filename = "__integrated-orbital-strike-system__/sound/harpoon-fire.ogg",
+    volume = 0.6, aggregation = AGG },
+  { type = "sound", name = S.GRAPPLER_SOUND .. "hit", variations = hits, aggregation = AGG },
+  { type = "sound", name = S.GRAPPLER_SOUND .. "reel", filename = "__integrated-orbital-strike-system__/sound/harpoon-reel.ogg",
+    volume = 0.3, aggregation = AGG },
+})
 
 -- The four corners round one coming in (2026-12-07, user; tools/grappler_tow_mark.py): white, glowing,
 -- 2 tiles a side at scale 1, tinted and sized by scripts/slinger.lua.

@@ -974,8 +974,8 @@ local function kill_arm(arm)
   for _, l in pairs(arm.links or {}) do kill(l) end
 end
 
--- The arm drawn as it is now (moved only when it moved): its hand under the bodies, the links and the
--- hand's top over the asteroid and under the bodies.
+-- The arm drawn as it is now (moved only when it moved): all of it under the platform's floor -- its
+-- links and its hand's lower part behind the asteroid, the hand's top (claws) over it (TOP_LAYER).
 -- Its links lie on a curve (user, 2026-12-07): out of its front by up to curl tiles (half its length at
 -- most), bending to its hand -- straight when the hand is straight ahead. SL.arm_curve (pure): the
 -- places and ways (of 64) of its links, as many as its length has steps.
@@ -1010,21 +1010,35 @@ function SL.arm_curve(rx, ry, hx, hy, fx, fy)
   return out
 end
 
+-- The arm under the platform's floor (user, 2026-12-07; as its socket): its links and the hand's lower
+-- part on the asteroids' layer, behind them (and behind the lines); the hand's top (its claws) a layer
+-- up, over the asteroid and still under the floor.
+local TOP_LAYER = "background-transitions"
+local function to_back(o) if o.move_to_back then o.move_to_back() end end
+
 local function draw_arm(look, e, dock, tick)
   local rx, ry, hx, hy, frame, aim = SL.arm_pose(e, dock, tick)
   -- (the hand's way told in 256ths: one aiming, still, is not drawn again each tick)
   aim = aim and math.floor(aim * 256 + 0.5) / 256
   local arm = look.arm
+  if arm and not arm.low and arm.hand and arm.hand.valid and arm.top and arm.top.valid then
+    -- (one drawn before, over the floor: put under it, once)
+    arm.hand.render_layer, arm.top.render_layer = ROCK_LAYER, TOP_LAYER
+    to_back(arm.hand)
+    for _, l in pairs(arm.links or {}) do if l.valid then l.render_layer = ROCK_LAYER; to_back(l) end end
+    arm.low = true
+  end
   if arm and arm.hand and arm.hand.valid and look.hx == hx and look.hy == hy and look.frame == frame and look.aim == aim then return end
   if not (arm and arm.hand and arm.hand.valid and arm.top and arm.top.valid) then
     kill_arm(arm)
-    arm = { links = {} }
-    for _, part in ipairs({ { "hand", "lower-object-above-shadow" }, { "top", "object-under" } }) do
+    arm = { links = {}, low = true }
+    for _, part in ipairs({ { "hand", ROCK_LAYER }, { "top", TOP_LAYER } }) do
       arm[part[1]] = rendering.draw_animation({
         animation = S.GRAPPLER_ARM .. (part[1] == "hand" and "hand" or "hand-top"), target = { x = hx, y = hy },
         surface = e.surface, render_layer = part[2], tint = A.color, animation_speed = 0, animation_offset = 0,
       })
     end
+    to_back(arm.hand)
     look.arm = arm
   end
   local dx, dy = hx - rx, hy - ry
@@ -1048,9 +1062,10 @@ local function draw_arm(look, e, dock, tick)
       l.target, l.animation_offset = pos, lw
     else
       links[i] = rendering.draw_animation({
-        animation = S.GRAPPLER_ARM .. "link", target = pos, surface = e.surface, render_layer = "object-under",
+        animation = S.GRAPPLER_ARM .. "link", target = pos, surface = e.surface, render_layer = ROCK_LAYER,
         tint = link_tint(i), animation_speed = 0, animation_offset = lw,
       })
+      to_back(links[i])
     end
   end
   for i = #links, n + 1, -1 do kill(links[i]); links[i] = nil end
@@ -1240,7 +1255,10 @@ end
 -- Its harpoons' lines while it comes (user, 2026-12-07): from each hand to its edge toward that hand,
 -- flying out over fly ticks once the arm is out; under the floor tiles as the asteroid (seen over
 -- space, hidden under the platform's floor); gone as it is caught (the harpoons are in it, under the
--- hands) or let loose. Each a wide dark and a thin light stretched square and the tip's picture.
+-- hands) or let loose. Each a wide dark and a thin light stretched square and the tip's picture,
+-- behind the asteroid. One is gone for good (c.reeled) once the asteroid's edge has come to its hand
+-- (reeled all the way in: the edge toward a hand under the asteroid is behind it, the line would
+-- stand out of its other side; user's video, 2026-12-07).
 local function forget_ropes(c)
   for _, r in pairs(c.ropes or {}) do for _, o in pairs(r) do kill(o) end end
   c.ropes = nil
@@ -1263,10 +1281,15 @@ local function show_ropes(c, tick, x, y)
   local seen = {}
   for _, e in ipairs(dock.members) do
     local unit = e.valid and e.unit_number
-    if unit and c.hands[unit] then
-      seen[unit] = true
+    if unit and c.hands[unit] and not (c.reeled and c.reeled[unit]) then
       local _, _, hx, hy = SL.arm_pose(e, dock, tick)
       local ex, ey = edge(hx, hy, x, y, c.size, shape, c.o0)
+      local cx, cy, rx, ry = hx - x, hy - y, ex - x, ey - y
+      if f >= 1 and cx * cx + cy * cy <= rx * rx + ry * ry then
+        c.reeled = c.reeled or {}
+        c.reeled[unit] = true
+      else
+      seen[unit] = true
       local tx, ty = hx + (ex - hx) * f, hy + (ey - hy) * f
       local dx, dy = tx - hx, ty - hy
       local len = math.sqrt(dx * dx + dy * dy)
@@ -1287,7 +1310,9 @@ local function show_ropes(c, tick, x, y)
         end
         r.tip = rendering.draw_sprite({ sprite = S.GRAPPLER_TIP, target = tip, surface = surface, render_layer = ROCK_LAYER,
           orientation = turn })
+        for _, o in pairs(r) do to_back(o) end
         ropes[unit] = r
+      end
       end
     end
   end
@@ -1532,14 +1557,33 @@ end
 
 -- The sounds of a catch, each once as it comes (S.SLINGER.catch): its arms shooting out, the grab,
 -- its arms coming back.
+-- With harpoons (c.tf) between the first two: the shot as they leave, the hit as they land; and from
+-- the hit until it is caught the reel's short piece, again every reel_every ticks (a sound played
+-- cannot be stopped: its last piece may run up to that long past the catch).
 local CATCH_SOUNDS = { "extend", "grab", "retract" }
+local HARPOON_SOUNDS = { "extend", "fire", "hit", "grab", "retract" }
+local function sound_at(c, name)
+  if name == "extend" then return arms_at(c) end
+  if name == "fire" then return c.tf + H.arm end
+  if name == "hit" then return c.th end
+  if name == "grab" then return c.ta + CA.close end
+  return c.ta + CA.close + CA.retract_sound
+end
 local function catch_sounds(surface, c, tick)
+  local t = tick - c.start
+  if c.tf then
+    local at = c.reel or c.th
+    if t >= at and t < c.ta then
+      c.reel = at + H.reel_every
+      surface.play_sound({ path = S.GRAPPLER_SOUND .. "reel", position = c.center })
+    end
+  end
+  local names = c.tf and HARPOON_SOUNDS or CATCH_SOUNDS
   local n = c.sounds or 0
-  if n >= #CATCH_SOUNDS then return end
-  local at = ({ arms_at(c), c.ta + CA.close, c.ta + CA.close + CA.retract_sound })[n + 1]
-  if tick - c.start < at then return end
+  if n >= #names then return end
+  if t < sound_at(c, names[n + 1]) then return end
   c.sounds = n + 1
-  surface.play_sound({ path = S.GRAPPLER_SOUND .. CATCH_SOUNDS[n + 1], position = c.center })
+  surface.play_sound({ path = S.GRAPPLER_SOUND .. names[n + 1], position = c.center })
 end
 SL.catch_sounds = catch_sounds
 

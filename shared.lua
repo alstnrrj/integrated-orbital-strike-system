@@ -697,7 +697,8 @@ S.SLINGER = {
   -- tilt: each one tilted at random by up to this much either way (turns) when it comes, kept until it
   -- is let go (user, 2026-12-07: its light, baked in, stays about right; 4 quarter turns are baked)
   catch = { speed = 1 / 60, platform_k = 0.035, platform_pow = 0.6, far = 72, fade_far = 16, contact = 1, spin = 0,
-    tilt = 20 / 360, sway = 8 * 60, -- (swaying within its tilt as it comes, a swing there and back in sway ticks)
+    tilt = 20 / 360, sway = 20 * 60, -- (swaying within its tilt as it comes, a swing there and back in sway ticks;
+    -- 8 s was too fast: user, 2026-12-07)
     reach = 48, close = 16, pull = 150, spin_stop = 48, spread = 8, room = 0.5,
     mark_color = { 0.43, 1, 0.59 }, mark_pad = 0.3, mark_seen = 1 - 2 * 12 / 128, mark_fade = 15,
     -- (user, 2026-12-07: at 60%, in the colour of its kind; another mod's kind in mark_color;
@@ -726,8 +727,10 @@ S.SLINGER = {
     -- the side, gap tiles or more between hands, inset tiles inside the dock's square. The arm: a
     -- curve out of its front by up to curl tiles (half its length at most), bending to its hand.
     -- The line: two stretched pictures (wide dark, thin light; tiles wide), its tip a picture.
+    -- Its sounds (user, 2026-12-07; for now): the shot as the harpoons leave, the hit as they land, the
+    -- reel's piece (sound/harpoon-reel.ogg, 0.52 s) again every reel_every ticks until it is caught.
     harpoon = { fire = 32, arm = 60, fly = 30, ramp = 60, fast = 3, hand = 0.7, hand_back = 0.45, spread = 0.5,
-      gap = 1.8, inset = 0.3, curl = 2.5,
+      gap = 1.8, inset = 0.3, curl = 2.5, reel_every = 31,
       line = { { width = 0.2, color = { 70 / 255, 72 / 255, 80 / 255 } }, { width = 0.07, color = { 150 / 255, 152 / 255, 165 / 255 } } } } },
   -- Letting go (5단계 5, tools/grappler_drop_gif.py): the hands open over open; then it sinks over sink,
   -- faster and faster, to small of its size and dark of its brightness, fading over its last part
@@ -739,7 +742,7 @@ S.SLINGER = {
 S.GRAPPLER_LAMP = "iosys-grappler-lamp-"          -- + direction name
 S.GRAPPLER_LOWER = "iosys-grappler-"              -- + "bottom-" / "middle-" + direction name (not north)
 S.GRAPPLER_WORK = "iosys-grappler-work-"          -- + direction name: its works moving (catching, letting go)
-S.GRAPPLER_SOUND = "iosys-grappler-sound-"        -- + "extend" / "grab" / "retract" (catching)
+S.GRAPPLER_SOUND = "iosys-grappler-sound-"        -- + "extend" / "grab" / "retract" (catching), "fire" / "hit" / "reel" (harpoons)
 S.GRAPPLER_MARK = "iosys-grappler-mark"           -- the four corners round one coming in (a sprite)
 S.GRAPPLER_ROPE = "iosys-grappler-rope"           -- a harpoon's line: a white tile-sized square, stretched and tinted
 S.GRAPPLER_TIP = "iosys-grappler-harpoon-tip"     -- a harpoon's tip, pointing north
