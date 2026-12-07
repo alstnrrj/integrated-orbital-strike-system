@@ -1053,6 +1053,29 @@ function SL.paint(si)
   end
 end
 
+-- Every second: each dock's state as it is now (no event says when a grappler's power or its dock's
+-- wires change; user 2026-12-07 "1초"), its grapplers repainted only where their lamp or line differs.
+function SL.watch(tick)
+  local st = storage.slinger
+  if not (st and st.docks) then return end
+  local looks = st.looks or {}
+  for _, docks in pairs(st.docks) do
+    for _, dock in ipairs(docks) do
+      local state = lamp_state(dock, tick)
+      local key = SL.state_of(dock, tick)
+      for _, e in ipairs(dock.members) do
+        if e.valid then
+          local look = looks[e.unit_number]
+          local own = key == "wires" and e.status == defines.entity_status.disabled_by_control_behavior
+          if not look or look.state ~= state or look.status ~= (own and "own" or key) then
+            paint_one(e, state, dock, tick)
+          end
+        end
+      end
+    end
+  end
+end
+
 ------------------------------------------------------------------------------------------------
 -- Catching and letting go (5단계 3, 5): drawn moving every tick while any is (SL.animate), only those.
 ------------------------------------------------------------------------------------------------

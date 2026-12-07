@@ -512,6 +512,8 @@ script.on_nth_tick(intervals, function(e)
     -- second suns (after the condensers): up or down, and the photons they take
     SU.update(S.CHELIOS.interval / 60)
     BM.cleanup()
+    -- the Asteroid Slinger's grapplers: their lamps and lines as their power and docks' wires are now
+    if slinger_on then SL.watch(e.tick) end
     -- thunderstorm induction: each core's share and payment, each planet's strength; open panels
     if thunder_on then
       ST.update(1)
