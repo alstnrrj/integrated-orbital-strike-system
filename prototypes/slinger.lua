@@ -246,7 +246,7 @@ data:extend({
     volume = 0.6, aggregation = AGG },
   { type = "sound", name = S.GRAPPLER_SOUND .. "hit", variations = hits, aggregation = AGG },
   { type = "sound", name = S.GRAPPLER_SOUND .. "reel", filename = "__integrated-orbital-strike-system__/sound/harpoon-reel.ogg",
-    volume = 0.3, aggregation = AGG },
+    volume = 0.15, aggregation = AGG },
 })
 
 -- The four corners round one coming in (2026-12-07, user; tools/grappler_tow_mark.py): white, glowing,

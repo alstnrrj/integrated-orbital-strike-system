@@ -909,11 +909,14 @@ end
 
 -- The point of an asteroid's edge (at x, y) toward an arm's root: on its outline in its look (it does
 -- not turn while held or caught), else on a circle of its size.
-local function edge(rx, ry, x, y, size, shape, o)
+-- sink: a harpoon's point instead, that far inside its edge.
+local function edge(rx, ry, x, y, size, shape, o, sink)
   local dx, dy = rx - x, ry - y
   local l = math.sqrt(dx * dx + dy * dy)
   if l < 1e-6 then return x, y end
-  local r = (shape and SL.outline_at(shape, dx / l, dy / l, o) or A.radius[size] or A.radius.big) + A.grip
+  local r = shape and SL.outline_at(shape, dx / l, dy / l, o) or A.radius[size] or A.radius.big
+  -- (a harpoon: sink inside it, half its reach there at most; a hand: grip outside it)
+  if sink then r = math.max(r - sink, r / 2) else r = r + A.grip end
   return x + dx / l * r, y + dy / l * r
 end
 
@@ -1328,7 +1331,7 @@ local function show_ropes(c, tick, x, y)
       else
       seen[unit] = true
       local wx, wy = SL.harpoon_way(cx, cy, rx - c.x0, ry - c.yc)
-      ex, ey = edge(x + wx, y + wy, x, y, c.size, shape, c.o0)
+      ex, ey = edge(x + wx, y + wy, x, y, c.size, shape, c.o0, H.sink)
       local tx, ty = hx + (ex - hx) * f, hy + (ey - hy) * f
       local dx, dy = tx - hx, ty - hy
       local len = math.sqrt(dx * dx + dy * dy)

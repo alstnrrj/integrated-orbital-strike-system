@@ -737,6 +737,9 @@ S.SLINGER = {
       -- fan: how far round the asteroid's edge (turns) a harpoon lands from the point toward its hand,
       -- toward where that hand will hold it (the lines met in one point from afar; user, 2026-12-07)
       fan = 70 / 360,
+      -- sink: how far (tiles) inside the asteroid's edge it lands (half its reach there at most): the tip
+      -- stood off it, in the air where its outline is hollow (user, 2026-12-07)
+      sink = 0.4,
       -- wave: the line while it flies, in parts pieces: a ripple height tiles high (less on a line
       -- shorter than full tiles), waves of them along it, running out runs times, dying as it lands
       wave = { parts = 8, height = 0.35, full = 6, waves = 1.5, runs = 3, lap = 0.05 },
