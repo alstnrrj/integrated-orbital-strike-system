@@ -668,6 +668,9 @@ S.SLINGER = {
   arm = {
     color = { 0.66, 0.62, 0.72 },
     root = 1.6, rest = 2.4, grip = 0.15, step = 0.35 * 4 / 3,
+    -- sort: how far (tiles) the arm's pictures are drawn from their targets, to order them among the
+    -- asteroids on one layer (scripts/slinger.lua draw_arm; prototypes/slinger.lua their shifted pictures)
+    sort = 16,
     radius = { medium = 1.6, big = 2.1, huge = 3.5 },
     gradient = { { 215, 212, 212 }, { 229, 227, 229 }, { 235, 235, 235 }, { 240, 240, 243 }, { 229, 245, 245 },
       { 253, 248, 253 }, { 201, 198, 203 }, { 204, 201, 202 }, { 216, 212, 218 }, { 223, 223, 224 }, { 227, 212, 235 },
@@ -747,7 +750,8 @@ S.GRAPPLER_SOUND = "iosys-grappler-sound-"        -- + "extend" / "grab" / "retr
 S.GRAPPLER_MARK = "iosys-grappler-mark"           -- the four corners round one coming in (a sprite)
 S.GRAPPLER_ROPE = "iosys-grappler-rope"           -- a harpoon's line: a white tile-sized square, stretched and tinted
 S.GRAPPLER_TIP = "iosys-grappler-harpoon-tip"     -- a harpoon's tip, pointing north
-S.GRAPPLER_ARM = "iosys-grappler-arm-"            -- + "hand" / "hand-top" (32 ways x 5 frames) / "link" (64 ways)
+S.GRAPPLER_ARM = "iosys-grappler-arm-"            -- + "hand" / "hand-top" (32 ways x 5 frames) / "link" (64 ways);
+                                                  -- shifted by arm.sort: "hand-" / "hand-top-" + d u l r, "link-u"
 S.ASTEROID_PIECE = "iosys-asteroid-piece-"         -- + material: a piece of the rock flying out where it lands
 S.ASTEROID_ROCK = "iosys-asteroid-rock-"            -- + kind .. "-" .. chunk (or "none"): a rock left
 -- The shots: the size held, dropped. Their impact is the tungsten rod's for now (its effects and

@@ -177,13 +177,17 @@ local function kill(obj) if obj and obj.valid then obj.destroy() end end
 -- (user, 2026-12-07): under the platform's floor, its sides and edge, the grapplers' hands and arms
 -- (on "background-transitions" it went over the edge's pieces lower down the screen; moved over the
 -- floor at the grab, a big one came up over it).
--- Under the platform's floor there are three layers, one each so that their order never depends on
--- the order within a layer (move_to_back did not hold: some hands over, some under; user's pictures,
--- 2026-12-07): the hand (the collector's "head": both its claws) and the harpoons' lines lowest, the
--- asteroids over them, the arm's links and the hand's top (its middle rod only) over those.
-local LOW_LAYER = "zero"
-local ROCK_LAYER = "background-transitions"
-local TOP_LAYER = "under-tiles"
+-- Everything of a catch is drawn on the lowest layer: under the platform's floor and under its edge
+-- (the next layer up, "background-transitions", is the edge's own: an asteroid there was drawn over it;
+-- user's video, 2026-12-07). Within a layer the game orders pictures by their targets, lower on the
+-- screen over higher -- not by when they were made, not by bring_to_front / move_to_back (seen in the
+-- game, tools/repro/zz-iosys-shot-layers) -- so the arm's pictures are drawn SORT tiles from their
+-- targets (shifted pictures, prototypes/slinger.lua): the hand (the collector's "head": both its claws)
+-- from a target above, always under the asteroids; its links and the hand's top (its middle rod) from
+-- targets below, always over them. The harpoons' lines and the asteroids themselves: by where they are.
+local ROCK_LAYER = "zero"
+local LOW_LAYER = ROCK_LAYER
+local SORT = S.SLINGER.arm.sort
 -- The hand's frame on an asteroid (user, 2026-12-07): a little open, not shut -- its claws, under the
 -- asteroid, reach out past its edge that way (shut they are all but hidden).
 local GRIP = 2
@@ -984,7 +988,7 @@ local function kill_arm(arm)
 end
 
 -- The arm drawn as it is now (moved only when it moved): all of it under the platform's floor -- its
--- hand under the asteroids (LOW_LAYER), its links and the hand's top over them (TOP_LAYER).
+-- hand under the asteroids, its links and the hand's top over them (by their targets, see ROCK_LAYER).
 -- Its links lie on a curve (user, 2026-12-07): out of its front by up to curl tiles (half its length at
 -- most), bending to its hand -- straight when the hand is straight ahead. SL.arm_curve (pure): the
 -- places and ways (of 64) of its links, as many as its length has steps.
@@ -1019,39 +1023,46 @@ function SL.arm_curve(rx, ry, hx, hy, fx, fy)
   return out
 end
 
--- The arm under the platform's floor (user, 2026-12-07; as its socket), on the layers above.
 
 local function draw_arm(look, e, dock, tick)
   local rx, ry, hx, hy, frame, aim = SL.arm_pose(e, dock, tick)
   -- (the hand's way told in 256ths: one aiming, still, is not drawn again each tick)
   aim = aim and math.floor(aim * 256 + 0.5) / 256
   local arm = look.arm
-  if arm and arm.low ~= 2 and arm.hand and arm.hand.valid and arm.top and arm.top.valid then
-    -- (one drawn before on other layers: put on these, once)
-    arm.hand.render_layer, arm.top.render_layer = LOW_LAYER, TOP_LAYER
-    for _, l in pairs(arm.links or {}) do if l.valid then l.render_layer = TOP_LAYER end end
-    arm.low = 2
-  end
+  -- (one drawn before another way: drawn anew)
+  if arm and arm.low ~= 3 then kill_arm(arm); arm = nil; look.arm = nil end
   if arm and arm.hand and arm.hand.valid and look.hx == hx and look.hy == hy and look.frame == frame and look.aim == aim then return end
-  if not (arm and arm.hand and arm.hand.valid and arm.top and arm.top.valid) then
-    kill_arm(arm)
-    arm = { links = {}, low = 2 }
-    for _, part in ipairs({ { "hand", LOW_LAYER }, { "top", TOP_LAYER } }) do
-      arm[part[1]] = rendering.draw_animation({
-        animation = S.GRAPPLER_ARM .. (part[1] == "hand" and "hand" or "hand-top"), target = { x = hx, y = hy },
-        surface = e.surface, render_layer = part[2], tint = A.color, animation_speed = 0, animation_offset = 0,
-      })
-    end
-    look.arm = arm
-  end
   local dx, dy = hx - rx, hy - ry
   -- (the collector's hand of way 0, its claws up, turned on the screen to point the way the arm
   -- does: its other ways stand the claws up whatever way the arm comes from; user, 2026-12-07)
   local hw = frame
   local turn = aim or (math.atan2(dx, -dy) / (2 * math.pi)) % 1
-  local at = { x = hx, y = hy }
-  arm.hand.target, arm.hand.animation_offset, arm.hand.orientation = at, hw, turn
-  arm.top.target, arm.top.animation_offset, arm.top.orientation = at, hw, turn
+  -- the hand's shifted picture that reaches furthest down the screen as it is turned (its target above
+  -- by wy: under the asteroids), its top's the opposite one (its target below: over them)
+  local an = turn * 2 * math.pi
+  local co, si = math.cos(an), math.sin(an)
+  local low, high, wx, wy
+  if math.abs(co) >= math.abs(si) then
+    if co >= 0 then low, high, wx, wy = "d", "u", -SORT * si, SORT * co else low, high, wx, wy = "u", "d", SORT * si, -SORT * co end
+  elseif si >= 0 then low, high, wx, wy = "r", "l", SORT * co, SORT * si
+  else low, high, wx, wy = "l", "r", -SORT * co, -SORT * si end
+  local under, over = { x = hx - wx, y = hy - wy }, { x = hx + wx, y = hy + wy }
+  if not (arm and arm.hand and arm.hand.valid and arm.top and arm.top.valid) then
+    kill_arm(arm)
+    arm = { links = {}, low = 3 }
+    arm.hand = rendering.draw_animation({ animation = S.GRAPPLER_ARM .. "hand-" .. low, target = under, surface = e.surface,
+      render_layer = ROCK_LAYER, tint = A.color, animation_speed = 0, animation_offset = 0 })
+    arm.top = rendering.draw_animation({ animation = S.GRAPPLER_ARM .. "hand-top-" .. high, target = over, surface = e.surface,
+      render_layer = ROCK_LAYER, tint = A.color, animation_speed = 0, animation_offset = 0 })
+    arm.way = low
+    look.arm = arm
+  elseif arm.way ~= low then
+    arm.hand.animation, arm.top.animation = S.GRAPPLER_ARM .. "hand-" .. low, S.GRAPPLER_ARM .. "hand-top-" .. high
+    arm.way = low
+  end
+  arm.at = { x = hx, y = hy } -- (where the hand is seen)
+  arm.hand.target, arm.hand.animation_offset, arm.hand.orientation = under, hw, turn
+  arm.top.target, arm.top.animation_offset, arm.top.orientation = over, hw, turn
   local f = FORWARD[e.direction] or FORWARD[defines.direction.north]
   local places = SL.arm_curve(rx, ry, hx, hy, f[1], f[2])
   local n = #places
@@ -1060,12 +1071,13 @@ local function draw_arm(look, e, dock, tick)
     local pos = places[i]
     local lw = pos.way
     pos.way = nil
+    pos.y = pos.y + SORT -- (its picture SORT up from its target: over the asteroids)
     local l = links[i]
     if l and l.valid then
       l.target, l.animation_offset = pos, lw
     else
       links[i] = rendering.draw_animation({
-        animation = S.GRAPPLER_ARM .. "link", target = pos, surface = e.surface, render_layer = TOP_LAYER,
+        animation = S.GRAPPLER_ARM .. "link-u", target = pos, surface = e.surface, render_layer = ROCK_LAYER,
         tint = link_tint(i), animation_speed = 0, animation_offset = lw,
       })
     end

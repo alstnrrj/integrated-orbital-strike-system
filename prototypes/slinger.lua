@@ -204,6 +204,20 @@ for _, a in ipairs({ { "hand", "head", 108, 84, -12, 160, 5 }, { "hand-top", "he
     type = "animation", name = S.GRAPPLER_ARM .. a[1], filename = COL .. a[2] .. ".png",
     width = a[3], height = a[4], shift = px(0, a[5]), scale = 0.5 * K, frame_count = a[6], line_length = a[7],
   }
+  -- The same pictures drawn arm.sort tiles from their targets (2026-12-07): pictures on one layer are
+  -- ordered by their targets, lower on the screen over higher (tools/repro/zz-iosys-shot-layers), so
+  -- one seen in its place with its target far above is under the asteroids, far below over them. The
+  -- shift turns with the picture, so the hand's have one each way (the script picks by how it is turned);
+  -- the link's is not turned: up only.
+  local D = S.SLINGER.arm.sort
+  for key, by in pairs(a[1] == "link" and { u = { 0, -D } } or { d = { 0, D }, u = { 0, -D }, l = { -D, 0 }, r = { D, 0 } }) do
+    local base = px(0, a[5])
+    looks[#looks + 1] = {
+      type = "animation", name = S.GRAPPLER_ARM .. a[1] .. "-" .. key, filename = COL .. a[2] .. ".png",
+      width = a[3], height = a[4], shift = { base[1] + by[1], base[2] + by[2] }, scale = 0.5 * K, frame_count = a[6],
+      line_length = a[7],
+    }
+  end
 end
 data:extend(looks)
 
