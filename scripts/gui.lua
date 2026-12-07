@@ -1853,17 +1853,58 @@ end
 -- The asteroid slinger's panel, a grappler pointed at (user, 2026-12-07): its state, its dock, the
 -- asteroid held (or coming), and the sizes and kinds it catches. A test grappler's: its state and asteroid.
 local GRAPPLER_DOT = { green = "green", orange = "yellow", red = "red" }
+-- The held asteroid's damage (user, 2026-12-07): its core and area damage by kind (the same kinds
+-- added together), their radii and what it pierces; no research bonus (S.rod_bonus).
+local function held_damage(box, h)
+  local shot = S.SLINGER_SHOTS[h.size]
+  local a = shot and S.strike_ammo({ ammo = shot, variant = SL.variant_of(h.asteroid) })
+  if not a then return end
+  local function parts_text(parts)
+    local out = { "" }
+    for i, part in ipairs(parts) do
+      if i > 1 then out[#out + 1] = " + " end
+      out[#out + 1] = { "iosys-gui.grappler-info-part", { "damage-type-name." .. part.type }, U.game_number(part.amount) }
+    end
+    return out
+  end
+  label(box, { "iosys-gui.grappler-info-core-damage", parts_text(S.rod_parts(a, 0, 1)), a.core_radius })
+  label(box, { "iosys-gui.grappler-info-area-damage", parts_text(S.rod_parts(a, a.core_radius + 1e-6, 1)), a.outer_radius })
+  label(box, { "iosys-gui.grappler-info-pierce", math.floor(a.pierce * 100 + 0.5) })
+end
+
+-- Two boxes (user, 2026-12-07): the slinger (its state, dock, what it catches) and the asteroid held.
 local function fill_grappler(frame, rec)
   local e = rec.entity
   local dock = SL.dock_of(e)
   local key, color = SL.state_of(dock, game.tick)
-  label(frame, { "iosys-gui.info-status", { "", T.DOT[GRAPPLER_DOT[color]], " [color=255,230,192]",
+  local own = section(frame, { "iosys-gui.grappler-info-box-slinger" })
+  label(own, { "iosys-gui.info-status", { "", T.DOT[GRAPPLER_DOT[color]], " [color=255,230,192]",
     { "iosys-gui.grappler-state-" .. key }, "[/color]" } })
   local test = e.name == S.INF_GRAPPLER
   if not test then
     local where = dock and dock.box and SL.dock_caption(dock)
       or { "", "[color=255,110,90]", { SL.floor_blocked(e) and "iosys-gui.grappler-dock-floor" or "iosys-gui.grappler-no-dock" }, "[/color]" }
-    label(frame, { "iosys-gui.grappler-info-dock", where })
+    label(own, { "iosys-gui.grappler-info-dock", where })
+    local s = SL.setting(e.unit_number)
+    local can = SL.size_rank(dock and dock.size or SL.max_size(e.force))
+    local sizes = { "" }
+    for i, size in ipairs(S.SLINGER.sizes) do
+      if i <= can and s.sizes[size] then
+        if sizes[2] then sizes[#sizes + 1] = " · " end
+        sizes[#sizes + 1] = { "iosys-gui.slinger-size-" .. size }
+      end
+    end
+    label(own, { "iosys-gui.grappler-info-sizes", sizes[2] and sizes or { "iosys-gui.grappler-info-none" } })
+    local kinds = ""
+    for _, k in ipairs(s.kinds) do
+      local rep = SL.kind_rep(k)
+      if rep then kinds = kinds .. "[entity=" .. rep .. "]" end
+    end
+    label(own, { "iosys-gui.grappler-info-kinds", kinds ~= "" and kinds or { "iosys-gui.grappler-info-all" } })
+    -- (only when none of them can come here: user, 2026-12-07)
+    if dock and SL.none_here(dock) then
+      label(own, { "", "[color=255,110,90]", { "iosys-gui.grappler-info-none-here" }, "[/color]" })
+    end
   end
   local function named(name)
     local p = prototypes.entity[name]
@@ -1873,28 +1914,9 @@ local function fill_grappler(frame, rec)
   local held = h and named(h.asteroid)
     or c and not c.lost and { "iosys-gui.grappler-info-coming", named(c.asteroid) }
     or { "iosys-gui.grappler-info-none" }
-  label(frame, { "iosys-gui.grappler-info-held", held })
-  if test then return end
-  local s = SL.setting(e.unit_number)
-  local can = SL.size_rank(dock and dock.size or SL.max_size(e.force))
-  local sizes = { "" }
-  for i, size in ipairs(S.SLINGER.sizes) do
-    if i <= can and s.sizes[size] then
-      if sizes[2] then sizes[#sizes + 1] = " · " end
-      sizes[#sizes + 1] = { "iosys-gui.slinger-size-" .. size }
-    end
-  end
-  label(frame, { "iosys-gui.grappler-info-sizes", sizes[2] and sizes or { "iosys-gui.grappler-info-none" } })
-  local kinds = ""
-  for _, k in ipairs(s.kinds) do
-    local rep = SL.kind_rep(k)
-    if rep then kinds = kinds .. "[entity=" .. rep .. "]" end
-  end
-  label(frame, { "iosys-gui.grappler-info-kinds", kinds ~= "" and kinds or { "iosys-gui.grappler-info-all" } })
-  -- (only when none of them can come here: user, 2026-12-07)
-  if dock and SL.none_here(dock) then
-    label(frame, { "", "[color=255,110,90]", { "iosys-gui.grappler-info-none-here" }, "[/color]" })
-  end
+  local box = section(frame, { "iosys-gui.grappler-info-box-held" })
+  label(box, { "iosys-gui.grappler-info-held", held })
+  if h then held_damage(box, h) end
 end
 
 -- The photon condenser's panel: its state, its photons, the leaves gathering and the light they

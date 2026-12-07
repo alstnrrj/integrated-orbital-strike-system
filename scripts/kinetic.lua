@@ -641,7 +641,7 @@ function K.impact(strike)
     for _, path in pairs(a.sound_echo or {}) do FX.queue_sound(surface, pos, path, now + 28, "new") end
   end
   -- quality, and the physical projectile damage research (half of the bullet bonus)
-  local mult = (strike.ammo_mult or 1) * (1 + force.get_ammo_damage_modifier(S.AMMO_CATEGORY_KINETIC))
+  local mult = (strike.ammo_mult or 1) * S.rod_bonus(a, force) -- (none for the Asteroid Slinger's)
   local core, outer = a.core_radius, a.outer_radius
   -- Core: core damage plus the area damage, now. Outside the core the area damage falls to a quarter
   -- at the edge, carried by the shockwave on land: what is there now is hit ring by ring as it goes
@@ -678,7 +678,7 @@ function K.impact(strike)
       D.add("waves", {
         impact_tick = now + K.ring_ticks(a, n),
         surface_index = strike.surface_index, force_index = strike.force_index, position = pos,
-        ammo = strike.ammo, mult = mult, list = list, player_index = strike.player_index,
+        ammo = strike.ammo, variant = strike.variant, mult = mult, list = list, player_index = strike.player_index,
         follow = strike.follow, from_unit = strike.from_unit, from_surface = strike.from_surface,
         scripted = strike.scripted,
         accel = accel and true or nil, emult = emult, ring = accel and n or nil, heard = heard,
@@ -797,18 +797,18 @@ end
 -- The damage of one rod at distance d from where it lands (a rod of normal quality), with the
 -- research bonus: what automatic strikes reckon with.
 function KD.damage_at(force, planet, shot, d)
-  return S.rod_damage(S.AMMO[shot], d) * (1 + force.get_ammo_damage_modifier(S.AMMO_CATEGORY_KINETIC))
+  return S.rod_damage(S.AMMO[shot], d) * S.rod_bonus(S.AMMO[shot], force)
 end
 
 -- The damage of one rod where it lands (a rod of normal quality), with the research bonus.
 function KD.shot_damage(force, planet, shot)
-  return S.rod_damage(S.AMMO[shot], 0) * (1 + force.get_ammo_damage_modifier(S.AMMO_CATEGORY_KINETIC))
+  return S.rod_damage(S.AMMO[shot], 0) * S.rod_bonus(S.AMMO[shot], force)
 end
 
 -- The same as its parts (the kinds of damage, with what the rod pierces): what the shots of the
 -- strikes are counted by (W.through).
 function KD.parts_at(force, planet, shot, d)
-  return S.rod_parts(S.AMMO[shot], d, 1 + force.get_ammo_damage_modifier(S.AMMO_CATEGORY_KINETIC))
+  return S.rod_parts(S.AMMO[shot], d, S.rod_bonus(S.AMMO[shot], force))
 end
 -- bombarders and their ammo are counted once per pass, then kept up to date shot by shot
 -- (pass: what the orders of one pass of the queue over a planet share -- orders of the same rod

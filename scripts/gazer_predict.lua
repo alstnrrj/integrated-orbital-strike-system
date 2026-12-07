@@ -378,8 +378,8 @@ function PR.doomed(rods, e)
     local d = U.distance(p, at)
     if d <= a.outer_radius then
       local f = game.forces[s.force_index]
-      local bonus = f and f.get_ammo_damage_modifier(S.AMMO_CATEGORY_KINETIC) or 0
-      if U.through(e.prototype, S.rod_parts(a, d, (s.ammo_mult or 1) * (1 + bonus)), nil, true) >= health then return true end
+      local bonus = f and S.rod_bonus(a, f) or 1
+      if U.through(e.prototype, S.rod_parts(a, d, (s.ammo_mult or 1) * bonus), nil, true) >= health then return true end
     end
   end
   return false

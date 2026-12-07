@@ -465,6 +465,12 @@ data:extend(impact_fire(c.fire_effect, "iosys-impact-flame-carbon-steel", c.fire
 local ta, ca = S.accel_ammo("iosys-tungsten-impact-rod"), S.accel_ammo("iosys-carbon-steel-impact-rod")
 data:extend(impact_fire(ta.fire_effect, "iosys-impact-flame-tungsten-accel", ta.fire_radius, 6, 2))
 data:extend(impact_fire(ca.fire_effect, "iosys-impact-flame-carbon-steel-accel", ca.fire_radius, 2))
+-- (the Asteroid Slinger's carbonic asteroids: fire out to 1.5 x their core, fire_flames flames; the
+-- rings past the first quiet, as the accelerated tungsten rod's)
+for size, name in pairs(S.SLINGER_SHOTS) do
+  local v = S.SLINGER_VARIANTS[name].carbonic
+  data:extend(impact_fire(v.fire_effect, "iosys-impact-flame-slinger-" .. size, v.fire_radius, v.fire_flames / 22, 2))
+end
 
 ------------------------------------------------------------------------------------------------
 -- Thunderstrike bolt: a copy of Fulgora's lightning without its own damage or energy.

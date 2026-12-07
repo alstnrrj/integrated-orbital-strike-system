@@ -435,22 +435,38 @@ function S.rod_damage(a, d)
 end
 
 -- The same as its parts, one for each kind of damage: { type, amount, pierce, pierce_flat }.
--- In the core the physical damage (core and area) and the impact damage; outside it the area
--- damage, physical. pierce is the share of a target's percentage resistance the rod goes through,
+-- In the core the core damage (core_type, physical), its second part (core_impact, of impact_type,
+-- impact) and the area damage (edge_type, physical), the same kinds added together; outside it the
+-- area damage. pierce is the share of a target's percentage resistance the rod goes through,
 -- pierce_flat the share of its flat reduction (scripts/util.lua: U.through). mult: quality and
--- research.
+-- research. (The Asteroid Slinger's shots have their own kinds: S.SLINGER_VARIANTS.)
 function S.rod_parts(a, d, mult)
   mult = mult or 1
   if d > a.outer_radius then return {} end
+  local edge_type = a.edge_type or "physical"
   if d <= a.core_radius then
-    local parts = { { type = "physical", amount = (a.core_damage + a.edge_damage) * mult, pierce = a.pierce, pierce_flat = a.pierce_flat } }
-    if (a.core_impact or 0) > 0 then
-      parts[2] = { type = "impact", amount = a.core_impact * mult, pierce = a.pierce, pierce_flat = a.pierce_flat }
+    local parts, at = {}, {}
+    local function add(type, amount)
+      if amount <= 0 then return end
+      local i = at[type]
+      if i then parts[i].amount = parts[i].amount + amount * mult; return end
+      parts[#parts + 1] = { type = type, amount = amount * mult, pierce = a.pierce, pierce_flat = a.pierce_flat }
+      at[type] = #parts
     end
+    add(a.core_type or "physical", a.core_damage)
+    add(a.impact_type or "impact", a.core_impact or 0)
+    add(edge_type, a.edge_damage)
     return parts
   end
   local t = (d - a.core_radius) / (a.outer_radius - a.core_radius)
-  return { { type = "physical", amount = a.edge_damage * (1 - 0.75 * t) * mult, pierce = a.pierce, pierce_flat = a.pierce_flat } }
+  return { { type = edge_type, amount = a.edge_damage * (1 - 0.75 * t) * mult, pierce = a.pierce, pierce_flat = a.pierce_flat } }
+end
+
+-- The research bonus a rod takes (the physical projectile damage research): none for the Asteroid
+-- Slinger's (no_bonus; user, 2026-12-07).
+function S.rod_bonus(a, force)
+  if a and a.no_bonus then return 1 end
+  return 1 + force.get_ammo_damage_modifier(S.AMMO_CATEGORY_KINETIC)
 end
 
 -- Fall whoosh of a rod: played so that it ends as the rod lands.
@@ -718,6 +734,7 @@ S.ASTEROID_ROCK = "iosys-asteroid-rock-"            -- + kind .. "-" .. chunk (o
 -- The shots: the size held, dropped. Their impact is the tungsten rod's for now (its effects and
 -- sounds), wider and harder: medium x1.5, big x3 of its damage (user, 2026-12-06). Cliffs are left.
 S.SLINGER_SHOTS = { medium = "iosys-slinger-medium", big = "iosys-slinger-large", huge = "iosys-slinger-huge" }
+S.SLINGER_PIERCE = { medium = 0.5, big = 0.75, huge = 1 } -- (of a percentage resistance; user, 2026-12-07)
 S.SLINGER_ORDER = { S.SLINGER_SHOTS.medium, S.SLINGER_SHOTS.big, S.SLINGER_SHOTS.huge }
 do
   local t = S.AMMO["iosys-tungsten-impact-rod"]
@@ -748,6 +765,39 @@ do
   S.AMMO[S.SLINGER_SHOTS.big] = shot("big", 25, 50, 3, 40)
   S.AMMO[S.SLINGER_SHOTS.huge] = shot("huge", 35, 70, 6, 50)
   S.AMMO[S.SLINGER_SHOTS.huge].reservoir = true
+  -- Their damage (user, 2026-12-07, all for now): impact and explosion, not physical -- the core's
+  -- large part impact, its small part and the area damage explosion; no research bonus; what they
+  -- pierce of a percentage resistance by size (all of the flat).
+  for size, name in pairs(S.SLINGER_SHOTS) do
+    local a = S.AMMO[name]
+    a.core_type, a.impact_type, a.edge_type = "impact", "explosion", "explosion"
+    a.no_bonus = true
+    a.pierce, a.pierce_flat = S.SLINGER_PIERCE[size], 1
+  end
+end
+-- Each kind of asteroid its own (user, 2026-12-07; strike.variant, S.strike_ammo): carbonic -- the
+-- core's small part fire, and fire out to 1.5 x its core (S.SLINGER_FIRE: flames by size); promethium
+-- x1.5 the damage. Metallic, oxide and other mods' kinds: the shot itself.
+S.SLINGER_VARIANTS = {}
+do
+  local fire_count = { medium = 80, big = 120, huge = 150 }
+  for size, name in pairs(S.SLINGER_SHOTS) do
+    local a = S.AMMO[name]
+    local function copy()
+      local c = {}
+      for k, v in pairs(a) do c[k] = v end
+      return c
+    end
+    local carbonic = copy()
+    carbonic.impact_type = "fire"
+    carbonic.fire_radius = math.floor(a.core_radius * 1.5)
+    carbonic.fire_effect = "iosys-impact-fire-slinger-carbonic-" .. size
+    carbonic.fire_flames = fire_count[size]
+    local promethium = copy()
+    promethium.core_damage, promethium.core_impact, promethium.edge_damage =
+      a.core_damage * 1.5, a.core_impact * 1.5, a.edge_damage * 1.5
+    S.SLINGER_VARIANTS[name] = { carbonic = carbonic, promethium = promethium }
+  end
 end
 -- The size of an asteroid (by its collision radius), or nil when it is too small or too large.
 function S.asteroid_size(radius)
@@ -861,7 +911,13 @@ function S.accel_ammo(name)
 end
 
 -- The numbers of a rod on its way down (a strike, or a ring of its shockwave): accelerated or not.
+-- (an asteroid of the Asteroid Slinger: its kind's, s.variant)
 function S.strike_ammo(s)
+  if s.variant then
+    local v = S.SLINGER_VARIANTS[s.ammo]
+    v = v and v[s.variant]
+    if v then return v end
+  end
   return s.accel and S.accel_ammo(s.ammo) or S.AMMO[s.ammo]
 end
 
