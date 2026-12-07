@@ -743,7 +743,9 @@ S.SLINGER = {
       -- tail: how far (tiles) behind the tip's middle its line ends (its shaft's end; not over the rock)
       -- (-0.15, outside it, since the user's video 16-08-18: at 0.1 the tip was all under the rock -- its picture
       -- reaches some 0.2 tiles past the outline's nearer way -- with its line's end right at the edge.)
-      sink = -0.15, tail = 0.3,
+      -- (0.05 again since the harpoons have their own finer outline, 256 ways, and the outlines are no
+      -- longer cut off toward the pictures' corners: the tip's middle at the rock's own edge.)
+      sink = 0.05, tail = 0.3,
       -- wave: the line while it flies, in parts pieces: a ripple height tiles high (less on a line
       -- shorter than full tiles), waves of them along it, running out runs times, dying as it lands
       wave = { parts = 8, height = 0.35, full = 6, waves = 1.5, runs = 3, lap = 0.05 },

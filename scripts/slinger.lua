@@ -627,9 +627,15 @@ local function turned(e, q)
   return out
 end
 SL.turned = turned
+-- (FINE: the same of its finer outline, for the harpoons; user, 2026-12-07)
+local FINE = {}
 for _, v in pairs(SHAPES) do
   OUTLINE[v.key] = v.edges
-  for q = 0, 3 do OUTLINE[v.key .. "@" .. q] = turned(v.edges, q) end
+  FINE[v.key] = v.fine or v.edges
+  for q = 0, 3 do
+    OUTLINE[v.key .. "@" .. q] = turned(v.edges, q)
+    FINE[v.key .. "@" .. q] = turned(v.fine or v.edges, q)
+  end
 end
 local looks_cache
 local function looks_of(name)
@@ -660,6 +666,12 @@ local function outline(name, look)
   return l and l[look] and OUTLINE[l[look]] or nil
 end
 SL.outline = outline
+-- Its finer outline in a look, for its harpoons (nil: a circle).
+local function fine_outline(name, look)
+  local l = look and looks_of(name)
+  return l and l[look] and FINE[l[look]] or nil
+end
+SL.fine_outline = fine_outline
 
 -- The probability at distance d along a connection's spawn points (in between: by a straight line;
 -- before the first or past the last: that one's).
@@ -907,8 +919,8 @@ local catch_at = SL.catch_at
 
 -- (pure, for the tests) How far an outline (n ways, 1 north, clockwise) reaches toward (dx, dy).
 -- o: the picture's orientation (turns, clockwise): its outline turned as far.
--- near: the nearer of the two ways it lies between instead of the line joining them (a harpoon's:
--- beside a spike that line runs over nothing).
+-- near: the nearer of the two ways it lies between instead of the line joining them (not used since
+-- the harpoons have their finer outline, 2026-12-07; kept for a table too coarse for what reads it).
 function SL.outline_at(e, dx, dy, o, near)
   local n = #e
   local a = ((math.atan2(dx, -dy) / (2 * math.pi) - (o or 0)) * n) % n
@@ -925,7 +937,7 @@ local function edge(rx, ry, x, y, size, shape, o, sink)
   local dx, dy = rx - x, ry - y
   local l = math.sqrt(dx * dx + dy * dy)
   if l < 1e-6 then return x, y end
-  local r = shape and SL.outline_at(shape, dx / l, dy / l, o, sink and true) or A.radius[size] or A.radius.big
+  local r = shape and SL.outline_at(shape, dx / l, dy / l, o) or A.radius[size] or A.radius.big
   -- (a harpoon: sink inside it, half its reach there at most; a hand: grip outside it)
   if sink then r = math.max(r - sink, r / 2) else r = r + A.grip end
   return x + dx / l * r, y + dy / l * r
@@ -1333,6 +1345,7 @@ local function show_ropes(c, tick, x, y, o)
   if f > 1 then f = 1 end
   local surface = c.render.surface
   local shape = outline(c.asteroid, c.look)
+  local fine = fine_outline(c.asteroid, c.look)
   local ropes = c.ropes or {}
   c.ropes = ropes
   local seen = {}
@@ -1351,7 +1364,8 @@ local function show_ropes(c, tick, x, y, o)
       else
       seen[unit] = true
       local wx, wy = SL.harpoon_way(cx, cy, rx - c.x0, ry - c.yc)
-      ex, ey = edge(x + wx, y + wy, x, y, c.size, shape, o, H.sink)
+      -- (on its finer outline: the hands' 64 ways put it up to 0.2 tiles off the rock's own edge)
+      ex, ey = edge(x + wx, y + wy, x, y, c.size, fine, o, H.sink)
       local tx, ty = hx + (ex - hx) * f, hy + (ey - hy) * f
       local dx, dy = tx - hx, ty - hy
       local len = math.sqrt(dx * dx + dy * dy)
