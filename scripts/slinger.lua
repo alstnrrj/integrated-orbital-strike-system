@@ -1004,7 +1004,8 @@ end
 SL.forget_marks = forget_marks_of
 local function show_marks(c, x, y, a, out)
   if out and a <= 0 then return forget_marks_of(c) end
-  local m = CA.mark_color
+  local m = CA.mark_kind[c.mark_kind] or CA.mark_color
+  a = a * CA.mark_alpha
   local color = { m[1] * a, m[2] * a, m[3] * a, a }
   if c.corners and c.corners.valid then
     c.corners.target = { x = x, y = y }
@@ -1089,6 +1090,7 @@ local function start_catch(surface, dock, name, force, tick, forced)
   local cx, cy = dock.center.x, dock.center.y
   local c = { center = { x = cx, y = cy }, asteroid = name, look = SL.pick_look(name), size = size_of(name),
     force = force.index, start = tick, o0 = 0, dock = dock, forced = forced, -- (not turning: its light is in its picture)
+    mark_kind = kind_of(name), -- (its marks' colour, S.SLINGER.catch.mark_kind)
     v = SL.incoming_speed(surface.platform) }
   local top_open, left_open, right_open = open_sides(dock)
   local top = dock.box[2]
@@ -1237,6 +1239,11 @@ function SL.animate(tick)
     for i = #list, 1, -1 do
       local d = list[i]
       show_drop(d, tick)
+      -- (its arms' sound as they start back, once)
+      if not d.sounded and tick - d.start >= DR.retract[1] and game.surfaces[si] then
+        d.sounded = true
+        game.surfaces[si].play_sound({ path = S.GRAPPLER_SOUND .. "retract", position = d.position })
+      end
       local dock = d.dock
       if tick - d.start >= DR.open + math.max(DR.sink, DR.retract[2]) or not game.surfaces[si] then
         kill(d.render)

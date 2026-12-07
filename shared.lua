@@ -675,6 +675,11 @@ S.SLINGER = {
   catch = { speed = 1 / 60, platform_k = 0.035, platform_pow = 0.6, far = 72, fade_far = 16, contact = 1, spin = 0,
     reach = 48, close = 16, pull = 150, spin_stop = 48, spread = 8, room = 0.5,
     mark_color = { 0.43, 1, 0.59 }, mark_pad = 0.3, mark_seen = 1 - 2 * 12 / 128, mark_fade = 15,
+    -- (user, 2026-12-07: at 60%, in the colour of its kind; another mod's kind in mark_color;
+    -- tools/grappler_tow_size_preview.py colors)
+    mark_alpha = 0.6,
+    mark_kind = { metallic = { 1, 0.6, 0.4 }, carbonic = { 0.85, 0.85, 0.9 }, oxide = { 0.35, 0.85, 1 },
+      promethium = { 1, 0.45, 0.75 } },
     dash = 0.35, gap = 0.35, width = 4,
     -- its sounds: the arms shooting out as they start, the grab as the hands have closed, the arms
     -- coming back retract_sound ticks after that
@@ -691,7 +696,7 @@ S.SLINGER = {
   -- (from fade), starting to turn (spin: turns a second, a second); the arms fold back from
   -- retract[1] to retract[2] after it goes.
   drop = { open = 15, sink = 180, small = 0.3, dark = 0.35, fade = 0.55, spin = 0.25 / (2 * math.pi),
-    retract = { 24, 84 } },
+    retract = { 24, 84 } }, -- (the arms coming back: the collector's sound as they start, user 2026-12-07)
 }
 S.GRAPPLER_LAMP = "iosys-grappler-lamp-"          -- + direction name
 S.GRAPPLER_LOWER = "iosys-grappler-"              -- + "bottom-" / "middle-" + direction name (not north)
