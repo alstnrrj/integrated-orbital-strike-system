@@ -674,7 +674,7 @@ S.SLINGER = {
   -- tilt: each one tilted at random by up to this much either way (turns) when it comes, kept until it
   -- is let go (user, 2026-12-07: its light, baked in, stays about right; 4 quarter turns are baked)
   catch = { speed = 1 / 60, platform_k = 0.035, platform_pow = 0.6, far = 72, fade_far = 16, contact = 1, spin = 0,
-    tilt = 20 / 360,
+    tilt = 20 / 360, sway = 8 * 60, -- (swaying within its tilt as it comes, a swing there and back in sway ticks)
     reach = 48, close = 16, pull = 150, spin_stop = 48, spread = 8, room = 0.5,
     mark_color = { 0.43, 1, 0.59 }, mark_pad = 0.3, mark_seen = 1 - 2 * 12 / 128, mark_fade = 15,
     -- (user, 2026-12-07: at 60%, in the colour of its kind; another mod's kind in mark_color;

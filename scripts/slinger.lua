@@ -796,6 +796,18 @@ local LOOSE_ACCEL = 2 * (CA.loose_far - CA.speed * CA.loose_ticks) / (CA.loose_t
 -- Where an asteroid being caught is at a tick: x, y, orientation. Coming in
 -- (straight down the screen at its speed c.v), then reeled in to the middle (from its speed, at most
 -- as fast as reaches the middle without passing it, then settling), its turning stopping.
+-- Its angle as it comes (turns): swaying slowly either way within its tilt (S.SLINGER.catch.sway ticks
+-- a swing there and back), at c.o0 when caught (t = c.ta) for the arms to take it there (user, 2026-12-07).
+function SL.sway(c, t)
+  local T, P = CA.tilt or 0, CA.sway
+  if T <= 0 or not P then return c.o0 end
+  local o0 = c.o0 > 0.5 and c.o0 - 1 or c.o0
+  local a = math.asin(math.max(-1, math.min(1, o0 / T)))
+  if c.sway_back then a = math.pi - a end
+  return T * math.sin(a + 2 * math.pi * (t - c.ta) / P)
+end
+local sway = SL.sway
+
 function SL.catch_at(c, tick)
   local v = c.v or CA.speed
   if c.lost then
@@ -809,7 +821,7 @@ function SL.catch_at(c, tick)
     -- (on a slant from where it came from, c.xs, to where it is caught)
     local xs = c.xs or c.x0
     x, y = xs + (c.x0 - xs) * t / c.ta, c.y0 + v * t
-    o = c.o0 + CA.spin * t
+    o = sway(c, t) + CA.spin * t
   else
     local s = math.min(1, (t - c.ta) / CA.pull)
     local h00, h10, h01 = 2 * s ^ 3 - 3 * s ^ 2 + 1, s ^ 3 - 2 * s ^ 2 + s, -2 * s ^ 3 + 3 * s ^ 2
@@ -1180,6 +1192,7 @@ local function start_catch(surface, dock, name, force, tick, forced)
   local cx, cy = dock.center.x, dock.center.y
   local c = { center = { x = cx, y = cy }, asteroid = name, look = SL.pick_look(name), size = size_of(name),
     force = force.index, start = tick, o0 = SL.pick_tilt(), dock = dock, forced = forced, -- (not turning: its light is in its picture; tilted a little)
+    sway_back = math.random() < 0.5, -- (which way it sways as it comes: SL.sway)
     mark_kind = kind_of(name), -- (its marks' colour, S.SLINGER.catch.mark_kind)
     v = SL.incoming_speed(surface.platform) }
   local top_open, left_open, right_open = open_sides(dock)
