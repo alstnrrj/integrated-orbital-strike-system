@@ -173,8 +173,9 @@ end
 local function kill(obj) if obj and obj.valid then obj.destroy() end end
 -- An asteroid held: under the arm's links and the grapplers' bodies, over their hands (5단계 2).
 local HELD_LAYER = "lower-object-overlay"
--- One coming or drifting away: under the platform's floor and its sides (user, 2026-12-07).
-local COMING_LAYER = "background-transitions"
+-- One coming or drifting away: under the platform's floor, its sides and its edge, on the lowest layer
+-- (user, 2026-12-07; on "background-transitions" it went over the edge's pieces lower down the screen).
+local COMING_LAYER = "zero"
 local function inside(p, b) return p.x >= b[1] and p.x <= b[3] and p.y >= b[2] and p.y <= b[4] end
 
 -- A dock's line: the largest size it holds, its shared square's width x height and its grapplers.
