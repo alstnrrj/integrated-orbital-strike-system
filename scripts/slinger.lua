@@ -17,7 +17,7 @@
 --   grapplers = { [unit_number] = entity },
 --   docks = { [surface index] = { { center, size, side, members = { entity, ... }, held, marks }, ... } },
 --   held = { [surface index] = { { position, size, asteroid, look, force, render }, ... } },
---   catches = { [surface index] = { { center, asteroid, look, size, force, start, x0, y0, yc, ta, rise, o0, render, dock,
+--   catches = { [surface index] = { { center, asteroid, look, size, force, start, x0, y0, yc, ta, o0, render, dock,
 --     forced, lost, lx, ly, lo, la, under }, ... } },  (lost: let loose, going away from lx, ly; SL.let_loose)
 --   drops = { [surface index] = { { position, asteroid, look, size, start, o0, render, dock }, ... } },
 --     (look: which of its round pictures, S.SLINGER_LOOKS; nil: its only one)
@@ -171,11 +171,11 @@ local function size_rank(size)
 end
 
 local function kill(obj) if obj and obj.valid then obj.destroy() end end
--- An asteroid held: under the arm's links and the grapplers' bodies, over their hands (5단계 2).
-local HELD_LAYER = "lower-object-overlay"
--- One coming or drifting away: under the platform's floor, its sides and its edge, on the lowest layer
--- (user, 2026-12-07; on "background-transitions" it went over the edge's pieces lower down the screen).
-local COMING_LAYER = "zero"
+-- Every asteroid of a dock, coming, held, let go or drifting away, on the lowest layer, never changed
+-- (user, 2026-12-07): under the platform's floor, its sides and edge, the grapplers' hands and arms
+-- (on "background-transitions" it went over the edge's pieces lower down the screen; moved over the
+-- floor at the grab, a big one came up over it).
+local ROCK_LAYER = "zero"
 local function inside(p, b) return p.x >= b[1] and p.x <= b[3] and p.y >= b[2] and p.y <= b[4] end
 
 -- A dock's line: the largest size it holds, its shared square's width x height and its grapplers.
@@ -674,13 +674,13 @@ local function hold(surface, dock, name, force, render, look)
   local h = { position = { x = dock.center.x, y = dock.center.y }, size = size_of(name), asteroid = name, look = look, force = force.index }
   if render and render.valid then
     render.target = h.position
-    render.render_layer = HELD_LAYER
+    render.render_layer = ROCK_LAYER
     render.color = { 1, 1, 1, 1 }
     render.x_scale, render.y_scale = 1, 1
     h.render = render
   else
     h.render = rendering.draw_sprite({
-      sprite = look_sprite(name, look), target = h.position, surface = surface, render_layer = HELD_LAYER,
+      sprite = look_sprite(name, look), target = h.position, surface = surface, render_layer = ROCK_LAYER,
     })
   end
   dock.held = h
@@ -774,8 +774,7 @@ end
 -- (as one let loose speeds up: as from the game's own speed, loose_far tiles over loose_ticks)
 local LOOSE_ACCEL = 2 * (CA.loose_far - CA.speed * CA.loose_ticks) / (CA.loose_ticks * CA.loose_ticks)
 
--- Where an asteroid being caught is at a tick: x, y, orientation, and how far it has come up out
--- from under the floor at its dock (1: up, not there yet, or one that does not rise). Coming in
+-- Where an asteroid being caught is at a tick: x, y, orientation. Coming in
 -- (straight down the screen at its speed c.v), then reeled in to the middle (from its speed, at most
 -- as fast as reaches the middle without passing it, then settling), its turning stopping.
 function SL.catch_at(c, tick)
@@ -802,9 +801,7 @@ function SL.catch_at(c, tick)
     local tau = math.min(t - c.ta, CA.spin_stop)
     o = c.o0 + CA.spin * c.ta + CA.spin * tau - CA.spin * tau * tau / (2 * CA.spin_stop)
   end
-  local up = 1
-  if c.rise and y >= c.rise[1] then up = math.min(1, (y - c.rise[1]) / (c.rise[2] - c.rise[1])) end
-  return x, y, o, up
+  return x, y, o
 end
 local catch_at = SL.catch_at
 
@@ -1023,8 +1020,8 @@ function SL.paint(si)
     local h = dock.held
     if h then
       held_texts(surface, h)
-      -- (one held before 5단계 2: under the arm now)
-      if h.render and h.render.valid and h.render.render_layer ~= HELD_LAYER then h.render.render_layer = HELD_LAYER end
+      -- (one held before: on the lowest layer now, as every asteroid of a dock)
+      if h.render and h.render.valid and h.render.render_layer ~= ROCK_LAYER then h.render.render_layer = ROCK_LAYER end
     end
   end
   for unit, e in pairs(st.grapplers) do
@@ -1087,25 +1084,20 @@ end
 local function show_catch(c, tick)
   local r = c.render
   if not (r and r.valid) then return end
-  local x, y, o, up = catch_at(c, tick)
+  local x, y, o = catch_at(c, tick)
   r.target = { x = x, y = y }
   r.orientation = o % 1
   local t = tick - c.start
-  local w, a = 0, nil
+  local a
   if c.lost then
     a = c.la * math.max(0, math.min(1, (CA.loose_ticks - (tick - c.lost)) / CA.loose_fade))
   else
     a = faded_in(c, y)
-    if c.rise and y >= c.rise[1] then w = 1 - up end
     if t < c.ta then show_marks(c, x, y, a) else show_marks(c, x, y, a * (1 - (t - c.ta) / CA.mark_fade), true) end
   end
-  local v = (1 - (1 - CA.dim) * w) * a
-  local k = 1 - (1 - CA.small) * w
-  r.color = { v, v, v, a }
-  r.x_scale, r.y_scale = k, k
-  -- (while it comes or drifts away: under the platform's floor, its sides and their edge too; user, 2026-12-07)
-  local layer = (c.lost or t < c.ta) and COMING_LAYER or HELD_LAYER
-  if c.layer ~= layer then r.render_layer = layer; c.layer = layer end
+  r.color = { a, a, a, a }
+  -- (one drawn before on another layer: put on its own, once)
+  if r.render_layer ~= ROCK_LAYER then r.render_layer = ROCK_LAYER end
 end
 
 -- (pure, for the tests) The half side of the square round an outline (n ways, 1 north, clockwise).
@@ -1156,7 +1148,6 @@ local function start_catch(surface, dock, name, force, tick, forced)
   else
     c.x0 = cx + (left_open and -1 or right_open and 1 or 0) * dock.side * CA.side_x
     c.yc = top + CA.rise_to
-    c.rise = { top + CA.rise_from, top + CA.rise_to }
   end
   c.xs = c.x0 + (math.random() * 2 - 1) * CA.spread
   c.mx, c.my = cx, cy
@@ -1164,7 +1155,7 @@ local function start_catch(surface, dock, name, force, tick, forced)
   c.ta = (c.yc - c.y0) / c.v
   c.render = rendering.draw_sprite({
     sprite = look_sprite(name, c.look), target = { x = c.xs, y = c.y0 }, surface = surface,
-    render_layer = HELD_LAYER, tint = { 0, 0, 0, 0 },
+    render_layer = ROCK_LAYER, tint = { 0, 0, 0, 0 },
   })
   -- (the square round its picture; one with no outline: round its arm radius, as the game's pictures run)
   local shape = outline(name, c.look)
@@ -1201,7 +1192,7 @@ local function show_drop(d, tick)
     r.target = { x = d.position.x, y = d.position.y + DRIFT_ACCEL * u * u / 2 }
     local a = math.max(0, math.min(1, (CA.loose_ticks - u) / CA.loose_fade))
     r.color = { a, a, a, a }
-    if r.render_layer ~= COMING_LAYER then r.render_layer = COMING_LAYER end
+    if r.render_layer ~= ROCK_LAYER then r.render_layer = ROCK_LAYER end
     return
   end
   local u = math.min(1, (t - DR.open) / DR.sink)
@@ -1425,7 +1416,7 @@ test_docks = function(surface, gone)
           local look = SL.pick_look(name)
           h = { position = center, size = size_of(name), asteroid = name, look = look, force = e.force.index, test = true }
           h.render = rendering.draw_sprite({
-            sprite = look_sprite(name, look), target = center, surface = surface, render_layer = HELD_LAYER,
+            sprite = look_sprite(name, look), target = center, surface = surface, render_layer = ROCK_LAYER,
           })
           t.held = h
         end

@@ -661,10 +661,9 @@ S.SLINGER = {
   -- It comes on a slant (user, 2026-12-07): from up to spread tiles to either side, to where it is caught.
   -- A dock open at the top: caught side / 2 + contact tiles above the middle, up to as far to either side
   -- as leaves room tiles between its arm radius and the walls. Else along the top wall (its x toward
-  -- an open side by side_x of the side), coming up from under the floor from rise_from to rise_to tiles
-  -- past the top edge of the dock's square (dim and small of its brightness and size at first), caught
-  -- there. Until caught it is drawn under the floor tiles (user, 2026-12-07): seen over space, hidden
-  -- where it passes under the platform's floor. The arms shoot out over reach, close over close, reel it
+  -- an open side by side_x of the side), under the floor to rise_to tiles past the top edge of the dock's
+  -- square, caught there. It is drawn under the floor tiles all the while, held too (user, 2026-12-07):
+  -- seen over space, hidden where it passes under the platform's floor. The arms shoot out over reach, close over close, reel it
   -- in to the middle over pull (not overshooting the middle when it came fast); it stops turning over
   -- spin_stop.
   -- Its marks while it comes (user, 2026-12-07, tools/grappler_tow_preview.py 3): four corners round it
@@ -690,7 +689,7 @@ S.SLINGER = {
     -- loose_fade; under the floor tiles. check: every this many ticks one coming in looks whether its
     -- dock still catches it.
     loose_ticks = 300, loose_far = 40, loose_fade = 60, check = 15,
-    rise_from = -2.5, rise_to = 2, side_x = 0.45, dim = 0.3, small = 0.85 },
+    rise_to = 2, side_x = 0.45 },
   -- Letting go (5단계 5, tools/grappler_drop_gif.py): the hands open over open; then it sinks over sink,
   -- faster and faster, to small of its size and dark of its brightness, fading over its last part
   -- (from fade), starting to turn (spin: turns a second, a second); the arms fold back from
