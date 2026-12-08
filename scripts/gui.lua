@@ -1885,6 +1885,10 @@ local function fill_grappler(frame, rec)
     local where = dock and dock.box and SL.dock_caption(dock)
       or { "", "[color=255,110,90]", { SL.floor_blocked(e) and "iosys-gui.grappler-dock-floor" or "iosys-gui.grappler-no-dock" }, "[/color]" }
     label(own, { "iosys-gui.grappler-info-dock", where })
+    -- (wide enough for the next size, its grapplers' holding force not: user, 2026-12-09)
+    if dock and dock.lack then
+      label(own, { "", "[color=255,200,90]", { "iosys-gui.grappler-info-lack", { "iosys-gui.slinger-size-" .. dock.lack.size }, dock.lack.by }, "[/color]" })
+    end
     local s = SL.setting(e.unit_number)
     local can = SL.size_rank(dock and dock.size or SL.max_size(e.force))
     local sizes = { "" }
@@ -1916,7 +1920,11 @@ local function fill_grappler(frame, rec)
     or { "iosys-gui.grappler-info-none" }
   local box = section(frame)
   label(box, { "iosys-gui.grappler-info-held", held })
-  if h then held_damage(box, h) end
+  if h then
+    local mass = not (dock and dock.test) and S.SLINGER.mass[h.size]
+    if mass then label(box, { "iosys-gui.grappler-info-mass", U.game_number(mass / 1000) }) end
+    held_damage(box, h)
+  end
 end
 
 -- The photon condenser's panel: its state, its photons, the leaves gathering and the light they

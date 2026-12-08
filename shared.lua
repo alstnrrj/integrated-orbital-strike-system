@@ -545,6 +545,8 @@ S.AMMO_ORDER = { "iosys-carbon-steel-impact-rod", "iosys-tungsten-impact-rod" }
 S.GRAPPLER = "iosys-asteroid-grappler"
 S.GRAPPLER_RECIPE = "iosys-asteroid-grappler-hold"   -- its fixed hidden recipe (keeps it working)
 S.GRAPPLER_CATEGORY = "iosys-asteroid-grappler"
+S.GRAPPLER_MASS = "iosys-held-asteroid-mass-"     -- + size: the foundation again, heavier by that size's asteroid
+S.FOUNDATION = "space-platform-foundation"        -- the only tile swapped for those
 S.TECH_SLINGER = "iosys-asteroid-slinger"
 S.TECH_SLINGER_HUGE = "iosys-asteroid-slinger-huge" -- (the huge ones and their reservoir: after promethium)
 S.HELD_SPRITE = "iosys-held-asteroid-"               -- + asteroid name: its picture (data-final-fixes)
@@ -568,10 +570,15 @@ S.SLINGER = {
   -- (S.TECH_SLINGER_HUGE) and leave a reservoir where they land (scripts/reservoir.lua).
   sizes = { "medium", "big", "huge" },
   radius = { medium = 1.5, big = 3.25, huge = 6 },
-  -- What a dock needs for each: grapplers reaching into it, and the side of the square all their
-  -- reaches share (the asteroid and room for the arms)
+  -- What a dock needs for each: the holding force of the grapplers reaching into it added up, and the
+  -- side of the square all their reaches share (the asteroid and room for the arms)
   -- (huge: 16 tiles, which no grappler below epic quality reaches round a dock that wide)
-  need = { medium = { grapplers = 3, side = 6 }, big = { grapplers = 5, side = 10 }, huge = { grapplers = 7, side = 16 } },
+  -- Holding force (user, 2026-12-09, in place of a count of grapplers -- 3 / 5 / 7): each grappler's by
+  -- its quality level (hold_level; one not listed takes the nearest below). Whole numbers, so that
+  -- a huge one takes 7 epic or 5 legendary grapplers (never 3 or 4), a big one 7 normal .. 3 epic.
+  need = { medium = { force = 6, side = 6 }, big = { force = 14, side = 10 }, huge = { force = 35, side = 16 } },
+  hold_level = { [0] = 2, [1] = 3, [2] = 4, [3] = 5, [5] = 7 },
+  min_grapplers = 3,            -- a dock is this many grapplers or more
   min_directions = 3,           -- a dock is grapplers facing in at least this many directions
   -- Each grappler reaches over a square in front of it, set against its front edge (wall): reach
   -- tiles a side by quality level (a level not listed takes the nearest below). Nothing behind its
@@ -586,6 +593,14 @@ S.SLINGER = {
   roll_ticks = 10 * 60,
   chance_mult = 15,
   max_chance = 0.5,
+  -- Stopped at a planet (not on a route), the chance times this (user, 2026-12-09: asteroids are gone
+  -- out for and brought back, the rods are what is dropped from orbit all the while)
+  orbit_mult = 0.1,
+  -- What a held asteroid weighs (user, 2026-12-09; the game's weight, 1000 a ton: a foundation tile is
+  -- 200, the hub 40000). Only tiles and the hub add to a platform's weight, so the foundation tile
+  -- under one of the dock's grapplers is swapped for a heavier copy while it is held
+  -- (S.GRAPPLER_MASS; scripts/slinger.lua SL.weigh; tools/heavytile_probe.ps1).
+  mass = { medium = 50e3, big = 250e3, huge = 1000e3 },
   -- A broken piece (an asteroid made by another breaking, user 2026-12-07): each empty dock it may come
   -- to rolls once, nearest first, at share of the share of the game's asteroids the rolls above take
   -- (chance_mult / roll_ticks: 1 in 40 if the game's rates are a tick's; half that, as fewer of them
@@ -776,11 +791,13 @@ S.SLINGER_PIERCE = { medium = 0.5, big = 0.75, huge = 1 } -- (of a percentage re
 S.SLINGER_ORDER = { S.SLINGER_SHOTS.medium, S.SLINGER_SHOTS.big, S.SLINGER_SHOTS.huge }
 do
   local t = S.AMMO["iosys-tungsten-impact-rod"]
-  local function shot(size, core, outer, mult, flash)
+  -- (damage: the core's impact, its explosion, the area's explosion. User, 2026-12-09: wide and even, not
+  -- deep -- the rods are the deep ones; the medium one weaker than the tungsten rod, 30000 + 20000 / 1000)
+  local function shot(size, core, outer, damage, flash)
     local a = {}
     for k, v in pairs(t) do a[k] = v end
     a.core_radius, a.outer_radius = core, outer
-    a.core_damage, a.core_impact, a.edge_damage = t.core_damage * mult, t.core_impact * mult, t.edge_damage * mult
+    a.core_damage, a.core_impact, a.edge_damage = damage[1], damage[2], damage[3]
     a.crack_ticks, a.spacing, a.spacings, a.fall_sprite, a.sound_legacy = nil, nil, nil, nil, nil
     a.fire_radius = core
     a.flash_radius = flash
@@ -799,9 +816,9 @@ do
     a.effect = "iosys-impact-slinger-" .. size
     return a
   end
-  S.AMMO[S.SLINGER_SHOTS.medium] = shot("medium", 15, 30, 1.5, 30)
-  S.AMMO[S.SLINGER_SHOTS.big] = shot("big", 25, 50, 3, 40)
-  S.AMMO[S.SLINGER_SHOTS.huge] = shot("huge", 35, 70, 6, 50)
+  S.AMMO[S.SLINGER_SHOTS.medium] = shot("medium", 12, 24, { 6000, 4000, 3000 }, 30)
+  S.AMMO[S.SLINGER_SHOTS.big] = shot("big", 25, 50, { 30000, 20000, 6000 }, 40)
+  S.AMMO[S.SLINGER_SHOTS.huge] = shot("huge", 35, 70, { 120000, 80000, 12000 }, 50)
   S.AMMO[S.SLINGER_SHOTS.huge].reservoir = true
   -- Their damage (user, 2026-12-07, all for now): impact and explosion, not physical -- the core's
   -- large part impact, its small part and the area damage explosion; no research bonus; what they

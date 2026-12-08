@@ -74,9 +74,19 @@ function SL.reach_box(position, direction, quality_level)
   return { cx - half, cy - half, cx + half, cy + half }
 end
 
+-- A grappler's holding force by its quality level (one not listed takes the nearest below).
+function SL.hold_force(quality_level)
+  local level, best = quality_level or 0, 0
+  for l in pairs(C.hold_level) do if l <= level and l > best then best = l end end
+  return C.hold_level[best]
+end
+
 local function overlap(a, b) return a[1] < b[3] and b[1] < a[3] and a[2] < b[4] and b[2] < a[4] end
 
--- The docks the grapplers make. list: { { entity, box, dir }, ... }. has_floor(box): whether any of the
+-- The docks the grapplers make. list: { { entity, box, dir, force }, ... } (force: its holding force;
+-- nil: a normal one's). A dock holds the largest size its square is wide enough for and its grapplers'
+-- holding force added up is enough for (dock.force); dock.lack = { size, by }: the next size its square
+-- is wide enough for, and the force it is short of. has_floor(box): whether any of the
 -- platform's floor is inside the shared square (nil: not asked). max_size: the largest size a dock may
 -- hold (nil: any; the huge ones need their research). Returns { { center, size, side, members, box }, ... },
 -- and those with floor inside, made no dock (user, 2026-12-07: the dock's space all empty), the same way.
@@ -103,7 +113,7 @@ function SL.find_docks(list, has_floor, max_size)
   end
   local docks, blocked = {}, {}
   for _, g in pairs(groups) do
-    if #g >= C.need.medium.grapplers then
+    if #g >= C.min_grapplers then
       -- the bounding box of each direction's squares, then where they all meet
       local by_dir, dirs = {}, 0
       for _, m in ipairs(g) do
@@ -126,15 +136,24 @@ function SL.find_docks(list, has_floor, max_size)
           -- the grapplers reaching into it
           local members = {}
           local shared = { x1, y1, x2, y2 }
-          for _, m in ipairs(g) do if overlap(m.box, shared) then members[#members + 1] = m.entity end end
-          local size
+          local force = 0
+          for _, m in ipairs(g) do
+            if overlap(m.box, shared) then
+              members[#members + 1] = m.entity
+              force = force + (m.force or C.hold_level[0])
+            end
+          end
+          local size, lack
           for _, s in ipairs(C.sizes) do
             local need = C.need[s]
-            if side >= need.side and #members >= need.grapplers then size = s end
+            if side >= need.side and #members >= C.min_grapplers then
+              if force >= need.force then size, lack = s, nil
+              elseif not lack then lack = { size = s, by = need.force - force } end
+            end
             if s == max_size then break end
           end
           if size then
-            local dock = { center = center, size = size, side = side, members = members, box = shared }
+            local dock = { center = center, size = size, side = side, members = members, box = shared, force = force, lack = lack }
             if has_floor and has_floor(shared) then
               blocked[#blocked + 1] = dock
             else
@@ -202,7 +221,7 @@ local function size_text(n) return string.format("%g", math.floor(n * 10 + 0.5) 
 function SL.dock_caption(dock)
   local b = dock.box
   return { "iosys-gui.slinger-dock", { "iosys-gui.slinger-size-" .. dock.size }, #dock.members,
-    size_text(b[3] - b[1]), size_text(b[4] - b[2]) }
+    size_text(b[3] - b[1]), size_text(b[4] - b[2]), dock.force or 0 }
 end
 -- The line over the dock itself: no grapplers counted (user, 2026-12-07; the windows keep them).
 function SL.dock_mark_caption(dock)
@@ -246,6 +265,79 @@ local function drop_held(h)
   h.texts = nil
 end
 
+-- The weight of the asteroids held (user, 2026-12-09): only tiles and the hub add to a platform's weight
+-- (tools/heavytile_probe.ps1), so for each dock holding one the foundation tile under the middle of its
+-- first grapplers is the heavier copy of that size (S.GRAPPLER_MASS; placed by and mined into the
+-- foundation's item, a blueprint takes it as the foundation). Set right whenever what is held changes;
+-- st.mass[si][key] = { x, y, name }. Another mod's floor there: no weight. The test grapplers': none.
+local MASS_TILES
+local function mass_tiles()
+  if not MASS_TILES then
+    MASS_TILES = {}
+    for _, size in ipairs(C.sizes) do MASS_TILES[S.GRAPPLER_MASS .. size] = true end
+  end
+  return MASS_TILES
+end
+function SL.weigh(si)
+  local st = storage.slinger
+  local surface = game.surfaces[si]
+  st.mass = st.mass or {}
+  local was = st.mass[si] or {}
+  if not (surface and surface.valid) then st.mass[si] = nil; return end
+  local want = {}
+  for _, dock in ipairs(st.docks[si] or {}) do
+    local h = dock.held
+    if h and not dock.test and C.mass[h.size] and prototypes.tile[S.GRAPPLER_MASS .. h.size] then
+      for _, e in ipairs(dock.members) do
+        if e.valid then
+          local x, y = math.floor(e.position.x), math.floor(e.position.y)
+          local key = x .. "," .. y
+          if not want[key] then
+            want[key] = { x = x, y = y, name = S.GRAPPLER_MASS .. h.size }
+            break
+          end
+        end
+      end
+    end
+  end
+  local tiles, now = {}, {}
+  for key, m in pairs(was) do
+    local w = want[key]
+    if not w then
+      local t = surface.get_tile(m.x, m.y)
+      if t.valid and t.name == m.name then tiles[#tiles + 1] = { name = S.FOUNDATION, position = { m.x, m.y } } end
+    elseif w.name == m.name then
+      now[key] = m
+    end
+  end
+  for key, w in pairs(want) do
+    if not now[key] then
+      local t = surface.get_tile(w.x, w.y)
+      -- (the foundation, or the heavier copy of another size that was there)
+      if t.valid and (t.name == S.FOUNDATION or (was[key] and t.name == was[key].name)) then
+        tiles[#tiles + 1] = { name = w.name, position = { w.x, w.y } }
+        now[key] = w
+      end
+    end
+  end
+  if tiles[1] then surface.set_tiles(tiles, false, false, false, false) end
+  st.mass[si] = next(now) and now or nil
+end
+-- Heavy tiles nothing remembers (a version before, a dock lost unseen): the foundation again.
+function SL.sweep_mass(surface)
+  local st = storage.slinger
+  local mine = st.mass and st.mass[surface.index] or {}
+  local names = {}
+  for name in pairs(mass_tiles()) do if prototypes.tile[name] then names[#names + 1] = name end end
+  if not names[1] then return end
+  local tiles = {}
+  for _, t in pairs(surface.find_tiles_filtered({ name = names })) do
+    local m = mine[t.position.x .. "," .. t.position.y]
+    if not (m and m.name == t.name) then tiles[#tiles + 1] = { name = S.FOUNDATION, position = t.position } end
+  end
+  if tiles[1] then surface.set_tiles(tiles, false, false, false, false) end
+end
+
 local share -- (below, "Settings": every grappler of a dock given its first built's setting)
 local test_docks -- (below, "Test buildings": the docks the test grapplers of a surface make)
 
@@ -261,7 +353,8 @@ function SL.refresh(surface, gone)
   for unit, e in pairs(st.grapplers) do
     if not e.valid then st.grapplers[unit] = nil
     elseif e.surface == surface and e ~= gone then
-      list[#list + 1] = { entity = e, dir = e.direction, box = SL.reach_box(e.position, e.direction, e.quality.level) }
+      list[#list + 1] = { entity = e, dir = e.direction, box = SL.reach_box(e.position, e.direction, e.quality.level),
+        force = SL.hold_force(e.quality.level) }
     end
   end
   local platform = surface.platform
@@ -317,6 +410,7 @@ function SL.refresh(surface, gone)
   -- the test grapplers: each a dock by itself, after the others
   for _, dock in ipairs(test_docks(surface, gone)) do docks[#docks + 1] = dock end
   st.docks[si] = docks[1] and docks or nil
+  SL.weigh(si)
   SL.paint(si)
   SL.reach_redraw(si)
   if SL.on_changed then SL.on_changed(si) end
@@ -377,8 +471,9 @@ function SL.rescan()
   for si in pairs(st.catches or {}) do if not game.surfaces[si] then st.catches[si] = nil end end
   for si in pairs(st.drops or {}) do if not game.surfaces[si] then st.drops[si] = nil end end
   for unit in pairs(st.settings or {}) do if not st.grapplers[unit] then st.settings[unit] = nil end end
+  for si in pairs(st.mass or {}) do if not game.surfaces[si] then st.mass[si] = nil end end
   for _, surface in pairs(game.surfaces) do
-    if surface.platform then SL.refresh(surface) end
+    if surface.platform then SL.refresh(surface); SL.sweep_mass(surface) end
   end
 end
 
@@ -397,6 +492,7 @@ function SL.forget_surface(si)
   if st.blocked then st.blocked[si] = nil end
   if st.catches then st.catches[si] = nil end
   if st.drops then st.drops[si] = nil end
+  if st.mass then st.mass[si] = nil end
 end
 
 ------------------------------------------------------------------------------------------------
@@ -696,8 +792,11 @@ local function rates_at(platform)
   local out = {}
   local loc = platform.space_location
   if loc then
+    -- (stopped at a planet: far fewer -- C.orbit_mult; user, 2026-12-09)
     for _, d in pairs(loc.asteroid_spawn_definitions or {}) do
-      if d.type == "entity" and size_of(d.asteroid) then out[d.asteroid] = (out[d.asteroid] or 0) + (d.probability or 0) end
+      if d.type == "entity" and size_of(d.asteroid) then
+        out[d.asteroid] = (out[d.asteroid] or 0) + (d.probability or 0) * C.orbit_mult
+      end
     end
     return out
   end
@@ -711,6 +810,8 @@ local function rates_at(platform)
   end
   return out
 end
+
+SL.rates_at = rates_at
 
 local function powered(dock)
   for _, e in ipairs(dock.members) do
@@ -742,6 +843,7 @@ local function hold(surface, dock, name, force, render, look)
   local st = storage.slinger
   st.held[surface.index] = st.held[surface.index] or {}
   table.insert(st.held[surface.index], h)
+  SL.weigh(surface.index)
   local name_of = surface.platform and surface.platform.name or surface.name
   force.print({ "iosys-msg.slinger-caught", "[entity=" .. name .. "]", { "iosys-gui.slinger-size-" .. h.size }, name_of })
   SL.paint(surface.index)
@@ -1650,6 +1752,7 @@ function SL.discard(entity)
   for i = #mine, 1, -1 do if mine[i] == h then table.remove(mine, i) end end
   if not mine[1] then st.held[si] = nil end
   start_drop(si, dock, h, game.tick, true)
+  SL.weigh(si)
   SL.paint(si)
   if SL.on_changed then SL.on_changed(si) end
   return true
@@ -2092,6 +2195,7 @@ function SD.on_point(player, surface, planet, target, shot)
     for i = #mine, 1, -1 do if mine[i] == h then table.remove(mine, i) end end
     if not mine[1] then st.held[pick.si] = nil end
     start_drop(pick.si, pick.dock, h, game.tick)
+    SL.weigh(pick.si)
     SL.paint(pick.si)
   end
   local strike = {

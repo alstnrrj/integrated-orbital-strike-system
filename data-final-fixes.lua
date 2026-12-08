@@ -196,18 +196,26 @@ if data.raw.technology[S.TECH_SLINGER] then
     return S.SLINGER.reach_level[best]
   end
   local function reach(level) return { "iosys-tooltip.tiles", tostring(side(level)) } end
-  local speeds, reaches = {}, {}
+  -- (its holding force by quality: user, 2026-12-09)
+  local function hold(level)
+    local best = 0
+    for l in pairs(S.SLINGER.hold_level) do if l <= (level or 0) and l > best then best = l end end
+    return tostring(S.SLINGER.hold_level[best])
+  end
+  local speeds, reaches, holds = {}, {}, {}
   for name, q in pairs(data.raw.quality or {}) do
     if name ~= "quality-unknown" then
       speeds[name] = 1
       reaches[name] = reach(q.level)
+      holds[name] = hold(q.level)
     end
   end
   local g = data.raw["assembling-machine"][S.GRAPPLER]
   if g then
     g.crafting_speed_quality_multiplier = next(speeds) and speeds or nil
     g.custom_tooltip_fields = { { name = { "iosys-tooltip.grappler-reach" }, value = reach(0),
-      quality_values = next(reaches) and reaches or nil } }
+      quality_values = next(reaches) and reaches or nil },
+      { name = { "iosys-tooltip.grappler-hold" }, value = hold(0), quality_values = next(holds) and holds or nil } }
   end
   local t = data.raw["assembling-machine"][S.INF_GRAPPLER]
   if t then t.crafting_speed_quality_multiplier = next(speeds) and speeds or nil end
