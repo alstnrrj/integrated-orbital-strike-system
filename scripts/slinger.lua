@@ -223,6 +223,17 @@ function SL.dock_caption(dock)
   return { "iosys-gui.slinger-dock", { "iosys-gui.slinger-size-" .. dock.size }, #dock.members,
     size_text(b[3] - b[1]), size_text(b[4] - b[2]), dock.force or 0 }
 end
+-- Its line in a grappler's panel (user, 2026-12-09): the size and the square; its holding force has a
+-- line of its own, with the force the largest size its square is wide enough for needs (SL.dock_need:
+-- the size it holds, or the next one its force is short of).
+function SL.dock_short_caption(dock)
+  local b = dock.box
+  return { "iosys-gui.slinger-dock-short", { "iosys-gui.slinger-size-" .. dock.size }, size_text(b[3] - b[1]), size_text(b[4] - b[2]) }
+end
+function SL.dock_need(dock)
+  local need = C.need[(dock.lack and dock.lack.size) or dock.size]
+  return need and need.force or 0
+end
 -- The line over the dock itself: no grapplers counted (user, 2026-12-07; the windows keep them).
 function SL.dock_mark_caption(dock)
   local b = dock.box
@@ -1166,13 +1177,24 @@ function SL.arm_curve(rx, ry, hx, hy, fx, fy)
 end
 
 
+-- Its lower parts (the bottom hanging under the platform's edge, the arm's mouth): the collector's are
+-- drawn over the platform's sides and under its floor's edge reaching out past the tiles, a place no
+-- layer a script draws on has ("zero" and "background-transitions" are under the sides, "under-tiles"
+-- over that edge; user's pictures, 2026-12-07). By its direction (user): facing south, over the sides;
+-- east and west under them for now.
+-- The arm's links are drawn on that layer too (user, 2026-12-09: on the lowest one they were under the
+-- mouth, the arm coming out from under its lip): over the bottom and the mouth as the collector's --
+-- their targets are SORT tiles below them, the lower parts' the grappler. The hand and its top stay on
+-- the lowest layer with the asteroids (the claws under them, the top over them by their targets).
+local function lower_layer(dir) return dir == "south" and "under-tiles" or "background-transitions" end
+
 local function draw_arm(look, e, dock, tick)
   local rx, ry, hx, hy, frame, aim = SL.arm_pose(e, dock, tick)
   -- (the hand's way told in 256ths: one aiming, still, is not drawn again each tick)
   aim = aim and math.floor(aim * 256 + 0.5) / 256
   local arm = look.arm
   -- (one drawn before another way: drawn anew)
-  if arm and arm.low ~= 3 then kill_arm(arm); arm = nil; look.arm = nil end
+  if arm and arm.low ~= 4 then kill_arm(arm); arm = nil; look.arm = nil end
   if arm and arm.hand and arm.hand.valid and look.hx == hx and look.hy == hy and look.frame == frame and look.aim == aim then return end
   local dx, dy = hx - rx, hy - ry
   -- (the collector's hand of way 0, its claws up, turned on the screen to point the way the arm
@@ -1185,7 +1207,7 @@ local function draw_arm(look, e, dock, tick)
   local under, over = { x = hx - wx, y = hy - wy }, { x = hx + wx, y = hy + wy }
   if not (arm and arm.hand and arm.hand.valid and arm.top and arm.top.valid) then
     kill_arm(arm)
-    arm = { links = {}, low = 3 }
+    arm = { links = {}, low = 4 }
     arm.hand = rendering.draw_animation({ animation = S.GRAPPLER_ARM .. "hand-" .. low, target = under, surface = e.surface,
       render_layer = ROCK_LAYER, tint = A.color, animation_speed = 0, animation_offset = 0 })
     arm.top = rendering.draw_animation({ animation = S.GRAPPLER_ARM .. "hand-top-" .. high, target = over, surface = e.surface,
@@ -1203,6 +1225,7 @@ local function draw_arm(look, e, dock, tick)
   local places = SL.arm_curve(rx, ry, hx, hy, f[1], f[2])
   local n = #places
   local links = arm.links
+  local link_layer = lower_layer(DIR_NAME[e.direction] or "north")
   for i = 1, n do
     local pos = places[i]
     local lw = pos.way
@@ -1213,7 +1236,7 @@ local function draw_arm(look, e, dock, tick)
       l.target, l.animation_offset = pos, lw
     else
       links[i] = rendering.draw_animation({
-        animation = S.GRAPPLER_ARM .. "link-u", target = pos, surface = e.surface, render_layer = ROCK_LAYER,
+        animation = S.GRAPPLER_ARM .. "link-u", target = pos, surface = e.surface, render_layer = link_layer,
         tint = link_tint(i), animation_speed = 0, animation_offset = lw,
       })
     end
@@ -1227,18 +1250,12 @@ function SL.forget_look(unit)
   local look = st and st.looks and st.looks[unit]
   if not look then return end
   kill(look.lamp)
+  kill(look.coil)
   kill(look.work)
   for _, r in pairs(look.lower or {}) do kill(r) end
   kill_arm(look.arm)
   st.looks[unit] = nil
 end
-
--- Its lower parts (the bottom hanging under the platform's edge, the arm's socket): the collector's are
--- drawn over the platform's sides and under its floor's edge reaching out past the tiles, a place no
--- layer a script draws on has ("zero" and "background-transitions" are under the sides, "under-tiles"
--- over that edge; user's pictures, 2026-12-07). By its direction (user): facing south, over the sides;
--- east and west under them for now.
-local function lower_layer(dir) return dir == "south" and "under-tiles" or "background-transitions" end
 
 local function paint_one(e, state, dock, tick)
   local st = storage.slinger
@@ -1275,6 +1292,15 @@ local function paint_one(e, state, dock, tick)
   if look.state ~= state then
     look.lamp.color = color
     look.state = state
+  end
+  -- its coil's light: the cover's own orange-red, blue while it is of a dock (user, 2026-12-09) -- the
+  -- coil alone in blue laid over it, only when that changes
+  if dock and not (look.coil and look.coil.valid) then
+    look.coil = rendering.draw_sprite({ sprite = S.GRAPPLER_COIL .. dir, target = e, surface = e.surface,
+      render_layer = "higher-object-above" })
+  elseif not dock and look.coil then
+    kill(look.coil)
+    look.coil = nil
   end
   set_status(e, look, dock, tick)
   -- its works moving while its dock catches, or lets go until its arms are back (2026-12-07, user):
@@ -1549,7 +1575,9 @@ local function show_catch(c, tick)
     a = c.la * math.max(0, math.min(1, (CA.loose_ticks - (tick - c.lost)) / CA.loose_fade))
   else
     a = faded_in(c, y)
-    if t < c.ta then show_marks(c, x, y, a) else show_marks(c, x, y, a * (1 - (t - c.ta) / CA.mark_fade), true) end
+    -- (gone once its harpoons hit -- user, 2026-12-09; one caught without them: from the grab)
+    local tm = c.th or c.ta
+    if t < tm then show_marks(c, x, y, a) else show_marks(c, x, y, a * (1 - (t - tm) / CA.mark_fade), true) end
   end
   r.color = { a, a, a, a }
   -- (one drawn before on another layer: put on its own, once)
@@ -1897,8 +1925,10 @@ function SL.on_piece(e)
     end
   end
   table.sort(near, function(a, b) return a.dy < b.dy end)
+  -- (stopped at a planet: as the rolls, far fewer -- C.orbit_mult; user, 2026-12-09)
+  local chance = PIECE_CHANCE * (platform.space_location and C.orbit_mult or 1)
   for _, n in ipairs(near) do
-    if math.random() < PIECE_CHANCE then
+    if math.random() < chance then
       e.destroy()
       start_catch(surface, n.dock, name, platform.force, game.tick, nil, { x = x, y = y, x0 = n.x0, yc = n.yc })
       return n.dock
@@ -1915,6 +1945,49 @@ local function pieces_of(name)
   end
   return pieces_cache and pieces_cache[name]
 end
+-- How many of each asteroid one breaking makes in the end (its pieces, and theirs): { [name] = n }.
+local counts_cache
+local function piece_counts(name)
+  if counts_cache == nil then
+    local m = prototypes.mod_data and prototypes.mod_data[S.SLINGER_PIECE_COUNTS]
+    counts_cache = m and m.data or false
+  end
+  return counts_cache and counts_cache[name]
+end
+local function add_pieces(out, name, times, depth)
+  if depth > 4 then return end
+  for child, n in pairs(piece_counts(name) or {}) do
+    out[child] = (out[child] or 0) + times * n
+    add_pieces(out, child, times * n, depth + 1)
+  end
+end
+-- About how long an empty dock waits for an asteroid where its platform is now (user, 2026-12-09), in
+-- ticks; nil: none comes. Its rolls (as SL.tick) and the broken pieces (as SL.on_piece: every asteroid
+-- the game makes there taken to break, each piece of a kind it takes at a piece's chance -- those broken
+-- behind its mouth or far from it are not, so it is a little short). Asked only by its panel.
+function SL.wait_ticks(dock)
+  local one = dock and dock.members and dock.members[1]
+  local platform = one and one.valid and one.surface.platform
+  if not (platform and platform.valid) then return nil end
+  local can, s = size_rank(dock.size), SL.dock_setting(dock)
+  local total, pieces = 0, 0
+  -- (rates_at: a tenth already while stopped at a planet -- the same tenth the pieces have there)
+  for name, p in pairs(rates_at(platform)) do
+    if p > 0 then
+      if SL.catches(size_of(name), can, s, kind_of(name)) then total = total + p end
+      local made = {}
+      add_pieces(made, name, 1, 1)
+      for child, n in pairs(made) do
+        local size = size_of(child)
+        if size and SL.catches(size, can, s, kind_of(child)) then pieces = pieces + p * n end
+      end
+    end
+  end
+  local rate = math.min(C.max_chance, total * C.chance_mult) / C.roll_ticks + pieces * PIECE_CHANCE
+  if rate <= 0 then return nil end
+  return 1 / rate, platform.space_location ~= nil
+end
+
 -- Whether none of the asteroids a dock is set to take can come where its platform is now (its panel's
 -- red line, user 2026-12-07): the game's there, and what they break into (and theirs).
 function SL.none_here(dock)

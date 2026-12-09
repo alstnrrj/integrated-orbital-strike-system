@@ -69,7 +69,7 @@ if next(looks) then data:extend({ { type = "mod-data", name = S.SLINGER_LOOKS, d
 -- size down). Each of its effects making one a dock may hold is told to the script
 -- (trigger_created_entity: on_trigger_created_entity), for a dock to take one now and then; and which
 -- asteroids each one breaks into, for "none of the selected asteroids here" (mod-data S.SLINGER_PIECES).
-local pieces = {}
+local pieces, piece_counts = {}, {}
 local function each_effect(t, f)
   if type(t) ~= "table" then return end
   if t.type then return f(t) end
@@ -82,7 +82,14 @@ for name, a in pairs(data.raw.asteroid or {}) do
       eff.trigger_created_entity = true
       pieces[name] = pieces[name] or {}
       table.insert(pieces[name], eff.entity_name)
+      -- (how many: one at each of its offsets, that many times)
+      local n = (type(eff.offsets) == "table" and #eff.offsets > 0 and #eff.offsets or 1) * (eff.repeat_count or 1)
+      piece_counts[name] = piece_counts[name] or {}
+      piece_counts[name][eff.entity_name] = (piece_counts[name][eff.entity_name] or 0) + n
     end
   end)
 end
-if next(pieces) then data:extend({ { type = "mod-data", name = S.SLINGER_PIECES, data = pieces } }) end
+if next(pieces) then
+  data:extend({ { type = "mod-data", name = S.SLINGER_PIECES, data = pieces },
+    { type = "mod-data", name = S.SLINGER_PIECE_COUNTS, data = piece_counts } })
+end

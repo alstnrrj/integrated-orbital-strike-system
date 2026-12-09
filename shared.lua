@@ -555,6 +555,8 @@ S.HELD_SPRITE = "iosys-held-asteroid-"               -- + asteroid name: its pic
 S.SLINGER_LOOKS = "iosys-slinger-looks"
 -- (which asteroids each one breaks into, of those a dock may hold: prototypes/slinger_sprites.lua)
 S.SLINGER_PIECES = "iosys-slinger-pieces"
+-- (how many of each: asteroid name -> { piece name -> count }, for a dock's expected wait)
+S.SLINGER_PIECE_COUNTS = "iosys-slinger-piece-counts"
 -- The test grapplers, for the map editor only (2026-12-06): a dock by itself, always holding the
 -- asteroid chosen in its window (fired, it holds it again at once). scripts/slinger.lua "Test buildings";
 -- /iosys-catch has a dock catch one as from a roll.
@@ -775,6 +777,7 @@ S.SLINGER = {
 }
 S.GRAPPLER_LAMP = "iosys-grappler-lamp-"          -- + direction name
 S.GRAPPLER_LOWER = "iosys-grappler-"              -- + "bottom-" / "middle-" + direction name (not north)
+S.GRAPPLER_COIL = "iosys-grappler-coil-"          -- + direction name: its coil's light in blue (one of a dock)
 S.GRAPPLER_WORK = "iosys-grappler-work-"          -- + direction name: its works moving (catching, letting go)
 S.GRAPPLER_SOUND = "iosys-grappler-sound-"        -- + "extend" / "grab" / "retract" (catching), "fire" / "hit" / "reel" (harpoons)
 S.GRAPPLER_MARK = "iosys-grappler-mark"           -- the four corners round one coming in (a sprite)

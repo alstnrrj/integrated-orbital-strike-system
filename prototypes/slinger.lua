@@ -182,6 +182,12 @@ for i, dir in ipairs(DIRS) do
     width = 320, height = 310, x = (i - 1) * 320, shift = px(0, 12.5), scale = 0.5 * K,
     blend_mode = "additive", draw_as_glow = true,
   }
+  -- (its coil's light in blue, laid over the cover's orange-red one while it is of a dock: the cover's
+  -- size and place; tools/grappler_export.py)
+  looks[#looks + 1] = {
+    type = "sprite", name = S.GRAPPLER_COIL .. dir, filename = G .. "grappler-coil-" .. dir .. ".png",
+    width = 320, height = 320, scale = 0.5 * K,
+  }
   if dir ~= "north" then
     for part, frame in pairs({ bottom = { 106, 64 }, middle = { 140, 44 } }) do
       looks[#looks + 1] = {

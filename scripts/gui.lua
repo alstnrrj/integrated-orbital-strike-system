@@ -1882,9 +1882,13 @@ local function fill_grappler(frame, rec)
     { "iosys-gui.grappler-state-" .. key }, "[/color]" } })
   local test = e.name == S.INF_GRAPPLER
   if not test then
-    local where = dock and dock.box and SL.dock_caption(dock)
+    local where = dock and dock.box and SL.dock_short_caption(dock)
       or { "", "[color=255,110,90]", { SL.floor_blocked(e) and "iosys-gui.grappler-dock-floor" or "iosys-gui.grappler-no-dock" }, "[/color]" }
     label(own, { "iosys-gui.grappler-info-dock", where })
+    -- (its holding force and what its square's size needs, on a line of their own: user, 2026-12-09)
+    if dock and dock.box then
+      label(own, { "iosys-gui.grappler-info-force", dock.force or 0, SL.dock_need(dock), #dock.members })
+    end
     -- (wide enough for the next size, its grapplers' holding force not: user, 2026-12-09)
     if dock and dock.lack then
       label(own, { "", "[color=255,200,90]", { "iosys-gui.grappler-info-lack", { "iosys-gui.slinger-size-" .. dock.lack.size }, dock.lack.by }, "[/color]" })
@@ -1908,6 +1912,17 @@ local function fill_grappler(frame, rec)
     -- (only when none of them can come here: user, 2026-12-07)
     if dock and SL.none_here(dock) then
       label(own, { "", "[color=255,110,90]", { "iosys-gui.grappler-info-none-here" }, "[/color]" })
+    elseif dock and not (dock.held or dock.catch or dock.drop) and SL.catching(dock) then
+      -- about how long until one comes (its rolls and the broken pieces; user, 2026-12-09)
+      local ticks, orbit = SL.wait_ticks(dock)
+      if ticks then
+        local minutes = math.floor(ticks / 3600 + 0.5)
+        local text = minutes < 1 and { "iosys-gui.grappler-wait-short" }
+          or minutes < 60 and { "iosys-gui.grappler-wait-min", minutes }
+          or { "iosys-gui.grappler-wait-hour", math.floor(minutes / 60), minutes % 60 }
+        if orbit then text = { "iosys-gui.grappler-wait-orbit", text } end
+        label(own, { "iosys-gui.grappler-info-wait", text })
+      end
     end
   end
   local function named(name)
