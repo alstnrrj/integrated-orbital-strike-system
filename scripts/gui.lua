@@ -1937,7 +1937,7 @@ local function fill_grappler(frame, rec)
   local box = section(frame)
   label(box, { "iosys-gui.grappler-info-held", held })
   if h then
-    local mass = not (dock and dock.test) and S.SLINGER.mass[h.size]
+    local mass = not (dock and dock.test) and S.asteroid_mass(h.asteroid, h.size)
     if mass then label(box, { "iosys-gui.grappler-info-mass", U.game_number(mass / 1000) }) end
     held_damage(box, h)
   end

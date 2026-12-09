@@ -293,14 +293,18 @@ SL.drift_away = drift_away
 
 -- The weight of the asteroids held (user, 2026-12-09): only tiles and the hub add to a platform's weight
 -- (tools/heavytile_probe.ps1), so for each dock holding one the foundation tile under the middle of its
--- first grapplers is the heavier copy of that size (S.GRAPPLER_MASS; placed by and mined into the
--- foundation's item, a blueprint takes it as the foundation). Set right whenever what is held changes;
--- st.mass[si][key] = { x, y, name }. Another mod's floor there: no weight. The test grapplers': none.
+-- first grapplers is the heavier copy of that asteroid (S.GRAPPLER_MASS .. its name; placed by and
+-- mined into the foundation's item, a blueprint takes it as the foundation). Set right whenever what is
+-- held changes; st.mass[si][key] = { x, y, name, mass }. Another mod's floor there: no weight. The test
+-- grapplers': none.
 local MASS_TILES
 local function mass_tiles()
   if not MASS_TILES then
     MASS_TILES = {}
-    for _, size in ipairs(C.sizes) do MASS_TILES[S.GRAPPLER_MASS .. size] = true end
+    local n = #S.GRAPPLER_MASS
+    for name in pairs(prototypes.tile) do
+      if name:sub(1, n) == S.GRAPPLER_MASS then MASS_TILES[name] = true end
+    end
   end
   return MASS_TILES
 end
@@ -313,13 +317,14 @@ function SL.weigh(si)
   local want = {}
   for _, dock in ipairs(st.docks[si] or {}) do
     local h = dock.held
-    if h and not dock.test and C.mass[h.size] and prototypes.tile[S.GRAPPLER_MASS .. h.size] then
+    local mass = h and not dock.test and S.asteroid_mass(h.asteroid, h.size)
+    if mass and prototypes.tile[S.GRAPPLER_MASS .. h.asteroid] then
       for _, e in ipairs(dock.members) do
         if e.valid then
           local x, y = math.floor(e.position.x), math.floor(e.position.y)
           local key = x .. "," .. y
           if not want[key] then
-            want[key] = { x = x, y = y, name = S.GRAPPLER_MASS .. h.size }
+            want[key] = { x = x, y = y, name = S.GRAPPLER_MASS .. h.asteroid, mass = mass }
             break
           end
         end
@@ -867,9 +872,7 @@ function SL.tiles_of(platform)
   local st = storage.slinger
   local surface = platform.surface
   for _, m in pairs(st and st.mass and surface and surface.valid and st.mass[surface.index] or {}) do
-    for _, size in ipairs(C.sizes) do
-      if m.name == S.GRAPPLER_MASS .. size then weight = weight - C.mass[size] end
-    end
+    weight = weight - (m.mass or 0)
   end
   return math.max(0, weight / TILE_WEIGHT)
 end
@@ -1434,14 +1437,17 @@ function SL.watch(tick)
   local looks = st.looks or {}
   for _, docks in pairs(st.docks) do
     for _, dock in ipairs(docks) do
-      local state = lamp_state(dock, tick)
-      local key = SL.state_of(dock, tick)
-      for _, e in ipairs(dock.members) do
-        if e.valid then
-          local look = looks[e.unit_number]
-          local own = key == "wires" and e.status == defines.entity_status.disabled_by_control_behavior
-          if not look or look.state ~= state or look.status ~= (own and "own" or key) then
-            paint_one(e, state, dock, tick)
+      -- (one holding looks the same whatever its power and wires: set when it took it; user, 2026-12-10)
+      if not dock.held then
+        local state = lamp_state(dock, tick)
+        local key = SL.state_of(dock, tick)
+        for _, e in ipairs(dock.members) do
+          if e.valid then
+            local look = looks[e.unit_number]
+            local own = key == "wires" and e.status == defines.entity_status.disabled_by_control_behavior
+            if not look or look.state ~= state or look.status ~= (own and "own" or key) then
+              paint_one(e, state, dock, tick)
+            end
           end
         end
       end
@@ -1978,6 +1984,17 @@ function SL.on_piece(e)
   local st = storage.slinger
   local docks = st and st.docks and st.docks[e.surface_index]
   if not (docks and docks[1]) then return end
+  -- Rolled first (user, 2026-12-10): most pieces are not taken, so nothing of the game is asked for
+  -- them. Each dock it may come to has PIECE_CHANCE of it -- 1 - (1 - p)^k for k such docks. One roll
+  -- stands for that: over the chance were every empty dock such a one, no dock is looked at; under it,
+  -- they are, and it is taken if the roll is under the chance of those it may really come to.
+  local empty = 0
+  for _, dock in ipairs(docks) do
+    if not (dock.held or dock.catch or dock.drop or dock.test) and dock.box then empty = empty + 1 end
+  end
+  if empty == 0 then return end
+  local roll = math.random()
+  if roll >= 1 - (1 - PIECE_CHANCE) ^ empty then return end
   local name = e.name
   local size = size_of(name)
   local surface = e.surface
@@ -1986,27 +2003,23 @@ function SL.on_piece(e)
   local v = SL.incoming_speed(platform)
   local x, y = e.position.x, e.position.y
   local kind = kind_of(name)
-  local near = {}
+  local near, count = nil, 0
   for _, dock in ipairs(docks) do
-    if not (dock.held or dock.catch or dock.drop or dock.test) and dock.box and powered(dock) and SL.catching(dock)
-      and SL.catches(size, size_rank(dock.size), SL.dock_setting(dock), kind) then
+    if not (dock.held or dock.catch or dock.drop or dock.test) and dock.box then
+      -- (where it is first, then what the game must be asked)
       local x0, yc = catch_point(dock, size)
       local dy = yc - y
-      if dy > 0 and dy <= CA.far and math.abs(x0 - x) <= CA.far and dy / v >= C.piece.min_ticks then
-        near[#near + 1] = { dock = dock, dy = dy, x0 = x0, yc = yc }
+      if dy > 0 and dy <= CA.far and math.abs(x0 - x) <= CA.far and dy / v >= C.piece.min_ticks
+        and powered(dock) and SL.catching(dock) and SL.catches(size, size_rank(dock.size), SL.dock_setting(dock), kind) then
+        count = count + 1
+        if not near or dy < near.dy then near = { dock = dock, dy = dy, x0 = x0, yc = yc } end
       end
     end
   end
-  table.sort(near, function(a, b) return a.dy < b.dy end)
-  -- (stopped or not: the game sends few to break there as it is; user, 2026-12-10)
-  local chance = PIECE_CHANCE
-  for _, n in ipairs(near) do
-    if math.random() < chance then
-      e.destroy()
-      start_catch(surface, n.dock, name, platform.force, game.tick, nil, { x = x, y = y, x0 = n.x0, yc = n.yc })
-      return n.dock
-    end
-  end
+  if not near or roll >= 1 - (1 - PIECE_CHANCE) ^ count then return end
+  e.destroy()
+  start_catch(surface, near.dock, name, platform.force, game.tick, nil, { x = x, y = y, x0 = near.x0, yc = near.yc })
+  return near.dock
 end
 
 -- What each asteroid breaks into (of those a dock may hold), asked once.
@@ -2116,7 +2129,7 @@ function SL.tick()
           end
         end
       end
-      SL.paint(si)
+      -- (the looks: set where a catch starts -- start_catch -- not gone over here; user, 2026-12-10)
     end
   end
 end

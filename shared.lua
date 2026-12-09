@@ -545,7 +545,7 @@ S.AMMO_ORDER = { "iosys-carbon-steel-impact-rod", "iosys-tungsten-impact-rod" }
 S.GRAPPLER = "iosys-asteroid-grappler"
 S.GRAPPLER_RECIPE = "iosys-asteroid-grappler-hold"   -- its fixed hidden recipe (keeps it working)
 S.GRAPPLER_CATEGORY = "iosys-asteroid-grappler"
-S.GRAPPLER_MASS = "iosys-held-asteroid-mass-"     -- + size: the foundation again, heavier by that size's asteroid
+S.GRAPPLER_MASS = "iosys-held-asteroid-mass-"     -- + the asteroid's name: the foundation again, heavier by that asteroid
 S.FOUNDATION = "space-platform-foundation"        -- the only tile swapped for those
 S.TECH_SLINGER = "iosys-asteroid-slinger"
 S.TECH_SLINGER_HUGE = "iosys-asteroid-slinger-huge" -- (the huge ones and their reservoir: after promethium)
@@ -614,10 +614,14 @@ S.SLINGER = {
   -- under one of the dock's grapplers is swapped for a heavier copy while it is held
   -- (S.GRAPPLER_MASS; scripts/slinger.lua SL.weigh; tools/heavytile_probe.ps1).
   mass = { medium = 50e3, big = 250e3, huge = 1000e3 },
+  -- (an asteroid of its own weight, by its name: none yet. Each asteroid a dock may hold has its own
+  -- heavier tile, named after it -- user, 2026-12-10)
+  mass_of = {},
   -- A broken piece (an asteroid made by another breaking, user 2026-12-07): each empty dock it may come
-  -- to rolls once, nearest first, at chance (1 in 80 -- wherever the platform is, stopped or not: the
-  -- game sends few to break there as it is; user, 2026-12-10), if it is above the dock's mouth, within
-  -- catch.far, and min_ticks from it or more.
+  -- to has a chance of it (1 in 80 -- wherever the platform is, stopped or not: the game sends few to
+  -- break there as it is; user, 2026-12-10), if it is above the dock's mouth, within catch.far, and
+  -- min_ticks from it or more; the nearest takes it. (Rolled before the docks are looked at, by how
+  -- many are empty: scripts/slinger.lua SL.on_piece.)
   piece = { chance = 0.0125, min_ticks = 2 * 60 },
   power = 300e3,                -- W, each grappler
   flight = 20 * 60,             -- ticks from firing to impact, every size
@@ -874,6 +878,8 @@ do
     S.SLINGER_VARIANTS[name] = { carbonic = carbonic, promethium = promethium }
   end
 end
+-- What an asteroid held weighs: its own (S.SLINGER.mass_of), or its size's.
+function S.asteroid_mass(name, size) return S.SLINGER.mass_of[name] or S.SLINGER.mass[size] end
 -- The size of an asteroid (by its collision radius), or nil when it is too small or too large.
 function S.asteroid_size(radius)
   if not radius or radius < 0.75 then return nil end

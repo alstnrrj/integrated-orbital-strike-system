@@ -1,0 +1,16 @@
+{
+  "tile": [
+    [
+      "iosys-held-asteroid-mass-medium",
+      "space-platform-foundation"
+    ],
+    [
+      "iosys-held-asteroid-mass-big",
+      "space-platform-foundation"
+    ],
+    [
+      "iosys-held-asteroid-mass-huge",
+      "space-platform-foundation"
+    ]
+  ]
+}

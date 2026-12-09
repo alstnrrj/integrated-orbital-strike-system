@@ -331,26 +331,7 @@ data:extend({
   },
 })
 
--- The weight of an asteroid held (user, 2026-12-09): the platform's foundation again, heavier by that size's
--- asteroid -- only tiles (and the hub) add to a platform's weight. The script swaps the foundation under
--- one of the dock's grapplers for it while the dock holds one (scripts/slinger.lua SL.weigh). Placed by
--- the foundation's item (a tile no item places crashes the game as a ghost; a blueprint takes it as the
--- foundation: tools/heavytile_probe.ps1), mined into it, named as it.
-do
-  local base = data.raw.tile and data.raw.tile[S.FOUNDATION]
-  if base then
-    for _, size in ipairs(C.sizes) do
-      local t = table.deepcopy(base)
-      t.name = S.GRAPPLER_MASS .. size
-      t.weight = (base.weight or 0) + C.mass[size]
-      t.localised_name = { "tile-name." .. S.FOUNDATION }
-      t.placeable_by = { item = S.FOUNDATION, count = 1 }
-      t.hidden = true
-      t.hidden_in_factoriopedia = true
-      data:extend({ t })
-    end
-  end
-end
+-- (The weight of an asteroid held: a heavier foundation tile for each asteroid, prototypes/slinger_sprites.lua.)
 
 -- The test grappler (map editor only, scripts/slinger.lua "Test buildings"): the grappler, pale
 -- violet as the other test buildings, taking no power. A dock by itself, holding the asteroid chosen

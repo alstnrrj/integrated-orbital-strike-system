@@ -38,8 +38,27 @@ local function looks_sizes(a) return S.asteroid_size(radius_of(a.collision_box))
 
 local sprites = {}
 local looks = {} -- asteroid name -> { key, ... } (its baked looks, S.HELD_SPRITE .. name .. "-" .. i)
+-- The weight of an asteroid held (user, 2026-12-09; one tile for each asteroid, named after it,
+-- 2026-12-10): the platform's foundation again, heavier by that asteroid -- only tiles (and the hub)
+-- add to a platform's weight. The script swaps the foundation under one of the dock's grapplers for it
+-- while the dock holds one (scripts/slinger.lua SL.weigh). Placed by the foundation's item (a tile no
+-- item places crashes the game as a ghost; a blueprint takes it as the foundation:
+-- tools/heavytile_probe.ps1), mined into it.
+local floor = data.raw.tile and data.raw.tile[S.FOUNDATION]
+local mass_tiles = {}
 for name, a in pairs(data.raw.asteroid or {}) do
-  if S.asteroid_size(radius_of(a.collision_box)) then
+  local held_size = S.asteroid_size(radius_of(a.collision_box))
+  if held_size and floor and S.asteroid_mass(name, held_size) then
+    local t = table.deepcopy(floor)
+    t.name = S.GRAPPLER_MASS .. name
+    t.weight = (floor.weight or 0) + S.asteroid_mass(name, held_size)
+    t.localised_name = { "iosys-gui.grappler-mass-tile", a.localised_name or { "entity-name." .. name } }
+    t.placeable_by = { item = S.FOUNDATION, count = 1 }
+    t.hidden = true
+    t.hidden_in_factoriopedia = true
+    mass_tiles[#mass_tiles + 1] = t
+  end
+  if held_size then
     local v = a.graphics_set and a.graphics_set.variations
     local list = v and (v[1] and v or { v }) or {}
     local keys = {}
@@ -63,6 +82,7 @@ for name, a in pairs(data.raw.asteroid or {}) do
   end
 end
 if sprites[1] then data:extend(sprites) end
+if mass_tiles[1] then data:extend(mass_tiles) end
 if next(looks) then data:extend({ { type = "mod-data", name = S.SLINGER_LOOKS, data = looks } }) end
 
 -- Broken pieces (user, 2026-12-07): an asteroid breaking makes smaller ones (the game's: 3 of the next
