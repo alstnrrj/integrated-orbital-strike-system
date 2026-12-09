@@ -948,13 +948,15 @@ end
 ------------------------------------------------------------------------------------------------
 local function pct(activity) return math.floor(activity * 100 + 0.5) end
 
--- What the condenser is doing now: "dead", "no-power", "dry", "recovering", "full", "making", "waiting".
+-- What the condenser is doing now: "dead", "no-power", "dry", "off" (stopped by its circuit condition),
+-- "recovering", "full", "making", "waiting".
 function CH.state(rec)
   if rec.infinite then return "test" end
   if rec.dead then return "dead" end
   if rec.stopped then return "unlinked" end
   if rec.no_power then return "no-power" end
   if rec.dry or rec.blocked then return "dry" end -- (blocked: no water to condense with)
+  if rec.off then return "off" end
   if rec.activity < 1 then return "recovering" end
   if rec.photons >= CH.capacity(rec) - 0.5 then return "full" end
   -- (by the light coming in, not by what the machine does at this moment: it turns light into
@@ -968,6 +970,7 @@ local STATE = {
   dead = { DOT.red, "chelios-state-dead", "red" },
   unlinked = { DOT.red, "chelios-state-unlinked", "red" },
   ["no-power"] = { DOT.red, "chelios-state-no-power", "red" },
+  off = { DOT.red, nil, "red", text = U.CIRCUIT_OFF_TEXT }, -- (the game's own words)
   dry = { DOT.yellow, "chelios-state-dry", "yellow" },
   recovering = { DOT.yellow, "chelios-state-recovering", "yellow" },
   full = { DOT.green, "chelios-state-full", "green" },
@@ -1060,17 +1063,17 @@ local function show(rec)
   local e = rec.entity
   condenser_look(rec, CH.state(rec))
   local st = state_look(rec)
-  local label = { "iosys-gui." .. st[2], pct(rec.activity) }
+  local label = st.text or { "iosys-gui." .. st[2], pct(rec.activity) }
   pcall(function()
     e.custom_status = { diode = defines.entity_status_diode[st[3]], label = label }
   end)
-  local rate = string.format("%.1f", rec.blocked and 0 or rec.rate or 0)
+  local rate = string.format("%.1f", (rec.blocked or rec.off) and 0 or rec.rate or 0)
   local photons = math.floor(rec.photons + 0.5)
   local sun = rec.sun and rec.sun.state == "up" and CH.sun_alt and CH.sun_alt(rec) or nil
   local key = CH.state(rec) .. (rec.dry and "!" or "") .. "|" .. pct(rec.activity) .. "|" .. photons .. "|" .. rate .. "|" .. (sun and rec.sun.rank or "")
   if rec.alt_key ~= key and rec.alt_text and rec.alt_text.valid and rec.alt_text2 and rec.alt_text2.valid then
     -- (Alt mode: the part before "—" only, so condensers side by side do not write over each other)
-    local short = ALT_SHORT[st[2]]
+    local short = st[2] and ALT_SHORT[st[2]]
     rec.alt_text.text = { "", st[1], " ", short and { "iosys-gui." .. short } or label }
     -- (the second sun on its own line over the state, while it is up)
     if sun and not (rec.alt_text0 and rec.alt_text0.valid) then
@@ -1199,10 +1202,13 @@ local function update_machine(rec, dt)
   local status = e.status
   rec.no_power = status == defines.entity_status.no_power
   rec.making = status == defines.entity_status.working or status == defines.entity_status.low_power
+  -- Stopped by its circuit condition: it condenses nothing, as when full (its share of the light is
+  -- lost, as without power; its cheliophyll lives on the link's water). Not short of water for that.
+  rec.off = not rec.no_power and U.circuit_off(e) or nil
   -- Light enough for a craft waiting in it and no water for one: it makes nothing, however little
   -- light comes (the sums below only tell above a couple of crafts in SHORT_WINDOW seconds). Seen two
   -- updates running, as the moment after a craft, before its pipes fill it again, looks the same.
-  local stuck = not rec.no_power and e.get_fluid_count(S.LIGHT) >= C.condense_batch
+  local stuck = not rec.no_power and not rec.off and e.get_fluid_count(S.LIGHT) >= C.condense_batch
     and e.get_fluid_count("water") < C.condense_water
     and e.get_fluid_count(S.PHOTONS) < CH.capacity(rec) - C.condense_batch
   rec.stuck = stuck and (rec.stuck or 0) + 1 or nil
@@ -1221,7 +1227,7 @@ local function update_machine(rec, dt)
   local made = rec.done and done and (done - rec.done) * C.condense_batch
   rec.done = done
   local due = math.min(rec.rate or 0, S.condense_cap()) * dt -- (the machine makes no more than that)
-  if made and not rec.no_power and due > 0
+  if made and not rec.no_power and not rec.off and due > 0
     and e.get_fluid_count(S.PHOTONS) < CH.capacity(rec) - due - LIGHT_BOX then
     rec.due_sum, rec.made_sum, rec.sum_time = (rec.due_sum or 0) + due, (rec.made_sum or 0) + made, (rec.sum_time or 0) + dt
     if rec.sum_time >= SHORT_WINDOW - 1e-6 then
@@ -1261,7 +1267,7 @@ function CH.update_link(link, dt)
     local grace = false
     for i, rec in ipairs(recs) do
       local e = rec.entity
-      local condensing = not rec.no_power and (rec.rate or 0) > 0 and e.get_fluid_count(S.PHOTONS) < CH.capacity(rec)
+      local condensing = not rec.no_power and not rec.off and (rec.rate or 0) > 0 and e.get_fluid_count(S.PHOTONS) < CH.capacity(rec)
       local by_recipe = condensing and math.min(rec.rate, S.condense_cap()) * C.condense_water / C.condense_batch or 0
       needs[i] = math.max(0, (S.condenser_water(rec.rate, a, condensing) - by_recipe) * dt)
       if rec.born and game.tick - rec.born < C.over_grace then grace = true end
@@ -1357,7 +1363,7 @@ function CH.info(rec)
         local g, m = CH.leaf_light(r)
         link_most = link_most + m
         link_photons, link_storage = link_photons + (r.photons or 0), link_storage + CH.capacity(r)
-        if not r.blocked then
+        if not r.blocked and not r.off then
           link_rate = link_rate + (r.rate or 0)
           link_condense = link_condense + math.min(g, m) * r.activity
         end
@@ -1367,7 +1373,7 @@ function CH.info(rec)
   -- Water a second it needs now (what to supply): a tenth of a photon's worth for the photons it makes
   -- (the recipe), and the little the complex drinks between crafts and while nothing is made. And
   -- whether it got too little lately (CH.update_one: for SHORT_SHOWN ticks after) or has none (dry).
-  local making = (rec.rate or 0) > 0 and (rec.photons or 0) < CH.capacity(rec) - 0.5
+  local making = not rec.off and (rec.rate or 0) > 0 and (rec.photons or 0) < CH.capacity(rec) - 0.5
   -- (an overgrown complex: all of it by its activity, S.condenser_water)
   local water_use = (rec.infinite or rec.dead) and 0 or S.condenser_water(rec.rate, rec.activity, making)
   -- And what it would need with its complex fully alive (what to supply for it to recover: it makes,
@@ -1379,8 +1385,8 @@ function CH.info(rec)
   local water_short = not rec.infinite and not rec.dead
     and (rec.dry == true or rec.short_tick ~= nil and game.tick - rec.short_tick <= SHORT_SHOWN)
   return {
-    dot = st[1], label = { "iosys-gui." .. st[2], pct(rec.activity) }, infinite = rec.infinite,
-    photons = math.floor((rec.photons or 0) + 0.5), storage = math.floor(CH.capacity(rec) + 0.5), rate = rec.blocked and 0 or rec.rate or 0,
+    dot = st[1], label = st.text or { "iosys-gui." .. st[2], pct(rec.activity) }, infinite = rec.infinite,
+    photons = math.floor((rec.photons or 0) + 0.5), storage = math.floor(CH.capacity(rec) + 0.5), rate = (rec.blocked or rec.off) and 0 or rec.rate or 0,
     -- the beam at its strongest: photons a second, and their damage a second with the research
     beam_rate = beam_rate, beam_dps = CH.beam_dps(e.force, beam_rate),
     -- (and the most its link gives a beam; none with a test condenser's cannons: no limit)

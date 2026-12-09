@@ -5,6 +5,8 @@ Date: 2026-12-06
     - Resized the thunderstrike inductor core graphics to fit its 6×6 area.
     - C.H.E.L.I.O.S. area strikes no longer evaporate resources. Use selective strike or the held beam instead.
     - K.O.M.E.T. droppers and thunderstrike inductor cores now stop firing when disabled by the circuit network.
+  Bugfixes:
+    - Fixed C.H.E.L.I.O.S. photon condensers disabled by the circuit network showing as condensing or short of water.
 ---------------------------------------------------------------------------------------------------
 Version: 2.2.2
 Date: 2026-12-05
