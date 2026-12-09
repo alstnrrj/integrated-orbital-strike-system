@@ -276,6 +276,21 @@ local function drop_held(h)
   h.texts = nil
 end
 
+-- One held lost with no dock to let it go (its dock gone or too small now; user, 2026-12-09: not gone
+-- there and then): drifting off down the screen as one thrown away (show_drop's drift) -- at once, no
+-- hands to open and no arms' sound; of no dock (free), so the docks there are not kept busy.
+local function drift_away(si, h, tick)
+  for _, t in pairs(h.texts or {}) do kill(t) end
+  h.texts = nil
+  local r = h.render
+  if not (r and r.valid) then return end
+  local st = storage.slinger
+  st.drops[si] = st.drops[si] or {}
+  table.insert(st.drops[si], { position = h.position, asteroid = h.asteroid, look = h.look, size = h.size,
+    start = tick - C.drop.open, render = r, o0 = r.orientation or 0, drift = true, free = true, sounded = true })
+end
+SL.drift_away = drift_away
+
 -- The weight of the asteroids held (user, 2026-12-09): only tiles and the hub add to a platform's weight
 -- (tools/heavytile_probe.ps1), so for each dock holding one the foundation tile under the middle of its
 -- first grapplers is the heavier copy of that size (S.GRAPPLER_MASS; placed by and mined into the
@@ -391,7 +406,7 @@ function SL.refresh(surface, gone)
       home.held = h
       keep[#keep + 1] = h
     else
-      drop_held(h)
+      drift_away(si, h, game.tick)
       local force = game.forces[h.force]
       if force then force.print({ "iosys-msg.slinger-lost", "[entity=" .. h.asteroid .. "]", { "iosys-gui.slinger-size-" .. h.size } }) end
     end
@@ -1851,7 +1866,13 @@ function SL.animate(tick)
         local dock = c.dock
         if dock then dock.catch = nil end
         local force = game.forces[c.force]
-        if dock and force and not dock.held then hold(surface, dock, c.asteroid, force, c.render, c.look) else kill(c.render) end
+        if dock and force and not dock.held then
+          hold(surface, dock, c.asteroid, force, c.render, c.look)
+        else
+          -- (no dock to hold it after all: drifting off, not gone there and then)
+          local x, y = catch_at(c, tick)
+          drift_away(si, { position = { x = x, y = y }, asteroid = c.asteroid, look = c.look, size = c.size, render = c.render }, tick)
+        end
       elseif c.dock and tick - c.start >= arms_at(c) then
         -- (its arms move only from when its harpoons are shot: still while it comes from afar)
         moving[#moving + 1] = c.dock
