@@ -47,12 +47,3 @@ if data.raw.fluid[S.PHOTONS] then
   end
 end
 
--- Cliff explosives research: impact rods break cliffs where they land.
-if on("iosys-enable-kinetic") and data.raw.technology["cliff-explosives"] then
-  local tech = data.raw.technology["cliff-explosives"]
-  tech.effects = tech.effects or {}
-  table.insert(tech.effects, {
-    type = "nothing", icon = G .. "icons/carbon-steel-rod.png", icon_size = 64,
-    effect_description = { "modifier-description.iosys-rod-cliffs" },
-  })
-end
