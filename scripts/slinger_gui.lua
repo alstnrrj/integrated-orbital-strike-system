@@ -132,7 +132,7 @@ function SG.open_panel(player, entity)
   sizes.style.vertical_align = "center"
   sizes.style.horizontal_spacing = 8
   local label = sizes.add({ type = "label", caption = { "iosys-gui.grappler-min" }, tooltip = { "iosys-gui.grappler-min-tip" } })
-  label.style.width = 70
+  label.style.minimal_width = 70 -- (as wide as its words: cut short at 70; user, 2026-12-10)
   for _, size in ipairs(S.SLINGER.sizes) do
     flib_gui.add(sizes, {
       type = "checkbox", state = true, caption = { "iosys-gui.slinger-size-" .. size }, tags = { unit = unit, size = size },
@@ -146,7 +146,7 @@ function SG.open_panel(player, entity)
   kinds.style.horizontal_spacing = 8
   label = kinds.add({ type = "label", caption = { "", { "iosys-gui.grappler-kinds" }, " [img=info]" },
     tooltip = { "iosys-gui.grappler-kinds-tip" } })
-  label.style.width = 70
+  label.style.minimal_width = 70 -- (as wide as its words: cut short at 70; user, 2026-12-10)
   local slots = kinds.add({ type = "flow", name = "slots", direction = "horizontal" })
   slots.style.horizontal_spacing = 0
   kinds.visible = SL.kind_choices()[1] ~= nil

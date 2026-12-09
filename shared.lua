@@ -598,6 +598,10 @@ S.SLINGER = {
   -- Stopped at a planet (not on a route), the chance times this (user, 2026-12-09: asteroids are gone
   -- out for and brought back, the rods are what is dropped from orbit all the while)
   orbit_mult = 0.1,
+  -- Stopped on a route too (user, 2026-12-10): slower than stop_speed, as the game's own asteroids come
+  -- a tenth as often there (SpacePlatform::trySpawnAsteroid, Rseding91's gist: speed < 0.2, not at a
+  -- location, x 0.1).
+  stop_speed = 0.2,
   -- What a held asteroid weighs (user, 2026-12-09; the game's weight, 1000 a ton: a foundation tile is
   -- 200, the hub 40000). Only tiles and the hub add to a platform's weight, so the foundation tile
   -- under one of the dock's grapplers is swapped for a heavier copy while it is held

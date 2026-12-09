@@ -813,6 +813,12 @@ function SL.point_rate(points, d)
   return list[#list].probability or 0
 end
 
+-- Whether a platform is stopped: at a planet, or on a route slower than C.stop_speed (user, 2026-12-10).
+local function stopped(platform)
+  return platform.space_location ~= nil or (platform.speed or 0) < C.stop_speed
+end
+SL.stopped = stopped
+
 -- The game's spawn rate of each asteroid (that a dock holds) where the platform is: { [name] = p }.
 local function rates_at(platform)
   local out = {}
@@ -828,9 +834,10 @@ local function rates_at(platform)
   end
   local c, dist = platform.space_connection, platform.distance
   if c and dist then
+    local mult = stopped(platform) and C.orbit_mult or 1 -- (stopped on its way: far fewer too)
     for _, d in pairs(c.asteroid_spawn_definitions or {}) do
       if d.type == "entity" and size_of(d.asteroid) then
-        out[d.asteroid] = (out[d.asteroid] or 0) + SL.point_rate(d.spawn_points, dist)
+        out[d.asteroid] = (out[d.asteroid] or 0) + SL.point_rate(d.spawn_points, dist) * mult
       end
     end
   end
@@ -1696,7 +1703,7 @@ end
 
 -- from: a broken piece's { x, y, x0, yc } -- coming from where it broke (straight, as bright as it was),
 -- not from far above.
-local function start_catch(surface, dock, name, force, tick, forced, from)
+local function start_catch(surface, dock, name, force, tick, forced, from, far)
   local cx, cy = dock.center.x, dock.center.y
   local c = { center = { x = cx, y = cy }, asteroid = name, look = SL.pick_look(name), size = size_of(name),
     force = force.index, start = tick, o0 = SL.pick_tilt(), dock = dock, forced = forced, -- (not turning: its light is in its picture; tilted a little)
@@ -1708,7 +1715,7 @@ local function start_catch(surface, dock, name, force, tick, forced, from)
   else
     c.x0, c.yc = catch_point(dock, c.size)
     c.xs = c.x0 + (math.random() * 2 - 1) * CA.spread
-    c.y0 = dock.box[2] - CA.far
+    c.y0 = dock.box[2] - (far or CA.far) -- (far: asked by the test command)
   end
   c.mx, c.my = cx, cy
   SL.plan_catch(c)
@@ -1949,7 +1956,7 @@ function SL.on_piece(e)
   end
   table.sort(near, function(a, b) return a.dy < b.dy end)
   -- (stopped at a planet: as the rolls, far fewer -- C.orbit_mult; user, 2026-12-09)
-  local chance = PIECE_CHANCE * (platform.space_location and C.orbit_mult or 1)
+  local chance = PIECE_CHANCE * (stopped(platform) and C.orbit_mult or 1)
   for _, n in ipairs(near) do
     if math.random() < chance then
       e.destroy()
@@ -2008,7 +2015,7 @@ function SL.wait_ticks(dock)
   end
   local rate = math.min(C.max_chance, total * C.chance_mult) / C.roll_ticks + pieces * PIECE_CHANCE
   if rate <= 0 then return nil end
-  return 1 / rate, platform.space_location ~= nil
+  return 1 / rate, stopped(platform)
 end
 
 -- Whether none of the asteroids a dock is set to take can come where its platform is now (its panel's
@@ -2167,21 +2174,45 @@ end
 -- (pure, for the tests) The asteroid a test catch asks for: "big-metallic" (or with
 -- "-asteroid") among choices; none given: the dock's own size, metallic if there is one, else the
 -- first of that size. nil: no such asteroid.
-function SL.catch_name(param, dock_size, choices, size)
+-- (user, 2026-12-10) "big-metallic" or the full name: that one, whatever the dock is set to. A size
+-- alone ("big"): one of that size of a kind the dock is set to (s: SL.sound; any of them, none set:
+-- any kind). None: the largest size it is set to and holds, so. A number after it (or alone): how far
+-- above the dock it comes from, tiles (CATCH_FAR). Returns its name and that distance (nil: as ever),
+-- or nil and why ("unknown", "no-size").
+local CATCH_FAR = { 5, 200 }
+function SL.catch_name(param, dock_size, choices, size, s, kind)
   local p = (param or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
+  local far
+  local head, tail = p:match("^(.-)%s*([%d%.]+)$")
+  if tail and tonumber(tail) and (head == "" or p:find("%s")) then
+    far = math.max(CATCH_FAR[1], math.min(CATCH_FAR[2], tonumber(tail)))
+    p = head
+  end
+  s = s or SL.sound(nil)
+  local want
   if p == "" then
-    local first
+    for _, z in ipairs(C.sizes) do
+      if s.sizes[z] and size_rank(z) <= size_rank(dock_size) then want = z end
+    end
+    if not want then return nil, "no-size" end
+  else
+    for _, z in ipairs(C.sizes) do if p == z then want = z end end
+  end
+  if want then
+    local list = {}
     for _, n in ipairs(choices) do
-      if size(n) == dock_size then
-        if n == dock_size .. "-metallic-asteroid" then return n end
-        first = first or n
+      if size(n) == want then
+        local ok = not s.kinds[1]
+        for _, k in ipairs(s.kinds) do if kind and kind(n) == k then ok = true end end
+        if ok then list[#list + 1] = n end
       end
     end
-    return first
+    if not list[1] then return nil, "unknown" end
+    return list[math.random(#list)], far
   end
   if not p:find("%-asteroid$") then p = p .. "-asteroid" end
-  for _, n in ipairs(choices) do if n == p then return n end end
-  return nil
+  for _, n in ipairs(choices) do if n == p then return n, far end end
+  return nil, "unknown"
 end
 
 -- A test catch (the remote interface's slinger_catch, scripts/remote.lua; no command of the mod's own:
@@ -2197,12 +2228,12 @@ function SL.test_catch(e, param)
     for _, m in ipairs(d.members) do if m.valid and m.unit_number == e.unit_number then dock = d end end
   end
   if not (dock and surface.platform) then return nil, "no-dock" end
-  local name = SL.catch_name(param, dock.size, SL.test_choices(), size_of)
-  if not name then return nil, "unknown" end
+  local name, far = SL.catch_name(param, dock.size, SL.test_choices(), size_of, SL.dock_setting(dock), kind_of)
+  if not name then return nil, far end
   if size_rank(size_of(name)) > size_rank(dock.size) then return nil, "too-big" end
   if dock.test or dock.held or dock.catch or dock.drop then return nil, "busy" end
-  start_catch(surface, dock, name, surface.platform.force, game.tick, true) -- (settings not asked)
-  return name
+  start_catch(surface, dock, name, surface.platform.force, game.tick, true, nil, far) -- (settings not asked)
+  return name, far or CA.far
 end
 
 ------------------------------------------------------------------------------------------------
