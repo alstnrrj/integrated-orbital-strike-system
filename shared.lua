@@ -550,7 +550,7 @@ S.FOUNDATION = "space-platform-foundation"        -- the only tile swapped for t
 S.TECH_SLINGER = "iosys-asteroid-slinger"
 S.TECH_SLINGER_HUGE = "iosys-asteroid-slinger-huge" -- (the huge ones and their reservoir: after promethium)
 S.HELD_SPRITE = "iosys-held-asteroid-"               -- + asteroid name: its picture (data-final-fixes)
--- The asteroid's looks (2026-12-07): mod-data, asteroid name -> { key of slinger_shapes.lua, ... }, its
+-- The asteroid's looks (2026-12-07): mod-data, asteroid name -> { key of prototypes/slinger_shapes.lua, ... }, its
 -- baked round pictures S.HELD_SPRITE .. name .. "-" .. i (prototypes/slinger_sprites.lua).
 S.SLINGER_LOOKS = "iosys-slinger-looks"
 -- (which asteroids each one breaks into, of those a dock may hold: prototypes/slinger_sprites.lua)

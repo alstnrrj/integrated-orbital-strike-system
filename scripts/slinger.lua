@@ -723,8 +723,8 @@ function SL.kind_choices() kinds_known(); return kind_list end
 function SL.kind_rep(k) kinds_known(); return kind_reps[k] end
 
 -- An asteroid's looks (2026-12-07): its round pictures with the light baked in, if it has any
--- (S.SLINGER_LOOKS: keys of slinger_shapes.lua), and the outline of each, for the arms.
-local SHAPES = require("slinger_shapes")
+-- (S.SLINGER_LOOKS: keys of prototypes/slinger_shapes.lua), and the outline of each, for the arms.
+local SHAPES = require("prototypes.slinger_shapes")
 local OUTLINE = {}
 -- (each baked at 4 quarter turns, "<key>@<turns>": its outline turned as far, clockwise)
 local function turned(e, q)

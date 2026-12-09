@@ -2,14 +2,14 @@
 -- held and falling (the asteroid itself is only ever a picture). Every mod's asteroids, so this runs in
 -- data-final-fixes.
 -- The game lights asteroids with their normal maps, which a picture cannot; so for the game's own
--- asteroid pictures the mod has its own with the light baked in, each at 4 quarter turns (slinger_shapes.lua,
+-- asteroid pictures the mod has its own with the light baked in, each at 4 quarter turns (prototypes/slinger_shapes.lua,
 -- 2026-12-07, tools/asteroid_bake_light.py): an asteroid whose looks include any of them gets those
 --   S.HELD_SPRITE .. name .. "-" .. i  (one picked for each catch; listed in mod-data S.SLINGER_LOOKS,
 --                                       with the key of each, "<key>@<turns>", for its outline),
 -- and S.HELD_SPRITE .. name is its first of them. Any other: S.HELD_SPRITE .. name is its own first
 -- picture, colour only, caught as a circle.
 local S = require("shared")
-local SHAPES = require("slinger_shapes")
+local SHAPES = require("prototypes.slinger_shapes")
 
 local function radius_of(box)
   if not box then return nil end
