@@ -590,28 +590,35 @@ S.SLINGER = {
   reach = 10,                   -- (normal quality; the square the game draws while placing one)
   reach_level = { [0] = 10, [1] = 12, [2] = 14, [3] = 16, [5] = 20 },
   reach_color = { 0.05, 0.12, 0.3, 0.3 },  -- its square drawn over empty space (scripts/slinger.lua)
-  -- An empty dock rolls for an asteroid every roll_ticks: the chance is the game's own spawn rate of
-  -- the sizes it can hold where the platform is, times chance_mult (at most max_chance)
+  -- An empty dock rolls for an asteroid every roll_ticks (user, 2026-12-10): the chance is how many of
+  -- the asteroids it takes really come to the platform in that time -- as the game makes them
+  -- (SpacePlatform::trySpawnAsteroid, Rseding91's gist; docs/reference.md): the rate the space map's graph
+  -- shows there (its route's, and its two ends' own fading along it), times the map's spawning rate, times
+  -- (W + H [+ W x speed x 10 moving; x 0.1 stopped on a route]) / 1024 of the platform's box and the
+  -- game's margin round it (spawn_margin) -- times take (1 in 200), at most max_chance.
+  -- The platform's box is not told: its tiles from its weight (tiles and the hub only weigh; less what
+  -- the held asteroids add), taken as shape times as long as wide (platforms are built narrow).
   roll_ticks = 10 * 60,
-  chance_mult = 15,
+  take = 0.005,
   max_chance = 0.5,
-  -- Stopped at a planet (not on a route), the chance times this (user, 2026-12-09: asteroids are gone
-  -- out for and brought back, the rods are what is dropped from orbit all the while)
-  orbit_mult = 0.1,
-  -- Stopped on a route too (user, 2026-12-10): slower than stop_speed, as the game's own asteroids come
-  -- a tenth as often there (SpacePlatform::trySpawnAsteroid, Rseding91's gist: speed < 0.2, not at a
-  -- location, x 0.1).
+  shape = 3,
+  spawn_margin = { 96, 120 },  -- (wide, long: the game's asteroid_spawning_offset, -48..48 and -72..48)
+  spawn_base = 1024,
+  speed_mult = 10,
+  -- Stopped: on a route slower than stop_speed, a tenth come (stop_mult); at a planet no fewer than its
+  -- own rate, but none of the speed's. (No chance of the mod's own on top of that any more.)
   stop_speed = 0.2,
+  stop_mult = 0.1,
   -- What a held asteroid weighs (user, 2026-12-09; the game's weight, 1000 a ton: a foundation tile is
   -- 200, the hub 40000). Only tiles and the hub add to a platform's weight, so the foundation tile
   -- under one of the dock's grapplers is swapped for a heavier copy while it is held
   -- (S.GRAPPLER_MASS; scripts/slinger.lua SL.weigh; tools/heavytile_probe.ps1).
   mass = { medium = 50e3, big = 250e3, huge = 1000e3 },
   -- A broken piece (an asteroid made by another breaking, user 2026-12-07): each empty dock it may come
-  -- to rolls once, nearest first, at share of the share of the game's asteroids the rolls above take
-  -- (chance_mult / roll_ticks: 1 in 40 if the game's rates are a tick's; half that, as fewer of them
-  -- come right), if it is above the dock's mouth, within catch.far, and min_ticks from it or more.
-  piece = { share = 0.5, min_ticks = 2 * 60 },
+  -- to rolls once, nearest first, at chance (1 in 80 -- wherever the platform is, stopped or not: the
+  -- game sends few to break there as it is; user, 2026-12-10), if it is above the dock's mouth, within
+  -- catch.far, and min_ticks from it or more.
+  piece = { chance = 0.0125, min_ticks = 2 * 60 },
   power = 300e3,                -- W, each grappler
   flight = 20 * 60,             -- ticks from firing to impact, every size
   fall_scale = { medium = 3, big = 5, huge = 7 }, -- the falling asteroid's picture, times its own size

@@ -1912,8 +1912,9 @@ local function fill_grappler(frame, rec)
     -- (only when none of them can come here: user, 2026-12-07)
     if dock and SL.none_here(dock) then
       label(own, { "", "[color=255,110,90]", { "iosys-gui.grappler-info-none-here" }, "[/color]" })
-    elseif dock and not (dock.held or dock.catch or dock.drop) and SL.catching(dock) then
-      -- about how long until one comes (its rolls and the broken pieces; user, 2026-12-09)
+    elseif dock and SL.catching(dock) then
+      -- about how long until one comes (its rolls and the broken pieces; user, 2026-12-09) -- told while
+      -- it holds one too: how long the next would take (user, 2026-12-10)
       local ticks, orbit = SL.wait_ticks(dock)
       if ticks then
         local minutes = math.floor(ticks / 3600 + 0.5)

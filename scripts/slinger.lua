@@ -819,29 +819,72 @@ local function stopped(platform)
 end
 SL.stopped = stopped
 
--- The game's spawn rate of each asteroid (that a dock holds) where the platform is: { [name] = p }.
+-- The game's spawn rate of each asteroid (that a dock holds) where the platform is, as the space map's
+-- graph shows it: { [name] = p } a tick, for a platform of the game's base size standing there
+-- (SL.arrive_mult for this one). On a route (user, 2026-12-10): its own, and its two ends' fading along
+-- it -- each planet's own all the way to where its asteroid_spawn_influence of the route ends.
+local function add_place(out, loc, share)
+  if not (loc and share > 0) then return end
+  for _, d in pairs(loc.asteroid_spawn_definitions or {}) do
+    if d.type == "entity" and size_of(d.asteroid) then
+      out[d.asteroid] = (out[d.asteroid] or 0) + (d.probability or 0) * share
+    end
+  end
+end
 local function rates_at(platform)
   local out = {}
   local loc = platform.space_location
   if loc then
-    -- (stopped at a planet: far fewer -- C.orbit_mult; user, 2026-12-09)
-    for _, d in pairs(loc.asteroid_spawn_definitions or {}) do
-      if d.type == "entity" and size_of(d.asteroid) then
-        out[d.asteroid] = (out[d.asteroid] or 0) + (d.probability or 0) * C.orbit_mult
-      end
-    end
+    add_place(out, loc, 1)
     return out
   end
   local c, dist = platform.space_connection, platform.distance
   if c and dist then
-    local mult = stopped(platform) and C.orbit_mult or 1 -- (stopped on its way: far fewer too)
     for _, d in pairs(c.asteroid_spawn_definitions or {}) do
       if d.type == "entity" and size_of(d.asteroid) then
-        out[d.asteroid] = (out[d.asteroid] or 0) + SL.point_rate(d.spawn_points, dist) * mult
+        out[d.asteroid] = (out[d.asteroid] or 0) + SL.point_rate(d.spawn_points, dist)
       end
+    end
+    for _, e in ipairs({ { c.from, dist }, { c.to, 1 - dist } }) do
+      local reach = e[1] and e[1].asteroid_spawn_influence or 0
+      if reach > 0 and e[2] < reach then add_place(out, e[1], 1 - e[2] / reach) end
     end
   end
   return out
+end
+
+-- About how many tiles a platform has: only its tiles and hub weigh (and what the held asteroids add,
+-- SL.weigh), so its weight less those over a tile's.
+local TILE_WEIGHT, HUB_WEIGHT
+function SL.tiles_of(platform)
+  if not TILE_WEIGHT then
+    local t = prototypes.tile and prototypes.tile["space-platform-foundation"]
+    local h = prototypes.entity and prototypes.entity["space-platform-hub"]
+    TILE_WEIGHT = t and t.weight and t.weight > 0 and t.weight or 200
+    HUB_WEIGHT = h and h.weight or 40000
+  end
+  local weight = (platform.weight or 0) - HUB_WEIGHT
+  local st = storage.slinger
+  local surface = platform.surface
+  for _, m in pairs(st and st.mass and surface and surface.valid and st.mass[surface.index] or {}) do
+    for _, size in ipairs(C.sizes) do
+      if m.name == S.GRAPPLER_MASS .. size then weight = weight - C.mass[size] end
+    end
+  end
+  return math.max(0, weight / TILE_WEIGHT)
+end
+
+-- How many of the graph's asteroids really come to this platform (times rates_at): by its box and its
+-- speed, as the game makes them (S.SLINGER's notes), and the map's spawning rate.
+function SL.arrive_mult(platform)
+  local side = math.sqrt(SL.tiles_of(platform) / C.shape)
+  local w, h = side + C.spawn_margin[1], side * C.shape + C.spawn_margin[2]
+  local v = math.abs(platform.speed or 0)
+  local g = w + h
+  if v >= C.stop_speed then g = g + w * v * C.speed_mult
+  elseif not platform.space_location then g = g * C.stop_mult end
+  local ms = game.map_settings and game.map_settings.asteroids
+  return g / C.spawn_base * (ms and ms.spawning_rate or 1)
 end
 
 SL.rates_at = rates_at
@@ -1928,7 +1971,7 @@ end
 -- A broken piece (S.SLINGER.piece, user 2026-12-07): the empty docks it may come to (on, powered,
 -- set to take it, their mouth below it, within catch.far, piece.min_ticks away or more) roll for it,
 -- nearest first; the first to win takes it -- the piece is gone, its picture comes from there.
-local PIECE_CHANCE = C.chance_mult / C.roll_ticks * C.piece.share
+local PIECE_CHANCE = C.piece.chance
 SL.PIECE_CHANCE = PIECE_CHANCE
 function SL.on_piece(e)
   if not (e and e.valid) then return end
@@ -1955,8 +1998,8 @@ function SL.on_piece(e)
     end
   end
   table.sort(near, function(a, b) return a.dy < b.dy end)
-  -- (stopped at a planet: as the rolls, far fewer -- C.orbit_mult; user, 2026-12-09)
-  local chance = PIECE_CHANCE * (stopped(platform) and C.orbit_mult or 1)
+  -- (stopped or not: the game sends few to break there as it is; user, 2026-12-10)
+  local chance = PIECE_CHANCE
   for _, n in ipairs(near) do
     if math.random() < chance then
       e.destroy()
@@ -2001,7 +2044,7 @@ function SL.wait_ticks(dock)
   if not (platform and platform.valid) then return nil end
   local can, s = size_rank(dock.size), SL.dock_setting(dock)
   local total, pieces = 0, 0
-  -- (rates_at: a tenth already while stopped at a planet -- the same tenth the pieces have there)
+  local mult = SL.arrive_mult(platform)
   for name, p in pairs(rates_at(platform)) do
     if p > 0 then
       if SL.catches(size_of(name), can, s, kind_of(name)) then total = total + p end
@@ -2013,7 +2056,8 @@ function SL.wait_ticks(dock)
       end
     end
   end
-  local rate = math.min(C.max_chance, total * C.chance_mult) / C.roll_ticks + pieces * PIECE_CHANCE
+  -- (every one that comes taken to break, right for a dock to take its pieces: the turrets' work)
+  local rate = math.min(C.max_chance, total * mult * C.roll_ticks * C.take) / C.roll_ticks + pieces * mult * PIECE_CHANCE
   if rate <= 0 then return nil end
   return 1 / rate, stopped(platform)
 end
@@ -2050,15 +2094,17 @@ function SL.tick()
     local surface = game.surfaces[si]
     local platform = surface and surface.platform
     if platform and platform.valid then
-      local rates
+      local rates, mult
       for _, dock in ipairs(docks) do
         if not dock.held and not dock.catch and not dock.drop and not dock.test and powered(dock) and SL.catching(dock) then
           rates = rates or rates_at(platform)
+          mult = mult or SL.arrive_mult(platform)
           local total, can, s = 0, size_rank(dock.size), SL.dock_setting(dock)
           for name, p in pairs(rates) do
             if SL.catches(size_of(name), can, s, kind_of(name)) then total = total + p end
           end
-          local chance = math.min(C.max_chance, total * C.chance_mult)
+          -- (of those that come in this time, C.take; user, 2026-12-10)
+          local chance = math.min(C.max_chance, total * mult * C.roll_ticks * C.take)
           if total > 0 and math.random() < chance then
             local pick = math.random() * total
             for name, p in pairs(rates) do
