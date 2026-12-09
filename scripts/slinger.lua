@@ -553,7 +553,7 @@ SL.kind_of = kind_of
 -- Its kind's own damage (S.SLINGER_VARIANTS), or nil: the shot's own.
 function SL.variant_of(name)
   local k = kind_of(name)
-  return (k == "carbonic" or k == "promethium") and k or nil
+  return S.SLINGER_VARIANTS[S.SLINGER_SHOTS.medium][k] and k or nil
 end
 
 -- A setting given (from a window, a copy, a blueprint or an older version) made sound:

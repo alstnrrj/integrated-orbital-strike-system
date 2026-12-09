@@ -864,8 +864,12 @@ do
   end
 end
 -- Each kind of asteroid its own (user, 2026-12-07; strike.variant, S.strike_ammo): carbonic -- the
--- core's small part fire, and fire out to 1.5 x its core (S.SLINGER_FIRE: flames by size); promethium
--- x1.5 the damage. Metallic, oxide and other mods' kinds: the shot itself.
+-- core's small part fire, and fire out to 1.5 x its core (S.SLINGER_FIRE: flames by size). And each
+-- as hard as it is heavy (user, 2026-12-10): its damage -- the core's two parts and the area's --
+-- times its weight over its size's (S.SLINGER.mass_of / mass: metallic x1.7, promethium x1.5 as
+-- before, carbonic x0.44 .. 0.45, oxide x0.35 .. 0.36); its radii, what it pierces and the rest by
+-- its size as before. Other mods' kinds: the shot itself.
+S.SLINGER_KINDS = { "metallic", "promethium", "carbonic", "oxide" }
 S.SLINGER_VARIANTS = {}
 do
   local fire_count = { medium = 80, big = 120, huge = 150 }
@@ -881,10 +885,17 @@ do
     carbonic.fire_radius = math.floor(a.core_radius * 1.5)
     carbonic.fire_effect = "iosys-impact-fire-slinger-carbonic-" .. size
     carbonic.fire_flames = fire_count[size]
-    local promethium = copy()
-    promethium.core_damage, promethium.core_impact, promethium.edge_damage =
-      a.core_damage * 1.5, a.core_impact * 1.5, a.edge_damage * 1.5
-    S.SLINGER_VARIANTS[name] = { carbonic = carbonic, promethium = promethium }
+    local kinds = { carbonic = carbonic }
+    for _, kind in ipairs(S.SLINGER_KINDS) do
+      local own = S.SLINGER.mass_of[size .. "-" .. kind .. "-asteroid"]
+      if own then
+        local v = kinds[kind] or copy()
+        local k = own / S.SLINGER.mass[size]
+        v.core_damage, v.core_impact, v.edge_damage = a.core_damage * k, a.core_impact * k, a.edge_damage * k
+        kinds[kind] = v
+      end
+    end
+    S.SLINGER_VARIANTS[name] = kinds
   end
 end
 -- What an asteroid held weighs: its own (S.SLINGER.mass_of), or its size's.
