@@ -559,7 +559,7 @@ S.SLINGER_PIECES = "iosys-slinger-pieces"
 S.SLINGER_PIECE_COUNTS = "iosys-slinger-piece-counts"
 -- The test grapplers, for the map editor only (2026-12-06): a dock by itself, always holding the
 -- asteroid chosen in its window (fired, it holds it again at once). scripts/slinger.lua "Test buildings";
--- /iosys-catch has a dock catch one as from a roll.
+-- The remote interface's slinger_catch has a dock catch one as from a roll (for tests).
 S.INF_GRAPPLER = "iosys-infinite-asteroid-grappler"
 S.SLINGER_TEST = {
   asteroid = "medium-metallic-asteroid", -- what a new test grappler holds (another of its size, or any, if gone)

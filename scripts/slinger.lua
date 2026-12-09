@@ -1832,7 +1832,7 @@ function SL.animate(tick)
     for i = #list, 1, -1 do
       local c = list[i]
       -- (no longer caught by its dock before its harpoons are shot (none: before its arms shoot out):
-      -- let loose; once shot it is caught to the end; /iosys-catch's always)
+      -- let loose; once shot it is caught to the end; a test catch's always)
       local dock = c.dock
       if not c.lost and not c.forced and dock and (tick - c.start) % CA.check == 0
         and tick - c.start < arms_at(c) and not still_wanted(dock, c) then
@@ -2049,7 +2049,7 @@ end
 -- Test buildings (map editor only; S.SLINGER_TEST)
 -- The test grappler is a dock by itself (over the middle of its reach), always holding the asteroid
 -- chosen in its window: the weapon drops it and leaves it held. Asked for the asteroids nothing
--- rolls: it needs no power and takes no settings. /iosys-catch: the dock of a grappler catches one
+-- rolls: it needs no power and takes no settings. SL.test_catch: the dock of a grappler catches one
 -- there and then, as from a roll (no roll, power or settings asked).
 ------------------------------------------------------------------------------------------------
 -- The asteroids a test grappler can hold, smallest size first: { name, ... } (asked once a session).
@@ -2141,7 +2141,7 @@ function SL.test_dock(docks, position, size)
   return best
 end
 
--- (pure, for the tests) The asteroid the command /iosys-catch asks for: "big-metallic" (or with
+-- (pure, for the tests) The asteroid a test catch asks for: "big-metallic" (or with
 -- "-asteroid") among choices; none given: the dock's own size, metallic if there is one, else the
 -- first of that size. nil: no such asteroid.
 function SL.catch_name(param, dock_size, choices, size)
@@ -2161,27 +2161,25 @@ function SL.catch_name(param, dock_size, choices, size)
   return nil
 end
 
--- The command /iosys-catch [asteroid] (a test, admins only): the dock of the grappler under the mouse
+-- A test catch (the remote interface's slinger_catch, scripts/remote.lua; no command of the mod's own:
+-- user, 2026-12-09 -- the test commands are another mod's, tools/testmod): the dock of a grappler
 -- catches one there and then, as from a roll (start_catch: in from above, or up from under the floor).
-function SL.command_catch(player, param)
-  if not (player and player.valid) then return end
-  local function say(key, ...) player.print({ "iosys-msg." .. key, ... }) end
-  if game.is_multiplayer() and not player.admin then return say("slinger-catch-admin") end
-  local e = player.selected
-  if not (e and e.valid and S.is_grappler(e.name)) then return say("slinger-catch-no-grappler") end
+-- Returns the asteroid's name; or nil and why: "no-grappler", "no-dock", "unknown", "too-big", "busy".
+function SL.test_catch(e, param)
+  if not (e and e.valid and S.is_grappler(e.name)) then return nil, "no-grappler" end
   local surface = e.surface
   local st = storage.slinger
   local dock
   for _, d in ipairs(st.docks[surface.index] or {}) do
     for _, m in ipairs(d.members) do if m.valid and m.unit_number == e.unit_number then dock = d end end
   end
-  if not (dock and surface.platform) then return say("slinger-catch-no-dock") end
+  if not (dock and surface.platform) then return nil, "no-dock" end
   local name = SL.catch_name(param, dock.size, SL.test_choices(), size_of)
-  if not name then return say("slinger-catch-unknown", param or "") end
-  local icon = { "", "[entity=" .. name .. "] ", prototypes.entity[name].localised_name }
-  if size_rank(size_of(name)) > size_rank(dock.size) then return say("slinger-catch-too-big", icon) end
-  if dock.test or dock.held or dock.catch or dock.drop then return say("slinger-catch-busy") end
+  if not name then return nil, "unknown" end
+  if size_rank(size_of(name)) > size_rank(dock.size) then return nil, "too-big" end
+  if dock.test or dock.held or dock.catch or dock.drop then return nil, "busy" end
   start_catch(surface, dock, name, surface.platform.force, game.tick, true) -- (settings not asked)
+  return name
 end
 
 ------------------------------------------------------------------------------------------------

@@ -6,6 +6,7 @@ local W = require("scripts.weapons")
 local K = require("scripts.kinetic")
 local T = require("scripts.thunder")
 local BM = require("scripts.beam")
+local SL = require("scripts.slinger")
 
 local RM = {}
 
@@ -129,6 +130,14 @@ remote.add_interface("integrated-orbital-strike-system", {
     force = resolve_force(force)
     if not force then return nil end
     return BM.api_list(force.index, planet)
+  end,
+
+  -- For tests (the Asteroid Slinger): the dock of the grappler catches an asteroid there and then, as
+  -- from a roll. asteroid: "big-metallic" or its full name; nil: a metallic one of the dock's size.
+  -- returns the asteroid's name, or nil, why ("off", "no-grappler", "no-dock", "unknown", "too-big", "busy")
+  slinger_catch = function(grappler, asteroid)
+    if not SL.on() then return nil, "off" end
+    return SL.test_catch(grappler, type(asteroid) == "string" and asteroid or nil)
   end,
 
   -- returns { kinetic_ready = n, thunder_ready = n, queued = n }

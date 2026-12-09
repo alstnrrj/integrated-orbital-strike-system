@@ -273,13 +273,6 @@ end
 local slinger_on = SL.on()
 if slinger_on then build_filter[#build_filter + 1] = { filter = "name", name = S.GRAPPLER } end
 if prototypes.entity[S.INF_GRAPPLER] then build_filter[#build_filter + 1] = { filter = "name", name = S.INF_GRAPPLER } end
--- /iosys-catch [asteroid]: a test, the dock of the grappler under the mouse catches one (admins only)
-if slinger_on then
-  commands.add_command("iosys-catch", { "iosys-command.catch" }, function(cmd)
-    SL.command_catch(cmd.player_index and game.get_player(cmd.player_index) or nil, cmd.parameter)
-  end)
-end
-
 -- an asteroid's broken piece, made by an effect the slinger asked to be told of (prototypes/slinger_sprites.lua)
 if slinger_on then
   script.on_event(defines.events.on_trigger_created_entity, function(e) SL.on_piece(e.entity) end)
