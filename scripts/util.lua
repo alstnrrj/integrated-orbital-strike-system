@@ -141,6 +141,13 @@ function U.game_number(v)
   return sign .. three_digits(v)
 end
 
+-- A whole number with a space between thousands: 1700 -> "1 700" (user, 2026-12-09: an asteroid's mass).
+function U.spaced_number(v)
+  local s = string.format("%d", math.floor(math.abs(v) + 0.5))
+  s = s:reverse():gsub("(%d%d%d)", "%1 "):reverse():gsub("^ ", "")
+  return (v < 0 and "-" or "") .. s
+end
+
 -- A circuit signal's value beside the R and G of a panel: "[virtual-signal=name] 12".
 function U.signal_text(name, v)
   return "[virtual-signal=" .. name .. "] " .. U.game_number(v or 0)
