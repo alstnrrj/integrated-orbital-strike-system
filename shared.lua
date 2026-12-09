@@ -614,9 +614,18 @@ S.SLINGER = {
   -- under one of the dock's grapplers is swapped for a heavier copy while it is held
   -- (S.GRAPPLER_MASS; scripts/slinger.lua SL.weigh; tools/heavytile_probe.ps1).
   mass = { medium = 50e3, big = 250e3, huge = 1000e3 },
-  -- (an asteroid of its own weight, by its name: none yet. Each asteroid a dock may hold has its own
-  -- heavier tile, named after it -- user, 2026-12-10)
-  mass_of = {},
+  -- An asteroid of its own weight, by its name (user, 2026-12-10: by what it is made of, about as the
+  -- real densities -- iron 7.9, promethium 7.3, graphite 2.2, ice and limestone 0.9 .. 2.7: 1.7, 1.5,
+  -- 0.45 and 0.35 times its size's, in round numbers; no two alike). Another mod's: its size's above.
+  -- Each asteroid a dock may hold has its own heavier tile, named after it.
+  mass_of = {
+    ["medium-metallic-asteroid"] = 85e3, ["medium-promethium-asteroid"] = 75e3,
+    ["medium-carbonic-asteroid"] = 22e3, ["medium-oxide-asteroid"] = 18e3,
+    ["big-metallic-asteroid"] = 425e3, ["big-promethium-asteroid"] = 375e3,
+    ["big-carbonic-asteroid"] = 110e3, ["big-oxide-asteroid"] = 90e3,
+    ["huge-metallic-asteroid"] = 1700e3, ["huge-promethium-asteroid"] = 1500e3,
+    ["huge-carbonic-asteroid"] = 450e3, ["huge-oxide-asteroid"] = 350e3,
+  },
   -- A broken piece (an asteroid made by another breaking, user 2026-12-07): each empty dock it may come
   -- to has a chance of it (1 in 80 -- wherever the platform is, stopped or not: the game sends few to
   -- break there as it is; user, 2026-12-10), if it is above the dock's mouth, within catch.far, and

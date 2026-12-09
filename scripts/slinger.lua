@@ -338,7 +338,7 @@ function SL.weigh(si)
       local t = surface.get_tile(m.x, m.y)
       if t.valid and t.name == m.name then tiles[#tiles + 1] = { name = S.FOUNDATION, position = { m.x, m.y } } end
     elseif w.name == m.name then
-      now[key] = m
+      now[key] = w -- (its weight as it is now: one changed since it was put there)
     end
   end
   for key, w in pairs(want) do
