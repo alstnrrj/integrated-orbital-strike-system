@@ -1867,7 +1867,13 @@ local function held_damage(box, h)
     end
     return out
   end
-  label(box, { "iosys-gui.grappler-info-core-damage", parts_text(S.rod_parts(a, 0, 1)), a.core_radius })
+  -- the core's line: only what it adds to the area's (the two add up there, as the rods' tooltips; user, 2026-12-09)
+  local core = {}
+  for _, part in ipairs(S.rod_parts(a, 0, 1)) do
+    local amount = part.amount - (part.type == (a.edge_type or "physical") and a.edge_damage or 0)
+    if amount > 0.5 then core[#core + 1] = { type = part.type, amount = amount } end
+  end
+  label(box, { "iosys-gui.grappler-info-core-damage", parts_text(core), a.core_radius })
   label(box, { "iosys-gui.grappler-info-area-damage", parts_text(S.rod_parts(a, a.core_radius + 1e-6, 1)), a.outer_radius })
   label(box, { "iosys-gui.grappler-info-pierce", math.floor(a.pierce * 100 + 0.5) })
 end

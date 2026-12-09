@@ -21,14 +21,21 @@ local function rod_tooltip(a)
   }
 end
 
+-- Shown under the rod's area: it breaks the cliffs there (the script does, once cliff explosives are
+-- researched: kinetic.lua). Display only, as the areas.
+local function cliffs(radius)
+  return { type = "direct", action_delivery = { type = "instant", target_effects = { { type = "destroy-cliffs", radius = radius } } } }
+end
+
 -- The rod's damage areas, as the game shows them in the tooltip (the script deals the real damage).
+-- The core first, then the area with the cliffs it breaks (user, 2026-12-09).
 local function rod_areas(a)
   local function area(radius, amount, impact)
     local effects = { { type = "damage", damage = { amount = amount, type = "physical" } } }
     if (impact or 0) > 0 then effects[2] = { type = "damage", damage = { amount = impact, type = "impact" } } end
     return { type = "area", radius = radius, action_delivery = { type = "instant", target_effects = effects } }
   end
-  return { area(a.outer_radius, a.edge_damage), area(a.core_radius, a.core_damage, a.core_impact) }
+  return { area(a.core_radius, a.core_damage, a.core_impact), cliffs(a.outer_radius), area(a.outer_radius, a.edge_damage) }
 end
 
 -- The same for an accelerated rod (a = S.accel_ammo): the electric damage with the physical, and the
@@ -43,9 +50,10 @@ local function accel_areas(a)
     return { type = "area", radius = radius, action_delivery = { type = "instant", target_effects = effects } }
   end
   return {
-    area(a.band_radius, { { "electric", e.band } }),
-    area(a.outer_radius, { { "physical", a.edge_damage }, { "electric", e.edge } }),
     area(a.core_radius, { { "physical", a.core_damage }, { "impact", a.core_impact }, { "electric", e.core } }),
+    cliffs(a.outer_radius),
+    area(a.outer_radius, { { "physical", a.edge_damage }, { "electric", e.edge } }),
+    area(a.band_radius, { { "electric", e.band } }),
   }
 end
 
