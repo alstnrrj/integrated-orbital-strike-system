@@ -94,10 +94,12 @@ local function pick_quality(contents, ammo, quality)
   return best
 end
 
--- Status of one bombarder for the given ammo/quality: "ready", "cooldown", "no-ammo", "no-power".
+-- Status of one bombarder for the given ammo/quality: "ready", "cooldown", "no-ammo", "no-power",
+-- "disabled" (stopped by its circuit condition; a test bombarder has no wires).
 function K.status(b, ammo, quality)
   local e = b.entity
   if not U.orbit_planet(e.surface) then return "moving" end
+  if not b.infinite and U.circuit_off(e) then return "disabled" end
   local has
   if ammo then has = pick_quality(K.contents(b), ammo, quality) ~= nil else has = not K.ammo_empty(b) end
   if not has then return "no-ammo" end
@@ -112,6 +114,7 @@ local STATE = { ["no-ammo"] = "state-no-ammo", ["no-power"] = "state-no-power", 
 function K.state(b, st)
   st = st or K.status(b)
   if st == "ready" then return "[img=utility/status_working]", { "iosys-gui.state-ready" } end
+  if st == "disabled" then return "[img=utility/status_not_working]", U.CIRCUIT_OFF_TEXT end
   if st == "cooldown" then
     return "[img=utility/status_yellow]", { "iosys-gui.state-cooldown", math.ceil(K.cooldown_left(b) / 60) }
   end
@@ -136,7 +139,7 @@ function K.ready_count(force, planet, ammo, quality)
   local tick = game.tick
   for _, b in pairs(R.bombarders_in_orbit(force, planet)) do
     local busy = tick < (b.cooldown_until or 0)
-      or not b.infinite and b.entity.valid and b.entity.energy < S.KINETIC.energy_per_shot - 1
+      or not b.infinite and b.entity.valid and (b.entity.energy < S.KINETIC.energy_per_shot - 1 or U.circuit_off(b.entity))
     -- a test bombarder fires any number of rods at once (or the number set in its window)
     if not busy and K.status(b, ammo, quality) == "ready" then n = n + (b.infinite and K.test_shots(b) or 1) end
   end
@@ -145,9 +148,9 @@ end
 
 -- Why nothing could fire: the most useful reason for the player.
 -- A dropper cooling down with the rod: "cooldown"; else one with the rod and no power: "no-power";
--- else "no-ammo". (Looked at once for a pass -- ctx.why -- and kept right as its droppers fire:
--- K.fire. The rods inside are read only where they decide it: of those cooling down until one has
--- the rod, and of those without power.)
+-- else one stopped by its circuit condition: "disabled"; else "no-ammo". (Looked at once for a pass
+-- -- ctx.why -- and kept right as its droppers fire: K.fire. The rods inside are read only where they
+-- decide it: of those cooling down until one has the rod, and of those without power.)
 local function blocked_reason(ctx, ammo, quality)
   local list = ctx.list
   if #list == 0 then return "no-weapon" end
@@ -155,15 +158,16 @@ local function blocked_reason(ctx, ammo, quality)
   if not why then
     local tick = game.tick
     local need = S.KINETIC.energy_per_shot - 1
-    local no_power
+    local no_power, off
     for _, b in pairs(list) do
       if tick < (b.cooldown_until or 0) then
         if K.status(b, ammo, quality) == "cooldown" then why = "cooldown"; break end
       elseif not no_power and not b.infinite and b.entity.valid and b.entity.energy < need then
         if K.status(b, ammo, quality) == "no-power" then no_power = true end
       end
+      if not off and not b.infinite and b.entity.valid and U.circuit_off(b.entity) then off = true end
     end
-    why = why or (no_power and "no-power") or "no-ammo"
+    why = why or (no_power and "no-power") or (off and "disabled") or "no-ammo"
     ctx.why = why
   end
   return why
@@ -194,7 +198,7 @@ function K.context(order)
         local n = 0
         if quality then n = per[quality] or 0 else for _, c in pairs(per) do n = n + c end end
         local e = b.entity
-        if n > 0 and (b.infinite or e.energy >= need) then
+        if n > 0 and (b.infinite or e.energy >= need and not U.circuit_off(e)) then
           cands[#cands + 1] = { b = b, n = n, si = e.surface.index }
         end
       end
@@ -904,7 +908,7 @@ function KD.eta_state(force, planet, now)
   local list = {}
   for _, b in pairs(R.bombarders_in_orbit(force, planet)) do
     local st = K.status(b)
-    if st ~= "moving" and st ~= "no-power" then
+    if st ~= "moving" and st ~= "no-power" and st ~= "disabled" then
       local rods = {}
       for name, per in pairs(K.contents(b)) do
         local n = 0
@@ -955,7 +959,7 @@ function KD.gui_collect(g, b, ui)
 end
 function KD.gui_building_status(b, status, ui)
   if status == "cooldown" then return { "iosys-gui.cooldown-left", ui.seconds(K.cooldown_left(b)) } end
-  return { "iosys-status." .. status }
+  return U.status_text("iosys-status.", status)
 end
 function KD.gui_building_detail(b, ui)
   local parts = { "" }

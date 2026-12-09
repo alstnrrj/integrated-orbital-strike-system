@@ -55,7 +55,7 @@ function CI.core_text(c)
   local dot, text, pct = T.state(c)
   if pct then text = { "iosys-gui.state-charging-pct", pct } end
   local st = T.status(c)
-  if st == "moving" or st == "no-coils" then return { "", dot, " ", text } end
+  if st == "moving" or st == "no-coils" or st == "disabled" then return { "", dot, " ", text } end
   if T.endless(c) then return { "iosys-gui.alt-inf", dot, text } end
   if dot == T.DOT.red then return { "", dot, " ", text } end
   return { "iosys-gui.alt-bolts", dot, text, T.stored_bolts(c), T.max_bolts(c) }
@@ -64,7 +64,12 @@ end
 -- The core's status line in its tooltip: the same state as its info window and alt-mode text
 -- (written when it changes; the game's own "working" said otherwise).
 local DIODE = { [T.DOT.green] = "green", [T.DOT.yellow] = "yellow", [T.DOT.red] = "red" }
+-- Stopped by its circuit condition: the game's own line, as for any building.
 function CI.core_status(c)
+  if T.status(c) == "disabled" then
+    if c.status_key ~= "disabled" then c.status_key = "disabled"; c.entity.custom_status = nil end
+    return
+  end
   local dot, text, pct = T.state(c)
   if pct then text = { "iosys-gui.state-charging-pct", pct } end
   local key = (DIODE[dot] or "red") .. ":" .. (text[1] or "") .. ":" .. tostring(pct)
@@ -75,7 +80,13 @@ end
 
 -- The bombarder's status line in its tooltip: the same state as its alt-mode text (the game's own
 -- turret status said otherwise). Written when it changes.
+-- Stopped by its circuit condition: the game's own line, as for any building.
 function CI.bombarder_status(b, st)
+  st = st or K.status(b)
+  if st == "disabled" then
+    if b.status_key ~= "disabled" then b.status_key = "disabled"; b.entity.custom_status = nil end
+    return
+  end
   local dot, text = K.state(b, st)
   local key = (DIODE[dot] or "red") .. ":" .. (text[1] or "") .. ":" .. tostring(text[2])
   if b.status_key == key then return end

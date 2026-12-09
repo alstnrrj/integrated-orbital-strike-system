@@ -209,7 +209,7 @@ local function status_line(counts, reasons)
   for _, key in pairs(reasons) do
     if (counts[key] or 0) > 0 then
       parts[#parts + 1] = " · "
-      parts[#parts + 1] = { "iosys-gui.count", { "iosys-status." .. key }, counts[key] }
+      parts[#parts + 1] = { "iosys-gui.count", U.status_text("iosys-status.", key), counts[key] }
     end
   end
   return parts
@@ -440,7 +440,7 @@ end
 
 -- What stops a building (shown orange on its platform's line): waiting for its cooldown or charging
 -- does not.
-local STOPPED = { ["no-ammo"] = true, ["no-power"] = true, stalled = true, ["no-coils"] = true, empty = true }
+local STOPPED = { ["no-ammo"] = true, ["no-power"] = true, stalled = true, ["no-coils"] = true, empty = true, disabled = true }
 -- C.H.E.L.I.O.S.'s cannons by the state their status line shows
 local CANNON_DOT = { ready = "green", firing = "green", empty = "yellow", ["no-power"] = "red" }
 
@@ -840,7 +840,7 @@ local function view_queue(content, player)
         if paused then
           when = { "iosys-reason.paused" }
         else
-          when = { "", { "iosys-reason." .. (o.status or "no-weapon") }, " · ", eta_text(list[1]) }
+          when = { "", U.status_text("iosys-reason.", o.status or "no-weapon"), " · ", eta_text(list[1]) }
           if left > 1 then when[#when + 1] = { "iosys-gui.eta-last", eta_text(list[#list]) } end
         end
         tbl.add({ type = "label", caption = when })

@@ -68,9 +68,12 @@ function T.charge_pct(c)
   return math.floor(100 * (c.charge or 0) / (T.max_bolts(c) * T.stats(c).bolt_energy) + 1e-9)
 end
 
--- "moving", "no-coils", "ready" (at least one bolt), "stalled" (no power coming in), "charging"
+-- "moving", "disabled" (stopped by its circuit condition), "no-coils", "ready" (at least one bolt),
+-- "stalled" (no power coming in), "charging"
 function T.status(c)
   if not U.orbit_planet(c.entity.surface) then return "moving" end
+  -- stopped by its circuit condition (a test core has no wires): it keeps charging
+  if not c.infinite and U.circuit_off(c.entity) then return "disabled" end
   if (c.coils or 0) <= 0 then return "no-coils" end
   if T.stored_bolts(c) > 0 then return "ready" end
   if not T.is_charging(c) then return "stalled" end
@@ -85,6 +88,7 @@ function T.state(c)
   local st = T.status(c)
   if st == "moving" then return DOT.red, { "iosys-gui.state-moving" } end
   if st == "no-coils" then return DOT.red, { "iosys-gui.state-no-coils" } end
+  if st == "disabled" then return DOT.red, U.CIRCUIT_OFF_TEXT end
   if T.endless(c) or T.charge_pct(c) >= 100 then return DOT.green, { "iosys-gui.state-ready" } end
   if T.is_charging(c) then return DOT.yellow, { "iosys-gui.state-charging" }, T.charge_pct(c) end
   if st == "ready" then return DOT.green, { "iosys-gui.state-ready" } end
@@ -96,10 +100,15 @@ function T.is_charging(c)
   return (c.last_charge_tick or -1e9) >= game.tick - C.charge_interval * 3
 end
 
+-- In orbit and not stopped by its circuit condition (a test core has no wires).
+function T.can_fire(c)
+  return U.orbit_planet(c.entity.surface) and (c.infinite or not U.circuit_off(c.entity))
+end
+
 function T.ready_count(force, planet, kind)
   local n = 0
   for _, c in pairs(R.cores_in_orbit(force, planet)) do
-    if U.orbit_planet(c.entity.surface) then n = n + T.shown_bolts(c, kind) end
+    if T.can_fire(c) then n = n + T.shown_bolts(c, kind) end
   end
   return n
 end
@@ -107,11 +116,14 @@ end
 ------------------------------------------------------------------------------------------------
 -- Impact rod induced acceleration (S.ACCEL): the charge of the cores over a planet, taken for a rod
 ------------------------------------------------------------------------------------------------
--- The cores whose field can reach a rod over the planet: in its orbit, with coils.
+-- The cores whose field can reach a rod over the planet: in its orbit, with coils, not stopped by
+-- their circuit condition.
 local function field_cores(force, planet)
   local list = {}
   for _, c in pairs(R.cores_in_orbit(force, planet)) do
-    if (c.coils or 0) > 0 and U.orbit_planet(c.entity.surface) then list[#list + 1] = c end
+    if (c.coils or 0) > 0 and U.orbit_planet(c.entity.surface) and (c.infinite or not U.circuit_off(c.entity)) then
+      list[#list + 1] = c
+    end
   end
   return list
 end
@@ -268,14 +280,15 @@ function T.fire(order, target, delay)
   local kind = order.color or "blue"
   local best = T.next_core(list, order.pref_surface, kind)
   if not best then
-    local stalled
+    local stalled, off
     for _, c in pairs(list) do
       local st = T.status(c)
       -- ready for a blue bolt but not yet for a red one: still charging
       if st == "charging" or st == "ready" then return false, "charging" end
       if st == "stalled" then stalled = true end
+      if st == "disabled" then off = true end
     end
-    return false, stalled and "stalled" or "no-coils"
+    return false, stalled and "stalled" or off and "disabled" or "no-coils"
   end
   local st = T.stats(best)
   local red = kind == "red"
@@ -689,7 +702,7 @@ function TD.auto_ready(force, planet, shot, part)
   if part <= 0 then return T.ready_count(force, planet, kind) end
   local n = 0
   for _, c in pairs(R.cores_in_orbit(force, planet)) do
-    if U.orbit_planet(c.entity.surface) then
+    if T.can_fire(c) then
       if T.endless(c) or (c.coils or 0) <= 0 then
         n = n + T.shown_bolts(c, kind)
       else
@@ -762,7 +775,7 @@ end
 function TD.eta_state(force, planet, now)
   local list = {}
   for _, c in pairs(R.cores_in_orbit(force, planet)) do
-    if (c.coils or 0) > 0 and U.orbit_planet(c.entity.surface) then
+    if (c.coils or 0) > 0 and U.orbit_planet(c.entity.surface) and (c.infinite or not U.circuit_off(c.entity)) then
       local st = T.stats(c)
       local _, cap = T.energy(c)
       list[#list + 1] = {
@@ -802,7 +815,7 @@ function TD.gui_building_status(c, status)
   if status == "ready" or status == "charging" then
     return { "iosys-gui.charge", T.charge_pct(c) }
   end
-  return { "iosys-status." .. status }
+  return U.status_text("iosys-status.", status)
 end
 function TD.gui_building_detail(c, ui)
   local max = T.max_bolts(c)

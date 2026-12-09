@@ -690,4 +690,20 @@ function U.actual_blueprint(player, bp)
   return bp
 end
 
+-- Stopped by its own circuit condition (the enable condition in its window): the game's own state.
+-- The words for it are the game's own too (U.status_text).
+function U.circuit_off(e)
+  local st = defines.entity_status
+  local off = st and st.disabled_by_control_behavior
+  return off ~= nil and e.status == off
+end
+
+-- A status or reason key as words: prefix .. key, or the game's own words for "disabled" (stopped by
+-- its circuit condition, U.circuit_off).
+U.CIRCUIT_OFF_TEXT = { "entity-status.disabled-by-control-behavior" }
+function U.status_text(prefix, key)
+  if key == "disabled" then return U.CIRCUIT_OFF_TEXT end
+  return { prefix .. key }
+end
+
 return U

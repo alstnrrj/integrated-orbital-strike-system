@@ -1196,7 +1196,7 @@ function TG.too_many(player, n)
 end
 
 local function reason_text(reason)
-  return { "iosys-reason." .. (reason or "no-weapon") }
+  return U.status_text("iosys-reason.", reason or "no-weapon")
 end
 
 local function report(player, order, fired, total, skipped_own, skipped_void)
