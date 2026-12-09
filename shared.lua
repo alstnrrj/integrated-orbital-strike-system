@@ -751,6 +751,12 @@ S.SLINGER = {
     -- reel's piece (sound/harpoon-reel.ogg, 0.52 s) again every reel_every ticks until it is caught.
     harpoon = { fire = 32, arm = 60, fly = 30, ramp = 60, fast = 3, hand = 0.7, hand_back = 0.45, spread = 0.5,
       gap = 1.8, inset = 0.3, curl = 2.5, reel_every = 31,
+      -- By its size (user, 2026-12-09): the larger reeled in less fast (fast_size, else fast), to its own
+      -- reel's piece -- the same one made longer and a little lower (x 1.15, x 1.3: sound/harpoon-reel-big.ogg
+      -- 0.60 s, -huge.ogg 0.68 s) -- again every that many ticks (reel_size: { sound, ticks }, else "reel"
+      -- every reel_every).
+      fast_size = { medium = 3, big = 2, huge = 1.5 },
+      reel_size = { big = { "reel-big", 36 }, huge = { "reel-huge", 41 } },
       -- fan: how far round the asteroid's edge (turns) a harpoon lands from the point toward its hand,
       -- toward where that hand will hold it (the lines met in one point from afar; user, 2026-12-07)
       fan = 70 / 360,
@@ -779,7 +785,7 @@ S.GRAPPLER_LAMP = "iosys-grappler-lamp-"          -- + direction name
 S.GRAPPLER_LOWER = "iosys-grappler-"              -- + "bottom-" / "middle-" + direction name (not north)
 S.GRAPPLER_COIL = "iosys-grappler-coil-"          -- + direction name: its coil's light in blue (one of a dock)
 S.GRAPPLER_WORK = "iosys-grappler-work-"          -- + direction name: its works moving (catching, letting go)
-S.GRAPPLER_SOUND = "iosys-grappler-sound-"        -- + "extend" / "grab" / "retract" (catching), "fire" / "hit" / "reel" (harpoons)
+S.GRAPPLER_SOUND = "iosys-grappler-sound-"        -- + "extend" / "grab" / "retract" (catching), "fire" / "hit" / "reel" ("reel-big", "reel-huge") (harpoons)
 S.GRAPPLER_MARK = "iosys-grappler-mark"           -- the four corners round one coming in (a sprite)
 S.GRAPPLER_ROPE = "iosys-grappler-rope"           -- a harpoon's line: a white tile-sized square, stretched and tinted
 S.GRAPPLER_TIP = "iosys-grappler-harpoon-tip"     -- a harpoon's tip, pointing north; .. "-d" "-u" "-l" "-r": drawn arm.sort tiles that way from its target

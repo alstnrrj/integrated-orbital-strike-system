@@ -990,7 +990,7 @@ function SL.plan_catch(c)
   local th = tf + H.arm + H.fly
   local left = c.yc - (c.y0 + v * th)
   if left < v * (CA.reach + 1) then return end
-  local k = math.min(H.fast, left / (H.ramp * v) - 1)
+  local k = math.min(H.fast_size[c.size] or H.fast, left / (H.ramp * v) - 1)
   local ramp, hold
   if k <= 1 then
     k, ramp, hold = 1, 0, left / v
@@ -1825,8 +1825,10 @@ local function catch_sounds(surface, c, tick)
   if c.tf then
     local at = c.reel or c.th
     if t >= at and t < c.ta then
-      c.reel = at + H.reel_every
-      surface.play_sound({ path = S.GRAPPLER_SOUND .. "reel", position = c.center })
+      -- (its size's piece, as long: user, 2026-12-09)
+      local own = H.reel_size[c.size]
+      c.reel = at + (own and own[2] or H.reel_every)
+      surface.play_sound({ path = S.GRAPPLER_SOUND .. (own and own[1] or "reel"), position = c.center })
     end
   end
   local names = c.tf and HARPOON_SOUNDS or CATCH_SOUNDS

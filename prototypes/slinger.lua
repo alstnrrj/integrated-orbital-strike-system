@@ -253,6 +253,11 @@ data:extend({
   { type = "sound", name = S.GRAPPLER_SOUND .. "hit", variations = hits, aggregation = AGG },
   { type = "sound", name = S.GRAPPLER_SOUND .. "reel", filename = "__integrated-orbital-strike-system__/sound/harpoon-reel.ogg",
     volume = 0.15, aggregation = AGG },
+  -- (a big and a huge one's: the same piece longer and a little lower; user, 2026-12-09)
+  { type = "sound", name = S.GRAPPLER_SOUND .. "reel-big", filename = "__integrated-orbital-strike-system__/sound/harpoon-reel-big.ogg",
+    volume = 0.15, aggregation = AGG },
+  { type = "sound", name = S.GRAPPLER_SOUND .. "reel-huge", filename = "__integrated-orbital-strike-system__/sound/harpoon-reel-huge.ogg",
+    volume = 0.15, aggregation = AGG },
 })
 
 -- The four corners round one coming in (2026-12-07, user; tools/grappler_tow_mark.py): white, glowing,
