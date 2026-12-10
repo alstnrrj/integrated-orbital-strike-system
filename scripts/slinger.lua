@@ -1881,6 +1881,7 @@ local function start_catch(surface, dock, name, force, tick, forced, from, far)
   c.line = rendering.draw_line({
     from = { x = c.mx, y = c.my }, to = { x = c.xs, y = c.y0 }, surface = surface, render_layer = "air-object",
     color = { 0, 0, 0, 0 }, width = CA.width, dash_length = CA.dash, gap_length = CA.gap,
+    only_in_alt_mode = true, -- (user, 2026-12-10: long now it comes from ahead of the front row; its corners always)
   })
   show_catch(c, tick, surface)
   dock.catch = c
