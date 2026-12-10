@@ -558,9 +558,13 @@ function K.asteroid_pieces(surface, pos, a, asteroid)
   if not (pp and pp[name]) then return end
   local k = a.core_radius / 25                     -- (the numbers are a big one's)
   local sp, up = SLc.piece_speed, SLc.piece_up
+  -- (most thrown the way it was going -- down the screen, angle to the right -- in a quarter turn round
+  -- that and faster; the rest every way: user, 2026-12-10)
+  local way = math.atan2(math.cos(math.rad(SLc.angle)), math.sin(math.rad(SLc.angle)))
   for _ = 1, SLc.pieces[a.asteroid] or 30 do
-    local ang = math.random() * 2 * math.pi
-    local v = (sp[1] + (sp[2] - sp[1]) * math.random()) * k
+    local ahead = math.random() < SLc.pieces_forward
+    local ang = ahead and (way + (math.random() - 0.5) * math.pi / 2) or math.random() * 2 * math.pi
+    local v = (sp[1] + (sp[2] - sp[1]) * math.random()) * k * (ahead and SLc.piece_forward_speed or 1)
     surface.create_particle({ name = name, position = { x = pos.x + math.cos(ang) * 2, y = pos.y + math.sin(ang) * 2 },
       movement = { math.cos(ang) * v, math.sin(ang) * v * 0.8 }, height = 1,
       vertical_speed = up[1] + (up[2] - up[1]) * math.random(), frame_speed = 1 })
@@ -636,7 +640,8 @@ function K.impact(strike)
   if water then
     FX.play_for_viewers(surface, pos, a.sound_water)
   else
-    FX.play_for_viewers(surface, pos, a.sound_impact, nil, "new")
+    -- (an asteroid's is its own, heard whichever rod sound is picked)
+    FX.play_for_viewers(surface, pos, a.sound_impact, nil, not a.asteroid and "new" or nil)
     -- (an accelerated rod: the railgun shot under its blast)
     if a.sound_rail then FX.play_for_viewers(surface, pos, a.sound_rail, nil, "new") end
     for _, path in pairs(a.sound_legacy or {}) do FX.play_for_viewers(surface, pos, path, nil, "legacy") end

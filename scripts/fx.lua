@@ -292,16 +292,39 @@ end
 local ROD_TIP = 1.8
 local STREAK_DY = ROD_TIP - 12
 
--- An asteroid of the Asteroid Slinger falling (S.SLINGER; user, 2026-12-06, tools/grappler_fall_gif.py):
--- seen for its last visible ticks, coming down at fall_speed from higher up the bigger it is. It shows
--- small and see-through and grows evenly to full size and solid, then only comes down, turning slowly;
--- its shadow (the rock's shape) comes in at a slant; a flickering flame round it trailing up (under it,
--- fainter than the rock while that is see-through), dark smoke left behind, orange light on it and on
--- the ground, a pale light under it (its hot front). Positions every tick, sizes and colours every
--- third tick (they change slowly).
+-- An asteroid of the Asteroid Slinger falling (S.SLINGER; user, 2026-12-06, redone 2026-12-10:
+-- tools/asteroid_hot_front.py gif metallic big 15 split thruster): seen for its last visible ticks, coming
+-- down at fall_speed from higher up the bigger it is, angle degrees from straight down from the upper
+-- left, everything of it turned as much. It shows small and see-through and grows evenly to its own size
+-- and solid, then only comes down, never turning (its look unturned). Behind it its fire, its own up to
+-- the seam and its size's tail past it; over it its hot front and the glow under it; its shadow (the
+-- rock's shape) coming in at a slant, large and faint high up; dark smoke along its fire, under it;
+-- orange light on it and on the ground, a pale one under it. Its sound once as it shows. Positions every
+-- tick, sizes and colours every third tick (they change slowly).
+local PIC = require("prototypes.asteroid_fall_pictures")
+local looks_data
+-- (the look it was held in, unturned: its key in PIC.looks, and which of the asteroid's looks that is)
+local function fall_look(s, size)
+  if not looks_data then
+    local m = prototypes.mod_data and prototypes.mod_data[S.SLINGER_LOOKS]
+    looks_data = m and m.data or {}
+  end
+  local l = looks_data[s.asteroid]
+  local key = l and s.look and l[s.look]
+  key = key and key:match("^(.-)@")
+  local idx
+  if key then
+    for i, v in ipairs(l) do if v == key .. "@0" then idx = i break end end
+  end
+  if key and PIC.looks[key] then return key, idx, true end
+  -- (another mod's asteroid: a metallic one's fire, and no hot front on a rock of another shape)
+  return "metallic-" .. size .. "-01", nil, false
+end
+
 local function asteroid_fall(s, r, a, left)
   local SL = S.SLINGER
-  local vis = SL.visible[a.asteroid] or SL.visible.big
+  local size = a.asteroid
+  local vis = SL.visible[size] or SL.visible.big
   if left > vis or left < 0 then return end
   local surface = game.surfaces[s.surface_index]
   if not surface then return end
@@ -309,79 +332,120 @@ local function asteroid_fall(s, r, a, left)
   local h = left * SL.fall_speed
   local p = 1 - left / vis                        -- 0 when it shows .. 1 at the touch
   local alpha = math.min(1, p / SL.solid)
-  local size = SL.grow + (1 - SL.grow) * alpha
-  local heat = 0.35 + 0.65 * p
-  local k = (SL.fall_scale[a.asteroid] or 3) * size
-  local rw = 0.62 * (SL.picture[a.asteroid] or 304) / 64 * k   -- the rock's width, tiles
-  local F = SL.flame
-  local fx = rw / (F.rw / 64)
-  local fy = fx * (0.8 + 0.4 * p)
-  local rock = { x = at.x, y = at.y - h }
-  local flame = { x = rock.x, y = rock.y - (F.base - F.h / 2) / 64 * fy + F.down * rw }
+  local k = SL.grow + (1 - SL.grow) * alpha       -- (its own size: the pictures are drawn at it)
+  local heat = SL.heat + (1 - SL.heat) * p
+  local ang = math.rad(SL.angle)
+  local cs, sn = math.cos(ang), math.sin(ang)
+  -- (an offset of its straight-down pictures, turned with them: up goes up and to the left)
+  local function turn(dx, dy) return dx * cs + dy * sn, -dx * sn + dy * cs end
+  local rock = { x = at.x - h * sn / cs, y = at.y - h }
+  local function off(d)
+    local x, y = turn(d[4] * k, d[5] * k)
+    return { x = rock.x + x, y = rock.y + y }
+  end
+  local key = s.fall_key
+  local look = key and PIC.looks[key]
+  local tail = PIC.tails[size] or PIC.tails.big
+  local rw = 0.62 * (SL.picture[size] or 304) / 64 * k                       -- the rock's width, tiles
+  local lw = rw * (SL.light_scale[size] or 3)                                -- (its lights' as when drawn larger)
+  local fx_, fy_ = turn(0, rw * 0.45)
+  local front_at = { x = rock.x + fx_, y = rock.y + fy_ }
   local shadow = { x = at.x + h * SL.slant[1], y = at.y + h * SL.slant[2] }
-  local front = { x = rock.x, y = rock.y + rw * 0.45 }
+  local ori = 1 - SL.angle / 360
   local fresh = not (r.rock and r.rock.valid)
   if fresh then
-    local sprite = S.HELD_SPRITE .. tostring(s.asteroid) .. (s.look and ("-" .. s.look) or "") -- (the look it was held in)
+    local own
+    key, s.fall_look, own = fall_look(s, size)
+    s.fall_key = key
+    look = PIC.looks[key]
+    local sprite = S.HELD_SPRITE .. tostring(s.asteroid) .. (s.fall_look and ("-" .. s.fall_look) or (s.look and ("-" .. s.look) or ""))
     if not helpers.is_valid_sprite_path(sprite) then sprite = S.HELD_SPRITE .. tostring(s.asteroid) end
     if not helpers.is_valid_sprite_path(sprite) then sprite = "entity/medium-metallic-asteroid" end
-    local turn = math.random()
-    -- (made in this order: drawn in it -- shadow, flame under the rock)
+    -- (made in this order: drawn in it -- shadow, fire under the rock, its hot front over it)
     r.rock_shadow = rendering.draw_sprite({ sprite = sprite, target = shadow, surface = surface,
-      render_layer = "ground-patch-higher2", orientation = turn })
+      render_layer = "ground-patch-higher2", orientation = ori })
     r.ground_light = rendering.draw_light({ sprite = "utility/light_medium", target = at, surface = surface })
-    r.flame = rendering.draw_animation({ animation = "iosys-asteroid-fall-flame", target = flame, surface = surface, animation_speed = 0.2,
-      render_layer = "air-object" })
+    r.tail = rendering.draw_animation({ animation = S.ASTEROID_FALL .. "tail-" .. size, target = off(tail),
+      surface = surface, render_layer = "air-object", orientation = ori })
+    if look then
+      r.front = rendering.draw_sprite({ sprite = S.ASTEROID_FALL .. "front-" .. key, target = off(look.front),
+        surface = surface, render_layer = "air-object", orientation = ori })
+    end
     r.rock = rendering.draw_sprite({ sprite = sprite, target = rock, surface = surface, render_layer = "air-object",
-      orientation = turn })
+      orientation = ori })
+    if look and own then
+      r.hot = rendering.draw_sprite({ sprite = S.ASTEROID_FALL .. "hot-" .. key, target = off(look.hot),
+        surface = surface, render_layer = "air-object", orientation = ori })
+    end
     r.rock_light = rendering.draw_light({ sprite = "utility/light_medium", target = rock, surface = surface,
       color = { 1, 0.47, 0.16 } })
-    r.front_light = rendering.draw_light({ sprite = "utility/light_medium", target = front, surface = surface,
+    r.front_light = rendering.draw_light({ sprite = "utility/light_medium", target = front_at, surface = surface,
       color = { 1, 0.85, 0.5 } })
+    -- its sound, once (it rises as it comes down: as long as it is seen)
+    if not s.fall_sounded then
+      s.fall_sounded = true
+      FX.play_for_viewers(surface, at, SL.sound_fall .. size)
+    end
   else
     r.rock.target = rock
-    r.rock.orientation = r.rock.orientation + SL.spin
-    if r.rock_shadow.valid then
-      r.rock_shadow.target = shadow
-      r.rock_shadow.orientation = r.rock.orientation
-    end
-    if r.flame.valid then r.flame.target = flame end
+    if r.rock_shadow.valid then r.rock_shadow.target = shadow end
+    if r.tail and r.tail.valid then r.tail.target = off(tail) end
+    if r.front and r.front.valid then r.front.target = off(look.front) end
+    if r.hot and r.hot.valid then r.hot.target = off(look.hot) end
     if r.rock_light.valid then r.rock_light.target = rock end
-    if r.front_light.valid then r.front_light.target = front end
+    if r.front_light.valid then r.front_light.target = front_at end
   end
   if fresh or left % 3 == 0 then
     local c = alpha
     r.rock.x_scale, r.rock.y_scale = k, k
-    r.rock.color = { c, c * (1 - 0.15 * heat), c * (1 - 0.3 * heat), c }
+    r.rock.color = { c, c, c, c }
     if r.rock_shadow.valid then
-      local sa = 0.3 + 0.45 * p * p
-      r.rock_shadow.x_scale, r.rock_shadow.y_scale = k, k
+      local hh = left / vis                       -- (1 high up .. 0 at the touch)
+      local sk = k * (1 + SL.shadow_spread * hh)
+      local sa = (0.3 + 0.45 * p * p) * (1 - SL.shadow_fade * hh)
+      r.rock_shadow.x_scale, r.rock_shadow.y_scale = sk, sk
       r.rock_shadow.color = { 0, 0, 0, sa }
     end
-    if r.flame.valid then
-      local fa = alpha * alpha * (0.5 + 0.5 * heat)
-      r.flame.x_scale, r.flame.y_scale = fx, fy
-      r.flame.color = { fa, fa, fa, fa }
+    -- (the fire's own part wavers a little, slowly; added light: colour times strength)
+    local flick = 0.93 + 0.04 * math.sin(left * 0.14) + 0.03 * math.sin(left * 0.38)
+    if r.tail and r.tail.valid then
+      r.tail.x_scale, r.tail.y_scale = k, k
+      r.tail.color = { alpha, alpha, alpha, alpha }
+    end
+    if r.front and r.front.valid then
+      local f = alpha * alpha * 0.9 * flick
+      r.front.x_scale, r.front.y_scale = k, k
+      r.front.color = { f, f, f, f }
+    end
+    if r.hot and r.hot.valid then
+      local f = heat * alpha
+      r.hot.x_scale, r.hot.y_scale = k, k
+      r.hot.color = { f, f, f, f }
     end
     if r.rock_light.valid then
-      r.rock_light.scale = rw * 0.25
+      r.rock_light.scale = lw * 0.25
       r.rock_light.intensity = alpha * heat * 0.9
     end
     if r.ground_light.valid then
-      r.ground_light.scale = rw * 0.2 * (0.5 + 0.5 * p)
+      r.ground_light.scale = lw * 0.2 * (0.5 + 0.5 * p)
       r.ground_light.intensity = 0.1 + 0.8 * p * p
       r.ground_light.color = { 1, 0.55, 0.2 }
     end
     if r.front_light.valid then
-      r.front_light.scale = rw * 0.12
+      r.front_light.scale = lw * 0.12
       r.front_light.intensity = alpha * heat
     end
   end
-  -- smoke left where it passed (more puffs across a wider rock)
-  if alpha > 0.2 and left % F.smoke_every == 0 then
-    for _ = 1, math.max(1, math.floor(rw / 6)) do
-      surface.create_trivial_smoke({ name = "iosys-asteroid-smoke", position = {
-        x = rock.x + (math.random() - 0.5) * 0.5 * rw, y = rock.y - rw * (0.2 + 0.3 * math.random()) } })
+  -- smoke along its fire, from just behind the rock to the tail's end, as solid as the rock is now
+  local lv = math.floor(alpha * SL.smoke_levels + 0.5)
+  if lv >= 1 and left % SL.smoke_every == 0 then
+    local seam = PIC.seams[size] or PIC.seams.big
+    for _ = 1, SL.smoke_puffs do
+      local back = (seam.R * 0.5 + math.random() * (seam.R * 0.5 + seam.tail)) * k
+      local x, y = turn(0, -back)
+      surface.create_trivial_smoke({ name = S.ASTEROID_SMOKE .. size .. "-" .. lv, position = {
+        x = rock.x + x + (math.random() - 0.5) * 0.6 * seam.W * k,
+        y = rock.y + y + (math.random() - 0.5) * 0.6 * seam.W * k } })
     end
   end
 end

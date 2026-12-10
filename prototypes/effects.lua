@@ -739,27 +739,53 @@ do
 end
 
 ------------------------------------------------------------------------------------------------
--- The Asteroid Slinger's falling asteroid (scripts/fx.lua, S.SLINGER): its flame, flickering and
--- rising, in FRAMES pictures (tools/asteroid_flame_sheet.py), and the dark smoke it leaves behind
--- (the game's fast smoke, slowed, dark, larger and lasting longer).
+-- The Asteroid Slinger's falling asteroid (scripts/fx.lua, S.SLINGER; 2026-12-10): pictures drawn
+-- additively over and behind the rock -- its hot front, its own fire up to the seam, the tail of its
+-- size past it (prototypes/asteroid_fall_pictures.lua, tools/asteroid_hot_front.py mod) -- the dark
+-- smoke along it (the thruster's, at smoke_levels strengths for each size: as solid as the rock is when
+-- made, the size of its fire), and its sounds.
 ------------------------------------------------------------------------------------------------
 do
-  local F = S.SLINGER.flame
-  local smoke = require("__base__.prototypes.entity.smoke-animations")
-  data:extend({
-    {
-      type = "animation", name = "iosys-asteroid-fall-flame", filename = G .. "effects/asteroid-fall-flame.png",
-      width = F.w, height = F.h, frame_count = F.frames, line_length = 4, scale = 0.5,
-      animation_speed = 0.2, flags = { "group=effect-texture" },
-    },
-    {
-      type = "trivial-smoke", name = "iosys-asteroid-smoke",
-      animation = smoke.trivial_smoke_fast({ animation_speed = 1 / 6, scale = 1 }),
-      color = { 0.17, 0.16, 0.15, 0.8 },
-      start_scale = 2.5, end_scale = 5,
-      duration = 180, fade_in_duration = 10, fade_away_duration = 120, spread_duration = 180,
-      render_layer = "smoke", affected_by_wind = false, movement_slow_down_factor = 0.95,
-      show_when_smoke_off = true,
-    },
-  })
+  local SL = S.SLINGER
+  local P = require("prototypes.asteroid_fall_pictures")
+  local list = {}
+  local function picture(name, t, scale)
+    list[#list + 1] = { type = "sprite", name = name, filename = t[1], width = t[2], height = t[3],
+      scale = scale, blend_mode = "additive", flags = { "group=effect-texture" } }
+  end
+  for key, l in pairs(P.looks) do
+    picture(S.ASTEROID_FALL .. "hot-" .. key, l.hot, 1)
+    picture(S.ASTEROID_FALL .. "front-" .. key, l.front, 1)
+  end
+  for size, t in pairs(P.tails) do
+    local files = {}
+    for f = 1, t[6] do files[f] = t[1] .. f .. ".png" end
+    list[#list + 1] = { type = "animation", name = S.ASTEROID_FALL .. "tail-" .. size, filenames = files,
+      lines_per_file = 1, line_length = 1, width = t[2], height = t[3], frame_count = t[6], scale = 2,
+      animation_speed = SL.tail_speed, blend_mode = "additive", flags = { "group=effect-texture" } }
+  end
+  local c = SL.smoke_color
+  for size, seam in pairs(P.seams) do
+    for lv = 1, SL.smoke_levels do
+      local a = lv / SL.smoke_levels
+      local k = SL.grow + (1 - SL.grow) * a                   -- (its size when that solid)
+      local start = seam.W * k / 0.7 / (253 / 64)             -- (a puff seen about 0.7 of its picture)
+      local al = c[4] * a
+      list[#list + 1] = {
+        type = "trivial-smoke", name = S.ASTEROID_SMOKE .. size .. "-" .. lv,
+        animation = { filename = "__space-age__/graphics/entity/thruster/thruster-smoke.png", width = 253, height = 210,
+          scale = 0.5, line_length = 8, frame_count = 60, animation_speed = 0.25, priority = "high", flags = { "smoke" } },
+        color = { c[1] * al, c[2] * al, c[3] * al, al },
+        start_scale = start, end_scale = start * SL.smoke_grow,
+        duration = SL.smoke_life, fade_in_duration = 10, fade_away_duration = math.floor(SL.smoke_life * 0.68),
+        spread_duration = SL.smoke_life, render_layer = "smoke", affected_by_wind = false,
+        movement_slow_down_factor = 0, show_when_smoke_off = true,
+      }
+    end
+    list[#list + 1] = { type = "sound", name = SL.sound_fall .. size, filename = SND .. "asteroid-fall-" .. size .. ".ogg",
+      volume = 1.0, category = "game-effect" }
+  end
+  list[#list + 1] = { type = "sound", name = SL.sound_impact, filename = "__base__/sound/fight/nuclear-explosion-1.ogg",
+    speed = 0.8, volume = 1.0, category = "game-effect" }
+  data:extend(list)
 end

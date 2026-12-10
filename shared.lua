@@ -634,23 +634,42 @@ S.SLINGER = {
   piece = { chance = 0.0125, min_ticks = 2 * 60 },
   power = 300e3,                -- W, each grappler
   flight = 20 * 60,             -- ticks from firing to impact, every size
-  fall_scale = { medium = 3, big = 5, huge = 7 }, -- the falling asteroid's picture, times its own size
-  -- Its fall on the planet (scripts/fx.lua; user, 2026-12-06, tools/grappler_fall_gif.py): seen only for
-  -- its last visible ticks, all falling at the same speed (the bigger seen from higher up). It shows
-  -- at grow of its size, see-through, and grows evenly to full size and solid over the first solid
-  -- part of that, then stays that size; turning slowly (spin: turns a tick). Its shadow, the rock's
-  -- shape, lies slant (x, y) tiles a tile of height away. The flame (graphics/effects/asteroid-fall-
-  -- flame.png, tools/asteroid_flame_sheet.py) is made for a rock flame.rw px wide, its middle flame.base
-  -- px from the top of a flame.w x flame.h frame; drawn for a rock 0.62 of its picture wide
-  -- (picture: the game's metallic asteroids', px at scale 0.5), lowered down x that width.
+  -- Its fall on the planet (scripts/fx.lua; user, 2026-12-06, tools/grappler_fall_gif.py; redone
+  -- 2026-12-10, tools/asteroid_hot_front.py gif ... split thruster): seen only for its last visible
+  -- ticks, all falling at the same speed (the bigger seen from higher up), at its own size, not turning.
+  -- It comes in angle degrees from straight down, from the upper left (its pictures, made straight down,
+  -- all turned as much). It shows at grow of its size, see-through, and grows evenly to full size and
+  -- solid over the first solid part of that, then stays that size. Over it its hot front and the glow
+  -- under it (heat: from half to full as it comes down); behind it its fire, two pictures meeting at a
+  -- seam the same for every look of a size: its own up to it, and past it a tail (tail_speed frames a
+  -- tick) for each size (prototypes/asteroid_fall_pictures.lua). Its shadow, the rock's shape, lies slant
+  -- (x, y) tiles a tile of height away, larger and fainter the higher it is (shadow_spread, shadow_fade).
+  -- Its lights are as large as when it was drawn light_scale times its size (picture: the game's
+  -- metallic asteroids', px at scale 0.5). Smoke: every smoke_every ticks, smoke_puffs puffs anywhere
+  -- along its fire, dark (smoke_color, its alpha times how solid the rock is then: smoke_levels kinds),
+  -- living smoke_life ticks and swelling smoke_grow times, under the fire.
   visible = { medium = 8 * 60, big = 11 * 60, huge = 16 * 60 },
   fall_speed = 1.5 / 60,        -- tiles of height a tick
+  angle = 15,
   grow = 0.3,
   solid = 0.6,
-  spin = 0.05 / 60,
+  heat = 0.5,
   slant = { 0.8, 0.45 },
+  shadow_spread = 0.6,
+  shadow_fade = 0.4,
+  light_scale = { medium = 3, big = 5, huge = 7 },
   picture = { medium = 230, big = 304, huge = 512 },
-  flame = { rw = 96, base = 326.2, w = 230, h = 427, frames = 8, down = 0.2, smoke_every = 4 },
+  tail_speed = 0.2,
+  smoke_every = 10,
+  smoke_puffs = 2,
+  smoke_life = 150,
+  smoke_grow = 2.2,
+  smoke_levels = 5,
+  smoke_color = { 0.16, 0.15, 0.14, 0.5 },
+  -- its sounds (tools/asteroid_fall_sound.py): the rocket launch's, lower and muffled, rising as it comes
+  -- down (sound/asteroid-fall-<size>.ogg, as long as it is seen), and the atomic bomb's, lower, as it lands
+  sound_fall = "iosys-asteroid-fall-sound-",
+  sound_impact = "iosys-asteroid-impact",
   -- Where it lands (5단계 7): the whole screen whitened, as the atomic bomb's (big as the bomb's:
   -- strength 6, 1 s, full within 200 tiles, seen within 800), at the "impact screen flash" setting's
   -- strength ("normal": as here, "weak": weak times it, "none": none); and pieces of the rock flying
@@ -663,6 +682,9 @@ S.SLINGER = {
   },
   screen_flash_weak = 0.25,
   pieces = { medium = 30, big = 50, huge = 80 },
+  -- (forward of them, user 2026-12-10: thrown the way it was going, in a quarter turn round it, faster)
+  pieces_forward = 2 / 3,
+  piece_forward_speed = 1.3,
   piece_speed = { 0.08, 0.3 },
   piece_up = { 0.08, 0.2 },
   piece_files = { metallic = { 1, 2, 3, 4, 5, 6, 7, 8 }, carbonic = { 1, 2, 3, 4, 5, 6, 9 },
@@ -817,6 +839,8 @@ S.GRAPPLER_TIP = "iosys-grappler-harpoon-tip"     -- a harpoon's tip, pointing n
 S.GRAPPLER_ARM = "iosys-grappler-arm-"            -- + "hand" / "hand-top" (32 ways x 5 frames) / "link" (64 ways);
                                                   -- shifted by arm.sort: "hand-" / "hand-top-" + d u l r, "link-u"
 S.ASTEROID_PIECE = "iosys-asteroid-piece-"         -- + material: a piece of the rock flying out where it lands
+S.ASTEROID_FALL = "iosys-asteroid-fall-"          -- + "hot-" / "front-" .. look key, "tail-" .. size: the falling asteroid's pictures
+S.ASTEROID_SMOKE = "iosys-asteroid-smoke-"        -- + size .. "-" .. strength: the smoke along its fire
 S.ASTEROID_ROCK = "iosys-asteroid-rock-"            -- + kind .. "-" .. chunk (or "none"): a rock left
 -- The shots: the size held, dropped. Their impact is the tungsten rod's for now (its effects and
 -- sounds), wider and harder: medium x1.5, big x3 of its damage (user, 2026-12-06). Cliffs are left.
@@ -839,7 +863,9 @@ do
     a.streak_tint = { 1, 0.6, 0.3, 1 }
     a.glow_color = { 1, 0.55, 0.25 }
     a.keep_cliffs = true
-    a.sound_fall = nil            -- (no rod whoosh: it falls slowly, in fire)
+    a.sound_fall = nil            -- (no rod whoosh: it falls slowly, in fire -- its own, scripts/fx.lua)
+    a.sound_impact = S.SLINGER.sound_impact -- (2026-12-10: its own, for everyone, without the rod's echo)
+    a.sound_echo = nil
     a.asteroid = size
     -- 5단계 7 (user, 2026-12-06): the tungsten rod's impact made as large as its blast (core / the rod's
     -- core) -- crater, sparks, shockwave dust and its speed -- with its own effect (prototypes/effects.lua,
