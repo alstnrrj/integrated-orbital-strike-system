@@ -377,9 +377,11 @@ end)
 -- the Asteroid Slinger: floor laid or taken up where grapplers are, their docks worked out again next
 -- tick (a dock's space must be all empty)
 if slinger_on then
+  local laid = { [defines.events.on_player_built_tile] = true, [defines.events.on_robot_built_tile] = true,
+    [defines.events.on_space_platform_built_tile] = true }
   local function tiles(e)
     local si = e.surface_index or (e.platform and e.platform.valid and e.platform.surface.index)
-    if si then SL.tiles_changed(game.surfaces[si]) end
+    if si then SL.tiles_changed(game.surfaces[si], e.tiles, laid[e.name]) end -- (and its box, SL.box)
   end
   for _, ev in ipairs({ defines.events.on_player_built_tile, defines.events.on_robot_built_tile,
     defines.events.on_space_platform_built_tile, defines.events.on_player_mined_tile,

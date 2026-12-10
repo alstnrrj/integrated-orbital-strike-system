@@ -503,6 +503,7 @@ function SL.rescan()
   for si in pairs(st.drops or {}) do if not game.surfaces[si] then st.drops[si] = nil end end
   for unit in pairs(st.settings or {}) do if not st.grapplers[unit] then st.settings[unit] = nil end end
   for si in pairs(st.mass or {}) do if not game.surfaces[si] then st.mass[si] = nil end end
+  for si in pairs(st.box or {}) do if not game.surfaces[si] then st.box[si] = nil end end
   for _, surface in pairs(game.surfaces) do
     if surface.platform then SL.refresh(surface); SL.sweep_mass(surface) end
   end
@@ -524,6 +525,7 @@ function SL.forget_surface(si)
   if st.catches then st.catches[si] = nil end
   if st.drops then st.drops[si] = nil end
   if st.mass then st.mass[si] = nil end
+  if st.box then st.box[si] = nil end
 end
 
 ------------------------------------------------------------------------------------------------
@@ -614,17 +616,97 @@ function SL.floor_blocked(entity)
   return false
 end
 
+------------------------------------------------------------------------------------------------
+-- The platform's box (user, 2026-12-10): its floor's front, back and side rows, kept per platform in
+-- st.box[si] = { l, t, r, b } (tiles l..r-1 across, t..b-1 down; t its front row, where the game's
+-- asteroids come from 72 tiles ahead of). Floor laid: the box grown by those tiles. Taken up (or by
+-- another mod): it is looked at again when next asked. Asteroids break floor with no event, so when
+-- asked, at most once a roll (S.SLINGER.roll_ticks), its four edge rows are counted and moved in past
+-- any left empty. Found first by the platform's chunks (once; a new dock, an old save).
+------------------------------------------------------------------------------------------------
+local NOT_FLOOR = { "empty-space", "out-of-map" }
+local function floor_in(surface, l, t, r, b)
+  return surface.count_tiles_filtered({ area = { { l, t }, { r, b } }, name = NOT_FLOOR, invert = true })
+end
+local function find_box(surface)
+  local cl, ct, cr, cb
+  for c in surface.get_chunks() do
+    local x, y = c.x * 32, c.y * 32
+    if floor_in(surface, x, y, x + 32, y + 32) > 0 then
+      if not cl then cl, ct, cr, cb = c.x, c.y, c.x, c.y
+      else cl, ct, cr, cb = math.min(cl, c.x), math.min(ct, c.y), math.max(cr, c.x), math.max(cb, c.y) end
+    end
+  end
+  if not cl then return nil end
+  return { l = cl * 32, t = ct * 32, r = (cr + 1) * 32, b = (cb + 1) * 32 }
+end
+-- Its edge rows moved in past those with no floor (a row or two, mostly).
+local function shrink_box(surface, x)
+  while x.t < x.b - 1 and floor_in(surface, x.l, x.t, x.r, x.t + 1) == 0 do x.t = x.t + 1 end
+  while x.b > x.t + 1 and floor_in(surface, x.l, x.b - 1, x.r, x.b) == 0 do x.b = x.b - 1 end
+  while x.l < x.r - 1 and floor_in(surface, x.l, x.t, x.l + 1, x.b) == 0 do x.l = x.l + 1 end
+  while x.r > x.l + 1 and floor_in(surface, x.r - 1, x.t, x.r, x.b) == 0 do x.r = x.r - 1 end
+end
+SL.find_box, SL.shrink_box = find_box, shrink_box
+
+-- The platform's box (as above), or nil (not a platform, no floor).
+function SL.box(surface)
+  local st = storage.slinger
+  if not (st and surface and surface.valid and surface.platform) then return nil end
+  st.box = st.box or {}
+  local si = surface.index
+  local x = st.box[si]
+  local tick = game.tick
+  if not x then
+    x = find_box(surface)
+    if not x then return nil end
+    st.box[si] = x
+    x.dirty = true -- (its chunks' edges: moved in to its rows now)
+  end
+  if x.dirty or tick - (x.checked or -C.roll_ticks) >= C.roll_ticks then
+    shrink_box(surface, x)
+    x.dirty, x.checked = nil, tick
+  end
+  return x
+end
+
+-- The box told of floor laid (grown by it) or taken up (looked at again): tiles as the events give
+-- them ({ position } or { name, position }); laid: the event lays floor (else each by its name).
+local function box_tiles(si, tiles, laid)
+  local st = storage.slinger
+  local x = st.box and st.box[si]
+  if not x then return end
+  for _, t in ipairs(tiles or {}) do
+    local name, p = t.name, t.position
+    local floor = laid
+    if name ~= nil then floor = name ~= NOT_FLOOR[1] and name ~= NOT_FLOOR[2] end
+    if floor and p then
+      local px, py = math.floor(p.x), math.floor(p.y)
+      x.l, x.t = math.min(x.l, px), math.min(x.t, py)
+      x.r, x.b = math.max(x.r, px + 1), math.max(x.b, py + 1)
+    else
+      x.dirty = true
+    end
+  end
+  if not tiles then x.dirty = true end
+end
+SL.box_tiles = box_tiles
+
 -- Floor built or taken up on a platform with grapplers: its docks worked out again, once a tick
--- (SL.tick; many tiles are laid at once).
-function SL.tiles_changed(surface)
+-- (SL.tick; many tiles are laid at once). tiles, laid: as box_tiles.
+function SL.tiles_changed(surface, tiles, laid)
   local st = storage.slinger
   if not (st and surface and surface.valid and surface.platform) then return end
   local si = surface.index
   if not (st.docks[si] or (st.blocked and st.blocked[si])) then
     local any = false
     for _, e in pairs(st.grapplers) do if e.valid and e.surface_index == si then any = true; break end end
-    if not any then return end
+    if not any then
+      if st.box then st.box[si] = nil end -- (not kept up where no dock asks: found again when one does)
+      return
+    end
   end
+  box_tiles(si, tiles, laid)
   st.tiles_dirty = st.tiles_dirty or {}
   st.tiles_dirty[si] = true
 end
@@ -880,8 +962,14 @@ end
 -- How many of the graph's asteroids really come to this platform (times rates_at): by its box and its
 -- speed, as the game makes them (S.SLINGER's notes), and the map's spawning rate.
 function SL.arrive_mult(platform)
-  local side = math.sqrt(SL.tiles_of(platform) / C.shape)
-  local w, h = side + C.spawn_margin[1], side * C.shape + C.spawn_margin[2]
+  local x = platform.surface and SL.box(platform.surface)
+  local w, h
+  if x then -- (its real box, user 2026-12-10)
+    w, h = (x.r - x.l) + C.spawn_margin[1], (x.b - x.t) + C.spawn_margin[2]
+  else
+    local side = math.sqrt(SL.tiles_of(platform) / C.shape)
+    w, h = side + C.spawn_margin[1], side * C.shape + C.spawn_margin[2]
+  end
   local v = math.abs(platform.speed or 0)
   local g = w + h
   if v >= C.stop_speed then g = g + w * v * C.speed_mult
@@ -1764,7 +1852,10 @@ local function start_catch(surface, dock, name, force, tick, forced, from, far)
   else
     c.x0, c.yc = catch_point(dock, c.size)
     c.xs = c.x0 + (math.random() * 2 - 1) * CA.spread
-    c.y0 = dock.box[2] - (far or CA.far) -- (far: asked by the test command)
+    -- from catch.far ahead of the platform's front row, as the game's own (user, 2026-12-10); far:
+    -- asked by the test command, from the dock's mouth
+    local front = not far and SL.box(surface)
+    c.y0 = (front and math.min(front.t, dock.box[2]) or dock.box[2]) - (far or CA.far)
   end
   c.mx, c.my = cx, cy
   SL.plan_catch(c)
@@ -1975,7 +2066,8 @@ end
 -- Every S.SLINGER.roll_ticks: each empty dock with power, catching, rolls for an asteroid of the
 -- sizes it holds and is set to catch, of the kinds it is set to.
 -- A broken piece (S.SLINGER.piece, user 2026-12-07): the empty docks it may come to (on, powered,
--- set to take it, their mouth below it, within catch.far, piece.min_ticks away or more) roll for it,
+-- set to take it, their mouth below it, no more than catch.far ahead of the platform's front row,
+-- piece.min_ticks away or more) roll for it,
 -- nearest first; the first to win takes it -- the piece is gone, its picture comes from there.
 local PIECE_CHANCE = C.piece.chance
 SL.PIECE_CHANCE = PIECE_CHANCE
@@ -2003,13 +2095,14 @@ function SL.on_piece(e)
   local v = SL.incoming_speed(platform)
   local x, y = e.position.x, e.position.y
   local kind = kind_of(name)
+  local front = SL.box(surface) -- (from catch.far ahead of its front row on, user 2026-12-10)
   local near, count = nil, 0
   for _, dock in ipairs(docks) do
     if not (dock.held or dock.catch or dock.drop or dock.test) and dock.box then
       -- (where it is first, then what the game must be asked)
       local x0, yc = catch_point(dock, size)
       local dy = yc - y
-      if dy > 0 and dy <= CA.far and math.abs(x0 - x) <= CA.far and dy / v >= C.piece.min_ticks
+      if dy > 0 and y >= (front and math.min(front.t, yc) or yc) - CA.far and math.abs(x0 - x) <= CA.far and dy / v >= C.piece.min_ticks
         and powered(dock) and SL.catching(dock) and SL.catches(size, size_rank(dock.size), SL.dock_setting(dock), kind) then
         count = count + 1
         if not near or dy < near.dy then near = { dock = dock, dy = dy, x0 = x0, yc = yc } end
