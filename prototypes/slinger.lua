@@ -362,14 +362,14 @@ end
 
 data:extend({
   -- its own weapon system (user, 2026-12-06): after the orbital weapons and the space platform (the
-  -- asteroid collector's research); the inner three planets' science packs
+  -- asteroid collector's research); the inner three planets' science packs, whose research is a prerequisite too (user, 2026-12-10)
   {
     type = "technology",
     name = S.TECH_SLINGER,
     icon = "__space-age__/graphics/icons/big-metallic-asteroid.png",
     icon_size = 64,
     effects = { { type = "unlock-recipe", recipe = S.GRAPPLER } },
-    prerequisites = { S.TECH_BASE, "space-platform" },
+    prerequisites = { S.TECH_BASE, "space-platform", "metallurgic-science-pack", "electromagnetic-science-pack", "agricultural-science-pack" },
     unit = {
       count = 3000,
       ingredients = {
