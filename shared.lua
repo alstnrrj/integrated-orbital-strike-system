@@ -726,6 +726,7 @@ S.SLINGER = {
   -- tile a second) and platform_k x the platform's speed ^ platform_pow, as it is when it comes (measured
   -- in the game, tools/slinger_probe.ps1 step 5: speed 1, 2, 4 -> 0.034, 0.054, 0.080 tiles a tick more).
   -- It comes on a slant (user, 2026-12-07): from up to spread tiles to either side, to where it is caught.
+  -- (spread every far tiles it comes, at most spread_max: from further ahead of the front row, user 2026-12-10)
   -- A dock open at the top: caught side / 2 + contact tiles above the middle, up to as far to either side
   -- as leaves room tiles between its arm radius and the walls. Else along the top wall (its x toward
   -- an open side by side_x of the side), under the floor to rise_to tiles past the top edge of the dock's
@@ -743,7 +744,7 @@ S.SLINGER = {
   catch = { speed = 1 / 60, platform_k = 0.035, platform_pow = 0.6, far = 72, fade_far = 16, contact = 1, spin = 0,
     tilt = 20 / 360, sway = 40 * 60, -- (swaying within its tilt as it comes, a swing there and back in sway ticks;
     -- 8 s was too fast: user, 2026-12-07)
-    reach = 48, close = 16, pull = 150, spin_stop = 48, spread = 8, room = 0.5,
+    reach = 48, close = 16, pull = 150, spin_stop = 48, spread = 8, spread_max = 32, room = 0.5,
     mark_color = { 0.43, 1, 0.59 }, mark_pad = 0.3, mark_seen = 1 - 2 * 12 / 128, mark_fade = 15,
     -- (user, 2026-12-07: at 60%, in the colour of its kind; another mod's kind in mark_color;
     -- tools/grappler_tow_size_preview.py colors)

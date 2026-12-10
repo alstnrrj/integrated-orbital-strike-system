@@ -1840,6 +1840,12 @@ end
 
 -- from: a broken piece's { x, y, x0, yc } -- coming from where it broke (straight, as bright as it was),
 -- not from far above.
+-- How far to either side one may start from, coming dist tiles down (user, 2026-12-10): spread every
+-- catch.far tiles, as slanted from further ahead as from a dock at the front row; at most spread_max.
+function SL.spread_of(dist)
+  return math.min(CA.spread_max or CA.spread, CA.spread * math.max(1, (dist or CA.far) / CA.far))
+end
+
 local function start_catch(surface, dock, name, force, tick, forced, from, far)
   local cx, cy = dock.center.x, dock.center.y
   local c = { center = { x = cx, y = cy }, asteroid = name, look = SL.pick_look(name), size = size_of(name),
@@ -1851,11 +1857,11 @@ local function start_catch(surface, dock, name, force, tick, forced, from, far)
     c.x0, c.yc, c.xs, c.y0, c.bright = from.x0, from.yc, from.x, from.y, true
   else
     c.x0, c.yc = catch_point(dock, c.size)
-    c.xs = c.x0 + (math.random() * 2 - 1) * CA.spread
     -- from catch.far ahead of the platform's front row, as the game's own (user, 2026-12-10); far:
     -- asked by the test command, from the dock's mouth
     local front = not far and SL.box(surface)
     c.y0 = (front and math.min(front.t, dock.box[2]) or dock.box[2]) - (far or CA.far)
+    c.xs = c.x0 + (math.random() * 2 - 1) * SL.spread_of(c.yc - c.y0)
   end
   c.mx, c.my = cx, cy
   SL.plan_catch(c)
