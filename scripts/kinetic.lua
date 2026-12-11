@@ -662,8 +662,10 @@ function K.impact(strike)
   -- what the game shows on the accelerated rod's tooltip).
   local emult = accel and mult or nil
   local later = not water and function(d) return K.ring_of(a, d) end or nil
+  -- (an asteroid left in the ground: broken by the core only, spared by the area -- user, 2026-12-11)
+  local function spare(e) return e.type == "simple-entity" and S.is_left(e.name) and U.edge_distance(pos, e) > core end
   local hit, kills, dealt, died, kept = U.area_damage(surface, pos, accel and a.band_radius or outer, force, "physical",
-    K.falloff(a, mult, emult), not a.break_rocks, true, nil, later)
+    K.falloff(a, mult, emult), not a.break_rocks, true, spare, later)
   if kills > 0 or dealt > 0 then K.record_kills(strike, surface, kills, dealt) end
   if K.on_landed and not strike.scripted then K.on_landed(strike, water, died) end
   if not water then clear_corpses(surface, pos, outer) end
@@ -697,8 +699,8 @@ function K.impact(strike)
   if K.on_impact then K.on_impact(strike) end
   -- (a huge asteroid of the Asteroid Slinger: its reservoir, scripts/reservoir.lua)
   if a.reservoir and K.on_reservoir then K.on_reservoir(strike)
-  -- (the others: their rocks, past the impact's own damage, scripts/slinger.lua)
-  elseif strike.asteroid and K.on_rocks then K.on_rocks(strike, a.asteroid) end
+  -- (the others: the asteroid itself left there, past the impact's own damage, scripts/slinger.lua)
+  elseif strike.asteroid and K.on_left then K.on_left(strike) end
 end
 
 -- The ring of a rod's shockwave something at distance d is hit in (nil: in the core, hit as it
@@ -732,17 +734,19 @@ end
 -- emult (an accelerated rod, a = S.accel_ammo): its electric damage with it, and alone out in its band.
 function K.falloff(a, mult, emult)
   local outer = a.outer_radius
+  -- (an asteroid left in the ground takes the core's damage without the area's: S.rod_parts no_edge)
+  local function left(e) return e ~= nil and e.valid and e.type == "simple-entity" and S.is_left(e.name) end
   if emult and a.accel then
-    return function(d)
-      local parts = S.rod_parts(a, d, mult)
+    return function(d, hit)
+      local parts = S.rod_parts(a, d, mult, left(hit))
       local e = S.accel_electric(a, d, emult)
       if e then parts[#parts + 1] = e end
       return parts[1] and parts or nil
     end
   end
-  return function(d)
+  return function(d, hit)
     if d > outer then return nil end
-    return S.rod_parts(a, d, mult) -- (physical and impact damage, each with what the rod pierces)
+    return S.rod_parts(a, d, mult, left(hit)) -- (physical and impact damage, each with what the rod pierces)
   end
 end
 

@@ -440,7 +440,8 @@ end
 -- area damage. pierce is the share of a target's percentage resistance the rod goes through,
 -- pierce_flat the share of its flat reduction (scripts/util.lua: U.through). mult: quality and
 -- research. (The Asteroid Slinger's shots have their own kinds: S.SLINGER_VARIANTS.)
-function S.rod_parts(a, d, mult)
+-- no_edge: without the area damage (an asteroid left in the ground: only the core breaks it).
+function S.rod_parts(a, d, mult, no_edge)
   mult = mult or 1
   if d > a.outer_radius then return {} end
   local edge_type = a.edge_type or "physical"
@@ -455,9 +456,10 @@ function S.rod_parts(a, d, mult)
     end
     add(a.core_type or "physical", a.core_damage)
     add(a.impact_type or "impact", a.core_impact or 0)
-    add(edge_type, a.edge_damage)
+    if not no_edge then add(edge_type, a.edge_damage) end
     return parts
   end
+  if no_edge then return {} end
   local t = (d - a.core_radius) / (a.outer_radius - a.core_radius)
   return { { type = edge_type, amount = a.edge_damage * (1 - 0.75 * t) * mult, pierce = a.pierce, pierce_flat = a.pierce_flat } }
 end
@@ -696,23 +698,22 @@ S.SLINGER = {
   reservoir = { radius = 50, rough = 3, edge = 2, mid = 6, delay = 60, fill = 6 * 60 },
   confirm_ticks = 5 * 60,
   confirm_distance = 5,
-  -- The rocks left where it lands (prototypes/slinger_rocks.lua, scripts/slinger.lua SL.leave_rocks):
-  -- the game's rocks tinted by the asteroid's material, mined for what its chunk is crushed into.
-  -- kinds: the game's rock each copies, and how much of each thing it gives (promethium: chunks).
-  -- layouts: a big rock in the middle or not, how many round it (min..max) and how far (from..to).
-  rocks = {
-    kinds = { huge = { from = "huge-rock", amount = 100, chunks = 10 },
-              big = { from = "big-rock", amount = 30, chunks = 3 },
-              sand = { from = "big-sand-rock", amount = 30, chunks = 3 } },
-    layouts = {
-      medium = { middle = true, min = 2, max = 3, from = 3, to = 5 },
-      big = { middle = true, min = 5, max = 7, from = 4, to = 10 },
-      rim = { middle = false, min = 10, max = 12, from = 50, to = 58, huge_only = true }, -- (round a reservoir)
-      dry = { middle = true, min = 10, max = 12, from = 5, to = 15 },                    -- (huge, no liquid)
-    },
-    tries = 6,                  -- spots tried for each rock before it is left out
-    tint = { ["metallic-asteroid-chunk"] = { 235, 140, 100 }, ["carbonic-asteroid-chunk"] = { 120, 110, 130 },
-             ["oxide-asteroid-chunk"] = { 130, 200, 215 }, ["promethium-asteroid-chunk"] = { 230, 90, 100 } },
+  -- The asteroid left in the ground where it lands (user, 2026-12-10 .. 11; prototypes/slinger_left.lua,
+  -- scripts/slinger.lua SL.leave): the asteroid itself, as it looked falling, on its impact mark, in
+  -- place of the rocks left before. Mined for what its chunk is crushed into (the crushing recipe
+  -- giving the most kinds: the game's advanced one), as many chunks' worth as chunks (min, max: each
+  -- thing drawn by itself, as the game's rocks); slowly by hand (mining_time: it is mostly shot away or
+  -- taken apart by robots). health: the core of a rod or an asteroid breaks it, nothing of ours else
+  -- (S.is_left: spared by their area damage and the C.H.E.L.I.O.S. beam; bolts spare every rock).
+  -- A carbonic one takes pollution and spores away as a tree does (absorb: a minute for each ton of it,
+  -- ten trees' worth; S.SLINGER.mass_of). under_tint: the huge one's picture under its reservoir.
+  left = {
+    chunks = { medium = { 12, 18 }, big = { 24, 36 }, huge = { 80, 120 } },
+    mining_time = { medium = 10, big = 30, huge = 90 },
+    health = { medium = 2000, big = 6000, huge = 20000 },
+    absorb = 0.6,
+    stone = 10,                 -- (an asteroid with no chunk: this much stone for each)
+    under_tint = { 0.45, 0.6, 0.65, 0.75 },
   },
   -- The grappler's look (5단계 1, tools/grappler_export.py): the collector's pictures in body grey, its
   -- plates (graphics/entity/grappler) in plate blue, the tungsten cover over them. Its status lamp
@@ -841,7 +842,11 @@ S.GRAPPLER_ARM = "iosys-grappler-arm-"            -- + "hand" / "hand-top" (32 w
 S.ASTEROID_PIECE = "iosys-asteroid-piece-"         -- + material: a piece of the rock flying out where it lands
 S.ASTEROID_FALL = "iosys-asteroid-fall-"          -- + "hot-" / "front-" .. look key, "tail-" .. size: the falling asteroid's pictures
 S.ASTEROID_SMOKE = "iosys-asteroid-smoke-"        -- + size .. "-" .. strength: the smoke along its fire
-S.ASTEROID_ROCK = "iosys-asteroid-rock-"            -- + kind .. "-" .. chunk (or "none"): a rock left
+S.ASTEROID_LEFT = "iosys-asteroid-left-"          -- + asteroid name: the asteroid left in the ground (S.SLINGER.left);
+                                                  -- "sunk-" .. name: under its reservoir (no picture, nothing in its way);
+                                                  -- "under-" .. name .. "-" .. look: its picture there (a corpse)
+-- Whether an entity name is an asteroid left in the ground (on it or under its reservoir).
+function S.is_left(name) return name:sub(1, #S.ASTEROID_LEFT) == S.ASTEROID_LEFT end
 -- The shots: the size held, dropped. Their impact is the tungsten rod's for now (its effects and
 -- sounds), wider and harder: medium x1.5, big x3 of its damage (user, 2026-12-06). Cliffs are left.
 S.SLINGER_SHOTS = { medium = "iosys-slinger-medium", big = "iosys-slinger-large", huge = "iosys-slinger-huge" }

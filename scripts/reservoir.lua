@@ -131,7 +131,7 @@ function RS.start(strike)
   local surface = game.surfaces[strike.surface_index]
   if not surface then return end
   if not surface.planet then
-    if RS.on_rocks then RS.on_rocks(surface, strike.position, strike.asteroid, "dry") end
+    if RS.on_left then RS.on_left(surface, strike.position, strike, false) end
     return
   end
   RS.init()
@@ -267,7 +267,10 @@ local function clear_in(surface, job, area)
     if e.valid then
       local p = e.position
       local tile = surface.get_tile(math.floor(p.x), math.floor(p.y))
-      if tile.valid and job.nameset[tile.name] then e.destroy({ raise_destroy = true }) end
+      -- (not the picture of an asteroid left under an earlier reservoir)
+      if tile.valid and job.nameset[tile.name] and not (e.type == "corpse" and S.is_left(e.name)) then
+        e.destroy({ raise_destroy = true })
+      end
     end
   end
 end
@@ -312,8 +315,8 @@ local function finish(job, surface)
     if tile.valid and job.nameset[tile.name] then e.destroy() end
   end
   if job.kills > 0 and RS.on_kills then RS.on_kills(job.strike, surface, job.kills, 0) end
-  -- (rocks round its edge, scripts/slinger.lua)
-  if RS.on_rocks then RS.on_rocks(surface, { x = job.x + 0.5, y = job.y + 0.5 }, job.strike.asteroid, "rim") end
+  -- (the asteroid itself in its middle, under the liquid: scripts/slinger.lua SL.leave)
+  if RS.on_left then RS.on_left(surface, { x = job.x + 0.5, y = job.y + 0.5 }, job.strike, true) end
 end
 
 -- Every tick while a reservoir is filling.
@@ -331,9 +334,9 @@ function RS.tick(tick)
       job.row = job.row + ROWS
     elseif not job.xs then
       if begin(job, surface) == false then
-        -- (no liquid there: rocks where it landed, as a big one leaves)
+        -- (no liquid there: the asteroid left where it landed, as a big one)
         list[id] = nil
-        if RS.on_rocks then RS.on_rocks(surface, { x = job.x + 0.5, y = job.y + 0.5 }, job.strike.asteroid, "dry") end
+        if RS.on_left then RS.on_left(surface, { x = job.x + 0.5, y = job.y + 0.5 }, job.strike, false) end
       end
     elseif tick >= job.start_tick then
       -- (one tick files what stands there; then the steps)

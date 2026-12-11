@@ -50,6 +50,9 @@ local C = S.CHELIOS
 -- Whether orders of the player may wait (scripts/orders.lua; set by control.lua).
 BM.queue_allowed = function(force, player) return true end
 
+-- (an asteroid the Asteroid Slinger left in the ground: the beam does not break it -- user, 2026-12-11)
+local function spare_left(e) return e.type == "simple-entity" and S.is_left(e.name) end
+
 function BM.init()
   storage.beams = storage.beams or {}
   storage.beam_tasks = storage.beam_tasks or {}
@@ -1967,8 +1970,8 @@ function BM.pulse(g, surface)
       local key = heat_key(e, su)
       if not key then return su and S.beam_parts(m, bonus) or parts end
       return S.beam_parts(m, bonus, S.beam_pierce(heat_up(key, now, su)))
-    end, false, true, nil, nil, C.beam_squash) -- (rocks and trees too, a hunt's as well; one's own by the
-    -- friendly fire setting; an oval: S.CHELIOS.beam_squash)
+    end, false, true, spare_left, nil, C.beam_squash) -- (rocks and trees too, a hunt's as well; one's own by the
+    -- friendly fire setting; an oval: S.CHELIOS.beam_squash; not an asteroid left in the ground)
     AC.beam_dealing = nil
     kills, dealt = kills + kp, dealt + dp
     if BM.on_hit then BM.on_hit(g, died) end

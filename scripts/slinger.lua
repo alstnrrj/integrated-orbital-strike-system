@@ -50,6 +50,7 @@ function SL.init()
   st.looks = st.looks or {}
   st.catches = st.catches or {}
   st.drops = st.drops or {}
+  st.left = st.left or {}
   st.drifting = nil -- (2.3.0 tests: real suitable asteroids drifting in, gone 2026-12-07)
 end
 
@@ -2511,57 +2512,70 @@ function SD.on_point(player, surface, planet, target, shot)
 end
 
 ------------------------------------------------------------------------------------------------
--- The rocks left where it lands
+-- The asteroid left in the ground where it lands (S.SLINGER.left, prototypes/slinger_left.lua)
 ------------------------------------------------------------------------------------------------
--- (read once a session: reading the mod data copies all of it each time)
-local rock_chunks
-local function chunk_of(asteroid)
-  if rock_chunks == nil then
-    local m = prototypes.mod_data and prototypes.mod_data[S.MOD_DATA]
-    rock_chunks = m and m.data and m.data.slinger_rocks or false
-  end
-  return rock_chunks and asteroid and rock_chunks[asteroid] or nil
-end
+-- storage.slinger.left = { [registration number of the asteroid left] = { mark = its impact mark (kept
+--   while it is there), under = its picture under the liquid } }
+-- Nothing runs while it lies there: the game tells when it is gone (mined, broken, drowned).
 
--- The rocks of a layout (S.SLINGER.rocks.layouts): { { dx, dy, kind }, ... }, kind huge, big or sand.
--- random(m, n) as math.random.
-function SL.rock_spots(layout, random)
-  random = random or math.random
-  local out = {}
-  if layout.middle then out[1] = { 0, 0, "huge" } end
-  local n = random(layout.min, layout.max)
-  local turn = random() * 2 * math.pi
-  for i = 1, n do
-    -- (spread round: each its own share of the circle, a little off)
-    local t = turn + (i - 1 + 0.6 * random()) / n * 2 * math.pi
-    local d = layout.from + (layout.to - layout.from) * random()
-    local kind = layout.huge_only and "huge" or (random() < 0.5 and "big" or "sand")
-    out[#out + 1] = { d * math.cos(t), d * math.sin(t), kind }
-  end
-  return out
-end
-
--- Rocks of the asteroid's material round pos, by the layout's name; spots taken (buildings, cliffs,
--- water) are tried again a little elsewhere, then left out. Returns how many were left.
-function SL.leave_rocks(surface, pos, asteroid, layout_name)
-  local chunk = chunk_of(asteroid)
-  local layout = C.rocks.layouts[layout_name]
-  if not (chunk and layout and surface and surface.valid) then return 0 end
-  local left = 0
-  for _, s in ipairs(SL.rock_spots(layout)) do
-    local name = S.ASTEROID_ROCK .. s[3] .. "-" .. chunk
-    if prototypes.entity[name] then
-      local x, y = pos.x + s[1], pos.y + s[2]
-      for try = 1, C.rocks.tries do
-        if surface.can_place_entity({ name = name, position = { x, y } }) then
-          if surface.create_entity({ name = name, position = { x, y }, force = "neutral" }) then left = left + 1 end
-          break
-        end
-        x, y = x + math.random() * 4 - 2, y + math.random() * 4 - 2
+-- The strike's asteroid left at pos, looking as it fell: on its impact mark, which stays as long as it
+-- does; sunk: under its reservoir's liquid (a huge one), where only its picture under the liquid shows.
+-- Not left where something is in its way (water under a small one, one left before and not broken).
+-- Returns it, or nil.
+function SL.leave(surface, pos, strike, sunk)
+  local name = strike and strike.asteroid
+  if not (name and surface and surface.valid and storage.slinger) then return nil end
+  local proto = S.ASTEROID_LEFT .. (sunk and "sunk-" or "") .. name
+  if not prototypes.entity[proto] then return nil end
+  if not surface.can_place_entity({ name = proto, position = pos }) then return nil end
+  local e = surface.create_entity({ name = proto, position = pos, force = "neutral" })
+  if not e then return nil end
+  local look = strike.look or 1
+  local rec = {}
+  if sunk then
+    local under = S.ASTEROID_LEFT .. "under-" .. name .. "-"
+    under = prototypes.entity[under .. look] and (under .. look) or (under .. 1)
+    if prototypes.entity[under] then rec.under = surface.create_entity({ name = under, position = pos }) end
+  else
+    pcall(function() e.graphics_variation = look end) -- (another mod's: its one picture)
+    -- (its mark, made by the impact just now: the nearest one of its size that is not kept already)
+    local size = size_of(name)
+    local best, best_d
+    for _, c in pairs(surface.find_entities_filtered({ name = "iosys-slinger-crater-" .. tostring(size), position = pos, radius = 2 })) do
+      if c.valid and c.corpse_expires then
+        local d = (c.position.x - pos.x) ^ 2 + (c.position.y - pos.y) ^ 2
+        if not best_d or d < best_d then best, best_d = c, d end
       end
     end
+    if best then
+      best.corpse_expires = false
+      rec.mark = best
+    end
   end
-  return left
+  local st = storage.slinger
+  st.left = st.left or {}
+  st.left[script.register_on_object_destroyed(e)] = rec
+  return e
+end
+
+-- An asteroid left is gone (on_object_destroyed): its picture under the liquid with it; its mark goes
+-- as any mark does from now on -- a new one in its place (the game counts a mark's time from when it
+-- was made: tools/probe_run.ps1 -Embedded), none where the ground is liquid now.
+function SL.left_gone(registration)
+  local st = storage.slinger
+  local rec = st and st.left and st.left[registration]
+  if not rec then return end
+  st.left[registration] = nil
+  if rec.under and rec.under.valid then rec.under.destroy() end
+  local mark = rec.mark
+  if mark and mark.valid then
+    local surface, pos, name = mark.surface, mark.position, mark.name
+    mark.destroy()
+    local tile = surface.get_tile(math.floor(pos.x), math.floor(pos.y))
+    if tile.valid and not tile.collides_with("water_tile") then
+      surface.create_entity({ name = name, position = pos })
+    end
+  end
 end
 
 ------------------------------------------------------------------------------------------------

@@ -64,11 +64,10 @@ for name in pairs(data.raw["lightning-attractor"] or {}) do
 end
 -- Asteroid Slinger: the liquid of each planet's reservoir (other mods' planets too, so here)
 local reservoir = data.raw.technology[S.TECH_SLINGER_HUGE] and require("prototypes.reservoir_tiles")() or nil
--- (and the rocks it leaves: every mod's asteroids, so here too)
-local rocks = data.raw.technology[S.TECH_SLINGER] and require("prototypes.slinger_rocks")() or nil
+-- (and the asteroid left in the ground: every mod's asteroids, so here too)
+if data.raw.technology[S.TECH_SLINGER] then require("prototypes.slinger_left")() end
 data:extend({ { type = "mod-data", name = S.MOD_DATA, data = {
   reservoir = reservoir,
-  slinger_rocks = rocks,
   ranges = ranges, efficiency = efficiency, offsets = offsets, lightning_energy = lightning_energy,
   charges = next(charges) and charges or nil,
   -- (nil rather than an empty table)

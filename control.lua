@@ -99,12 +99,13 @@ K.on_landed = AC.rod_impact
 -- the Asteroid Slinger: a huge asteroid leaves a reservoir, and what it drowns is in the kill records
 K.on_reservoir = RS.start
 RS.on_kills = K.record_kills
--- (the rocks an asteroid leaves: S.SLINGER.rocks)
-K.on_rocks = function(strike, size)
+-- (the asteroid left in the ground: S.SLINGER.left; and gone again, with what was kept for it)
+K.on_left = function(strike)
   local surface = game.surfaces[strike.surface_index]
-  if surface then SL.leave_rocks(surface, strike.position, strike.asteroid, size) end
+  if surface then SL.leave(surface, strike.position, strike, false) end
 end
-RS.on_rocks = SL.leave_rocks
+RS.on_left = SL.leave
+script.on_event(defines.events.on_object_destroyed, function(e) SL.left_gone(e.registration_number) end)
 -- (a grappler's settings in copies and blueprints, scripts/paste.lua; a test grappler's: its asteroid)
 PA.grappler_get = function(entity)
   if entity.name == S.INF_GRAPPLER then return { kind = "grappler-test", asteroid = SL.test_asteroid(entity.unit_number) } end
