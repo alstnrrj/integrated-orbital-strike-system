@@ -360,6 +360,28 @@ do
   } })
 end
 
+local CATALYST_ICON = { { icon = "__integrated-orbital-strike-system__/graphics/icons/promethium-catalyst.png", icon_size = 64 } }
+data:extend({
+  -- The promethium catalyst (user, 2026-12-10): charged into the grapplers, it draws out the asteroid's
+  -- own power when it is let go (the crater: docs/todo.md). Ten to a stack, as a grappler's hidden box holds.
+  {
+    type = "item", name = S.CATALYST, icons = CATALYST_ICON,
+    subgroup = "iosys-orbital-weapons", order = "e[grappler]-b[catalyst]",
+    stack_size = 10,
+  },
+  {
+    type = "recipe", name = S.CATALYST, categories = { "cryogenics" }, enabled = false,
+    energy_required = 10,
+    ingredients = {
+      { type = "item", name = "promethium-asteroid-chunk", amount = 5 },
+      { type = "item", name = "nuclear-fuel", amount = 1 },
+      { type = "item", name = "lithium-plate", amount = 2 },
+      { type = "fluid", name = "fluoroketone-cold", amount = 50 },
+    },
+    results = { { type = "item", name = S.CATALYST, amount = 1 } },
+    allow_productivity = false,
+  },
+})
 data:extend({
   -- its own weapon system (user, 2026-12-06): after the orbital weapons and the space platform (the
   -- asteroid collector's research); the inner three planets' science packs, whose research is a prerequisite too (user, 2026-12-10)
@@ -380,16 +402,18 @@ data:extend({
       time = 60,
     },
   },
-  -- the huge ones and the reservoir they leave: after promethium (user, 2026-12-06: it makes water
-  -- tiles, so it comes last). Every science pack.
+  -- The promethium catalyst (user, 2026-12-15; the huge ones' own research till then): after promethium
+  -- (2026-12-06: it makes water tiles, so it comes last). Every science pack.
+  -- Its icon: tools/catalyst_tech_icon.py A; the item's: tools/catalyst_icon.py (credits.txt).
   {
     type = "technology",
-    name = S.TECH_SLINGER_HUGE,
-    icon = "__space-age__/graphics/icons/huge-metallic-asteroid.png",
-    icon_size = 64,
+    name = S.TECH_CATALYST,
+    icon = "__integrated-orbital-strike-system__/graphics/technology/promethium-catalyst.png",
+    icon_size = 256,
     effects = {
-      { type = "nothing", icon = "__space-age__/graphics/icons/huge-metallic-asteroid.png", icon_size = 64,
-        effect_description = { "modifier-description.iosys-slinger-huge" } },
+      { type = "unlock-recipe", recipe = S.CATALYST },
+      { type = "nothing", icons = CATALYST_ICON, effect_description = { "modifier-description.iosys-catalyst-button" } },
+      { type = "nothing", icons = CATALYST_ICON, effect_description = { "modifier-description.iosys-catalyst-crater" } },
     },
     prerequisites = { S.TECH_SLINGER, "promethium-science-pack" },
     unit = {

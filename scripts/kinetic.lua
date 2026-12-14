@@ -633,8 +633,8 @@ function K.impact(strike)
     local r = a.flash_radius or 8
     FX.impact_flash(surface, pos, kind == "lava" and r or r * 0.5, accel and FX.ACCEL_FLASH or nil)
   end
-  -- (an asteroid of the Asteroid Slinger leaves the cliffs: a.keep_cliffs; no research needed: user, 2026-12-09)
-  if not a.keep_cliffs then break_cliffs(surface, pos, a.outer_radius) end
+  -- (no research needed: user, 2026-12-09; an asteroid of the Asteroid Slinger breaks them too: 2026-12-15)
+  break_cliffs(surface, pos, a.outer_radius)
   -- a splash in water; on land the blast every time, and the echo only after the last rod of a quick run
   -- (players who picked the legacy sound hear the 1.2.0 nuclear blast for every rod instead)
   if water then
@@ -698,7 +698,9 @@ function K.impact(strike)
   end
   if K.on_impact then K.on_impact(strike) end
   -- (a huge asteroid of the Asteroid Slinger: its reservoir, scripts/reservoir.lua)
-  if a.reservoir and K.on_reservoir then K.on_reservoir(strike)
+  -- (once the catalyst is researched, till the crater is made: 2026-12-15)
+  local force = a.reservoir and game.forces[strike.force_index]
+  if force and K.on_reservoir and U.researched(force, S.TECH_CATALYST) then K.on_reservoir(strike)
   -- (the others: the asteroid itself left there, past the impact's own damage, scripts/slinger.lua)
   elseif strike.asteroid and K.on_left then K.on_left(strike) end
 end

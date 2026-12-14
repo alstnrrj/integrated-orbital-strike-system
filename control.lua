@@ -785,8 +785,6 @@ local function on_research(e)
   end
   if name == S.TECH_EXPERIMENT or name == S.TECH_THUNDER then EX.refresh() end
   if e.name == defines.events.on_research_finished then DK.on_research(e.research.force, name) end
-  -- the huge asteroids: the docks may hold them now (or no longer)
-  if name == S.TECH_SLINGER_HUGE and slinger_on then SL.on_research(e.research.force) end
 end
 script.on_event(defines.events.on_research_finished, on_research)
 script.on_event(defines.events.on_research_reversed, on_research)

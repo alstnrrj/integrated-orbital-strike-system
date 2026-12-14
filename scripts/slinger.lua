@@ -263,11 +263,8 @@ local function dock_marks(surface, dock, floor, player)
 end
 local function mark_dock(surface, dock, floor) dock.marks = dock_marks(surface, dock, floor) end
 
--- The largest size the force's docks hold: the huge ones once researched.
-function SL.max_size(force)
-  if force and U.researched(force, S.TECH_SLINGER_HUGE) then return "huge" end
-  return "big"
-end
+-- The largest size the force's docks hold: the huge ones too, with no research (user, 2026-12-15).
+function SL.max_size() return "huge" end
 
 local function forget_marks(dock) for _, m in pairs(dock.marks or {}) do kill(m) end end
 

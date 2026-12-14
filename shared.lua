@@ -550,7 +550,11 @@ S.GRAPPLER_CATEGORY = "iosys-asteroid-grappler"
 S.GRAPPLER_MASS = "iosys-held-asteroid-mass-"     -- + the asteroid's name: the foundation again, heavier by that asteroid
 S.FOUNDATION = "space-platform-foundation"        -- the only tile swapped for those
 S.TECH_SLINGER = "iosys-asteroid-slinger"
-S.TECH_SLINGER_HUGE = "iosys-asteroid-slinger-huge" -- (the huge ones and their reservoir: after promethium)
+-- The promethium catalyst's research (2026-12-15; till then "iosys-asteroid-slinger-huge", the huge ones' own:
+-- they need no research now). Its item and recipe: S.CATALYST. Till the crater is made (docs/todo.md), a
+-- huge one leaves its reservoir once this is researched.
+S.TECH_CATALYST = "iosys-promethium-catalyst"
+S.CATALYST = "iosys-promethium-catalyst"
 S.HELD_SPRITE = "iosys-held-asteroid-"               -- + asteroid name: its picture (data-final-fixes)
 -- The asteroid's looks (2026-12-07): mod-data, asteroid name -> { key of prototypes/slinger_shapes.lua, ... }, its
 -- baked round pictures S.HELD_SPRITE .. name .. "-" .. i (prototypes/slinger_sprites.lua).
@@ -571,7 +575,7 @@ function S.is_grappler(name) return name == S.GRAPPLER or name == S.INF_GRAPPLER
 S.SLINGER = {
   -- Sizes it can hold, smallest first: the collision radius of the asteroid below `radius` (vanilla
   -- and the other mods' alike: medium 1, big 2, huge 4.5). The huge ones need their own research
-  -- (S.TECH_SLINGER_HUGE) and leave a reservoir where they land (scripts/reservoir.lua).
+  -- (S.TECH_CATALYST) and leave a reservoir where they land (scripts/reservoir.lua).
   sizes = { "medium", "big", "huge" },
   radius = { medium = 1.5, big = 3.25, huge = 6 },
   -- What a dock needs for each: the holding force of the grapplers reaching into it added up, and the
@@ -871,7 +875,6 @@ do
     a.scatter = { count = 20, spread = 70 }
     a.streak_tint = { 1, 0.6, 0.3, 1 }
     a.glow_color = { 1, 0.55, 0.25 }
-    a.keep_cliffs = true
     a.sound_fall = nil            -- (no rod whoosh: it falls slowly, in fire -- its own, scripts/fx.lua)
     a.sound_impact = S.SLINGER.sound_impact -- (2026-12-10: its own, for everyone, without the rod's echo)
     a.sound_echo = nil

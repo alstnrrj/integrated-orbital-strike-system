@@ -1352,10 +1352,12 @@ function TG.on_select(event)
       fail(player, { "iosys-msg.skipped-void", 1 })
     else
       local msg = def.can_fire and def.can_fire(player, planet, shot, st)
+      -- (a huge one's reservoir, asked for twice: once the catalyst is researched, kinetic.lua)
+      local twice = a and a.reservoir and U.researched(player.force, S.TECH_CATALYST)
       if msg and def.init_order and O.queue_allowed(player.force, player) then
         -- (none held: it waits in the queue for one, as an order of this one target)
         local at = target
-        if a and a.reservoir then at = TG.slinger_confirm(player, st, surface, target) end
+        if twice then at = TG.slinger_confirm(player, st, surface, target) end
         if at then
           local order, fired = O.create(player.force, player, surface, planet, weapon, shot, nil, { { x = at.x, y = at.y } }, "single")
           -- (one caught in that moment: told by the weapon itself)
@@ -1365,7 +1367,7 @@ function TG.on_select(event)
         fail(player, msg)
       else
         local at = target
-        if a and a.reservoir then at = TG.slinger_confirm(player, st, surface, target) end
+        if twice then at = TG.slinger_confirm(player, st, surface, target) end
         if at then
           local done
           msg, done = def.on_point(player, surface, planet, at, shot, st)

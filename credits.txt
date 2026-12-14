@@ -77,5 +77,9 @@ The induced lightning icon (graphics/icons/induced-lightning.png) and the red ch
 (graphics/entity/red-charge-lightning-rod.png, red-charge-lightning-collector.png) are Factorio's lightning
 icon and lightning rod and collector charge animations by Wube Software, recoloured red
 (tools/red_lightning_graphics.py).
+The promethium catalyst icons (graphics/icons/promethium-catalyst.png, graphics/technology/promethium-catalyst.png)
+are made from "part-specimin-empty" of Unused Renders by malcolmriley (https://github.com/malcolmriley/unused-renders),
+licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), recoloured for this mod
+(tools/catalyst_icon.py, tools/catalyst_tech_icon.py).
 
 All other graphics and sounds were made for this mod and are covered by its MIT license.

@@ -63,7 +63,7 @@ for name in pairs(data.raw["lightning-attractor"] or {}) do
   end
 end
 -- Asteroid Slinger: the liquid of each planet's reservoir (other mods' planets too, so here)
-local reservoir = data.raw.technology[S.TECH_SLINGER_HUGE] and require("prototypes.reservoir_tiles")() or nil
+local reservoir = data.raw.technology[S.TECH_CATALYST] and require("prototypes.reservoir_tiles")() or nil
 -- (and the asteroid left in the ground: every mod's asteroids, so here too)
 if data.raw.technology[S.TECH_SLINGER] then require("prototypes.slinger_left")() end
 data:extend({ { type = "mod-data", name = S.MOD_DATA, data = {
