@@ -109,6 +109,12 @@ local function fill(frame, entity)
   box.heldrow.held.caption = h and { "iosys-gui.grappler-held", "[entity=" .. h.asteroid .. "]", { "entity-name." .. h.asteroid } }
     or { "iosys-gui.grappler-held-none" }
   box.heldrow.discard.visible = h ~= nil
+  -- (the catalyst charged into this one: once researched)
+  if box.catalyst then
+    box.catalyst.visible = prototypes.technology[S.TECH_CATALYST] ~= nil and entity.force.technologies[S.TECH_CATALYST].researched
+    box.catalyst.caption = { "iosys-gui.grappler-catalyst", "[item=" .. S.CATALYST .. "]", tostring(SL.catalyst_in(entity)),
+      tostring(S.SLINGER.catalyst.box) }
+  end
 end
 
 -- (from on_gui_opened)
@@ -154,6 +160,7 @@ function SG.open_panel(player, entity)
   heldrow.style.vertical_align = "center"
   heldrow.style.horizontal_spacing = 8
   heldrow.add({ type = "label", name = "held" })
+  box.add({ type = "label", name = "catalyst", visible = false })
   flib_gui.add(heldrow, {
     type = "button", name = "discard", style = "red_button", caption = { "iosys-gui.grappler-discard" },
     tooltip = { "iosys-gui.grappler-discard-tip" }, tags = { unit = unit }, style_mods = { height = 28, minimal_width = 0 },

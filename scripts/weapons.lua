@@ -401,7 +401,8 @@ function SD.hud(st, ready, tail, player)
   return { "", S.weapon_icon("slinger"), " ", S.weapon_name("slinger"), "  ", icon, " ", SD.size_name(shot), " · ", kind },
     { "iosys-gui.hud-slinger-2", S.count_text(ready) },
     { "", SD.size_name(shot), " · ", kind, "\n", { "iosys-gui.hud-tip-point" }, "\n", { "iosys-gui.hud-tip-slinger-size" },
-      "\n", { "iosys-gui.hud-tip-slinger-kind" }, "\n", { "iosys-gui.hud-tip-slinger" } }
+      "\n", { "iosys-gui.hud-tip-slinger-kind" }, "\n",
+      { "iosys-gui.hud-tip-slinger", tostring(SD.land_seconds and player and SD.land_seconds(st, player.force) or 30) } }
 end
 
 return W

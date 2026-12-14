@@ -369,6 +369,21 @@ data:extend({
     subgroup = "iosys-orbital-weapons", order = "e[grappler]-b[catalyst]",
     stack_size = 10,
   },
+  -- The box it is charged into: hidden, as large as the grappler, laid over it (as the condenser's
+  -- feeder, prototypes/chelios.lua). One slot, filtered by the script; nothing takes from it.
+  {
+    type = "container", name = S.CATALYST_BOX,
+    localised_name = { "entity-name." .. S.GRAPPLER }, icon = ICON, icon_size = 64,
+    flags = { "not-on-map", "not-blueprintable", "not-deconstructable", "no-copy-paste", "placeable-off-grid",
+      "no-automated-item-removal" },
+    hidden = true, hidden_in_factoriopedia = true, selectable_in_game = false, allow_copy_paste = false,
+    max_health = 1,
+    collision_box = { { -1.6, -1.6 }, { 1.6, 1.6 } },
+    selection_box = { { -2, -2 }, { 2, 2 } },
+    collision_mask = { layers = {} },
+    inventory_size = 1,
+    inventory_type = "with_filters_and_bar",
+  },
   {
     type = "recipe", name = S.CATALYST, categories = { "cryogenics" }, enabled = false,
     energy_required = 10,

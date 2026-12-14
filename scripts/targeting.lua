@@ -246,7 +246,7 @@ function TG.update_hud(player)
     return
   end
   if frame and not (frame.iosys_hud_row and frame.iosys_hud_row.iosys_hud_lines and frame.iosys_hud_help
-    and frame.iosys_hud_row.iosys_hud_crack and frame.iosys_hud_row.iosys_hud_accel
+    and frame.iosys_hud_row.iosys_hud_crack and frame.iosys_hud_row.iosys_hud_accel and frame.iosys_hud_row.iosys_hud_catalyst
     and frame.iosys_hud_row.iosys_hud_lines.iosys_hud_text3) then frame.destroy(); frame = nil end -- older layout
   if not frame then
     local elems = flib_gui.add(screen, {
@@ -297,6 +297,12 @@ function TG.update_hud(player)
           mouse_button_filter = { "left", "right" },
           visible = false,
           handler = { [defines.events.on_gui_click] = hud_handlers.accel },
+        },
+        {
+          -- the Asteroid Slinger's catalyst put in the one dropped (kept with the player; user, 2026-12-15)
+          type = "sprite-button", name = "iosys_hud_catalyst", style = "iosys_quiet_frame_action_button", sprite = "item/" .. S.CATALYST,
+          visible = false,
+          handler = { [defines.events.on_gui_click] = hud_handlers.catalyst },
         },
         {
           type = "button", name = "iosys_hud_help_toggle", style = "frame_action_button", caption = "?",
@@ -352,12 +358,25 @@ function TG.update_hud(player)
     accel.tooltip = { "", { "iosys-gui.rod-accel" }, "\n", { "iosys-gui." .. now }, "\n", { "iosys-gui.rod-accel-tooltip" } }
   end
   accel.toggled = st.accel == true
+  -- the catalyst: with the Asteroid Slinger chosen, after its research; of no use to a medium one (greyed)
+  local cat = row.iosys_hud_catalyst
+  local sdef = W.get("slinger")
+  local shown, usable, on = false, false, false
+  if weapon_of(st, player.force) == "slinger" and sdef and sdef.catalyst_state then shown, usable, on = sdef.catalyst_state(st, player.force) end
+  cat.visible = shown
+  if shown then
+    cat.enabled = usable
+    cat.toggled = on
+    cat.tooltip = { "", { "iosys-gui.slinger-catalyst" }, "\n", { on and "iosys-gui.slinger-catalyst-on" or "iosys-gui.slinger-catalyst-off" },
+      "\n", { usable and "iosys-gui.slinger-catalyst-tip" or "iosys-gui.slinger-catalyst-medium" } }
+  end
   row.iosys_hud_cam_toggle.caption = st.cam_closed and "▼" or "▲"
   -- the lines wrap where the buttons begin (a long line would push them out of the HUD)
   local buttons = 2
   if evap.visible then buttons = buttons + 1 end
   if crack.visible then buttons = buttons + 1 end
   if accel.visible then buttons = buttons + 1 end
+  if cat.visible then buttons = buttons + 1 end
   local text_w = TEXT_W - buttons * (BUTTON_W + ROW_SPACING)
   for _, name in ipairs(HUD_LINES) do
     local l = lines[name]
@@ -420,6 +439,15 @@ hud_handlers.accel = function(e)
     st.accel_keep = (e.button == defines.mouse_button_type.right) or nil
   end
   player.play_sound({ path = st.accel and "iosys-accel-on" or "iosys-accel-off" })
+  TG.update_hud(player)
+end
+
+hud_handlers.catalyst = function(e)
+  local player = game.get_player(e.player_index)
+  if not player then return end
+  local st = TG.state(player)
+  st.slinger_catalyst = (not st.slinger_catalyst) or nil
+  player.play_sound({ path = "utility/gui_click" })
   TG.update_hud(player)
 end
 
@@ -1352,8 +1380,8 @@ function TG.on_select(event)
       fail(player, { "iosys-msg.skipped-void", 1 })
     else
       local msg = def.can_fire and def.can_fire(player, planet, shot, st)
-      -- (a huge one's reservoir, asked for twice: once the catalyst is researched, kinetic.lua)
-      local twice = a and a.reservoir and U.researched(player.force, S.TECH_CATALYST)
+      -- (a huge one's reservoir, asked for twice: with the catalyst put in, scripts/slinger.lua)
+      local twice = def.twice and def.twice(st, player, shot)
       if msg and def.init_order and O.queue_allowed(player.force, player) then
         -- (none held: it waits in the queue for one, as an order of this one target)
         local at = target

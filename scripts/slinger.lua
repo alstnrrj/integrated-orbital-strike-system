@@ -51,6 +51,8 @@ function SL.init()
   st.catches = st.catches or {}
   st.drops = st.drops or {}
   st.left = st.left or {}
+  st.boxes = st.boxes or {}
+  st.infusions = st.infusions or {}
   st.drifting = nil -- (2.3.0 tests: real suitable asteroids drifting in, gone 2026-12-07)
 end
 
@@ -445,6 +447,74 @@ function SL.refresh(surface, gone)
   if SL.on_changed then SL.on_changed(si) end
 end
 
+------------------------------------------------------------------------------------------------
+-- The catalyst charged (user, 2026-12-15): a hidden box over each grappler (S.CATALYST_BOX; a test
+-- grappler has none: it is never short), filled by inserter. storage.slinger.boxes = { [unit] = box }.
+-- Counted only when asked (firing, the queue, the panel).
+------------------------------------------------------------------------------------------------
+local CT = C.catalyst
+local function box_of(e)
+  local st = storage.slinger
+  st.boxes = st.boxes or {}
+  local box = st.boxes[e.unit_number]
+  if box and box.valid then return box end
+  if not prototypes.entity[S.CATALYST_BOX] then return nil end
+  box = e.surface.create_entity({ name = S.CATALYST_BOX, position = e.position, force = e.force, create_build_effect_smoke = false })
+  if not box then return nil end
+  box.destructible = false
+  local inv = box.get_inventory(defines.inventory.chest)
+  -- (of any quality; a game that does not take the comparator: the plain name)
+  if inv and not pcall(function() inv.set_filter(1, { name = S.CATALYST, quality = "normal", comparator = ">=" }) end) then
+    pcall(function() inv.set_filter(1, S.CATALYST) end)
+  end
+  st.boxes[e.unit_number] = box
+  return box
+end
+SL.box_of = box_of
+local function stack_of(e)
+  local box = e.valid and storage.slinger.boxes and storage.slinger.boxes[e.unit_number]
+  local inv = box and box.valid and box.get_inventory(defines.inventory.chest)
+  local stack = inv and inv[1]
+  return stack and stack.valid_for_read and stack or nil
+end
+-- How much a grappler holds, and its dock (a test dock: never short).
+function SL.catalyst_in(e)
+  local stack = stack_of(e)
+  return stack and stack.count or 0
+end
+function SL.catalyst_of(dock)
+  if dock.test then return math.huge end
+  local n = 0
+  for _, e in ipairs(dock.members) do n = n + SL.catalyst_in(e) end
+  return n
+end
+-- n taken from a dock's grapplers, one after another. Returns whether all of it was there.
+function SL.take_catalyst(dock, n)
+  if dock.test then return true end
+  if SL.catalyst_of(dock) < n then return false end
+  for _, e in ipairs(dock.members) do
+    local stack = n > 0 and stack_of(e)
+    if stack then
+      local k = math.min(n, stack.count)
+      stack.count = stack.count - k
+      n = n - k
+    end
+  end
+  return true
+end
+-- A grappler gone: what its box held into what mined it (buffer), else lost with it.
+local function drop_box(entity, buffer)
+  local st = storage.slinger
+  local box = st.boxes and st.boxes[entity.unit_number]
+  if not box then return end
+  st.boxes[entity.unit_number] = nil
+  if not box.valid then return end
+  local inv = box.get_inventory(defines.inventory.chest)
+  local stack = inv and inv[1]
+  if buffer and stack and stack.valid_for_read then buffer.insert(stack) end
+  box.destroy()
+end
+
 function SL.built(entity)
   if not (entity and entity.valid and S.is_grappler(entity.name)) then return end
   local st = storage.slinger
@@ -452,11 +522,12 @@ function SL.built(entity)
     st.tests[entity.unit_number] = { entity = entity }
   else
     st.grapplers[entity.unit_number] = entity
+    box_of(entity)
   end
   SL.refresh(entity.surface)
 end
 
-function SL.removed(entity)
+function SL.removed(entity, buffer)
   if not (entity and entity.valid and S.is_grappler(entity.name)) then return end
   local st = storage.slinger
   if entity.name == S.INF_GRAPPLER then
@@ -464,6 +535,7 @@ function SL.removed(entity)
     if t and t.held then drop_held(t.held) end
     st.tests[entity.unit_number] = nil
   else
+    drop_box(entity, buffer)
     st.grapplers[entity.unit_number] = nil
     if st.settings then st.settings[entity.unit_number] = nil end
   end
@@ -480,6 +552,7 @@ function SL.rescan()
     if surface.platform then
       for _, e in pairs(surface.find_entities_filtered({ name = S.GRAPPLER })) do
         st.grapplers[e.unit_number] = e
+        box_of(e) -- (its catalyst box: one built before there were any)
         -- (its hidden recipe once ended every minute: the count and the bar set back; 2026-12-07)
         e.products_finished = 0
         e.crafting_progress = 0
@@ -501,6 +574,12 @@ function SL.rescan()
   for si in pairs(st.catches or {}) do if not game.surfaces[si] then st.catches[si] = nil end end
   for si in pairs(st.drops or {}) do if not game.surfaces[si] then st.drops[si] = nil end end
   for unit in pairs(st.settings or {}) do if not st.grapplers[unit] then st.settings[unit] = nil end end
+  for unit, box in pairs(st.boxes or {}) do
+    if not st.grapplers[unit] then
+      if box.valid then box.destroy() end
+      st.boxes[unit] = nil
+    end
+  end
   for si in pairs(st.mass or {}) do if not game.surfaces[si] then st.mass[si] = nil end end
   for si in pairs(st.box or {}) do if not game.surfaces[si] then st.box[si] = nil end end
   for _, surface in pairs(game.surfaces) do
@@ -525,6 +604,8 @@ function SL.forget_surface(si)
   if st.drops then st.drops[si] = nil end
   if st.mass then st.mass[si] = nil end
   if st.box then st.box[si] = nil end
+  -- (the catalyst boxes that went with it)
+  for unit, box in pairs(st.boxes or {}) do if not box.valid then st.boxes[unit] = nil end end
 end
 
 ------------------------------------------------------------------------------------------------
@@ -1968,7 +2049,7 @@ end
 
 function SL.animating()
   local st = storage.slinger
-  return st ~= nil and (next(st.catches or {}) ~= nil or next(st.drops or {}) ~= nil)
+  return st ~= nil and (next(st.catches or {}) ~= nil or next(st.drops or {}) ~= nil or (st.infusions or {})[1] ~= nil)
 end
 
 -- The sounds of a catch, each once as it comes (S.SLINGER.catch): its arms shooting out, the grab,
@@ -2009,6 +2090,7 @@ SL.catch_sounds = catch_sounds
 function SL.animate(tick)
   local st = storage.slinger
   local moving = {}
+  if st.infusions and st.infusions[1] then SL.infuse_tick(tick) end
   for si, list in pairs(st.catches) do
     local surface = game.surfaces[si]
     for i = #list, 1, -1 do
@@ -2478,7 +2560,8 @@ local function held_over(force, planet, size, kind)
               out[#out + 1] = { si = si, held = hh, dock = dock }
             end
           end
-        elseif h and (not size or h.size == size) and (not kind or kind_of(h.asteroid) == kind) then
+        -- (one the catalyst is flowing into is as good as gone: SL.infuse)
+        elseif h and not h.infusing and (not size or h.size == size) and (not kind or kind_of(h.asteroid) == kind) then
           out[#out + 1] = { si = si, held = h, dock = dock }
         end
       end
@@ -2589,12 +2672,47 @@ function SL.kind_text(k, name)
 end
 
 -- Whether the size chosen can be dropped over the planet now: nil, or what to tell the player.
+-- The catalyst put in (user, 2026-12-15): the designator's button (st.slinger_catalyst, kept with the
+-- player), once researched, for the big and the huge ones.
+function SD.catalyst_state(st, force)
+  local shown = U.researched(force, S.TECH_CATALYST)
+  local usable = shown and CT.need[shot_size(SD.shot(st))] ~= nil
+  return shown, usable, st.slinger_catalyst == true
+end
+local function wants_catalyst(st, force, size)
+  return (st and st.slinger_catalyst and CT.need[size] ~= nil and U.researched(force, S.TECH_CATALYST)) or false
+end
+-- (how long till it lands: the flow first when the catalyst is put in)
+function SD.land_seconds(st, force)
+  local size = shot_size(SD.shot(st))
+  local flow = wants_catalyst(st, force, size) and CT.flow[size] or 0
+  return math.floor((C.flight + flow) / 60 + 0.5)
+end
+-- Those of held_over that may fall: with the catalyst, only of docks that hold enough of it. Second:
+-- whether there were some but none with enough.
+local function picks(force, planet, size, kind, catalyst)
+  local list = held_over(force, planet, size, kind)
+  if not catalyst then return list, false end
+  local out = {}
+  for _, o in ipairs(list) do
+    if SL.catalyst_of(o.dock) >= CT.need[size] then out[#out + 1] = o end
+  end
+  return out, list[1] ~= nil and out[1] == nil
+end
+
 function SD.can_fire(player, planet, shot, st)
   local a = S.AMMO[shot]
   if not a then return { "iosys-msg.slinger-none", "?" } end
   local k = st and chosen_kind(st, player.force, planet, a.asteroid)
-  if not held_over(player.force, planet, a.asteroid, k)[1] then return { "iosys-msg.slinger-none", SD.size_name(shot) } end
+  local list, short = picks(player.force, planet, a.asteroid, k, wants_catalyst(st, player.force, a.asteroid))
+  if short then return { "iosys-msg.slinger-no-catalyst" } end
+  if not list[1] then return { "iosys-msg.slinger-none", SD.size_name(shot) } end
   return nil
+end
+-- (asked for twice: a huge one the catalyst is put in -- its reservoir, till the crater is made)
+function SD.twice(st, player, shot)
+  local a = S.AMMO[shot]
+  return (a and a.reservoir and wants_catalyst(st, player.force, a.asteroid)) or false
 end
 
 local function count_of(list)
@@ -2643,14 +2761,102 @@ end
 function SD.on_point(player, surface, planet, target, shot, st)
   local a = S.AMMO[shot]
   if not a then return nil end
-  local list = held_over(player.force, planet, a.asteroid, st and chosen_kind(st, player.force, planet, a.asteroid))
+  local catalyst = wants_catalyst(st, player.force, a.asteroid)
+  local list, short = picks(player.force, planet, a.asteroid, st and chosen_kind(st, player.force, planet, a.asteroid), catalyst)
+  if short then return { "iosys-msg.slinger-no-catalyst" } end
   if not list[1] then return { "iosys-msg.slinger-none", SD.size_name(shot) } end
+  if catalyst then return nil, SL.infuse(list[1], player.force, player.index, surface, target, shot) end
   return nil, SL.let_fall(list[1], player.force, player.index, surface, target, shot)
+end
+
+------------------------------------------------------------------------------------------------
+-- The catalyst flowing into one held before it is let go (user, 2026-12-15): taken from its dock's
+-- boxes at once, it flows CT.flow ticks -- lights running along the arms into it, a glow growing on it --
+-- and then it falls as any other, its strike marked (strike.catalyst). Till then it stays held, but
+-- is no one's to fire (h.infusing). Its dock without power, or it no longer held (its dock gone, thrown
+-- away): the firing ends there, the catalyst lost.
+-- storage.slinger.infusions = { { si, h, start, finish, force, by, surface_index, target, shot, dots, glow } }
+------------------------------------------------------------------------------------------------
+local function dock_holding(si, h)
+  for _, dock in ipairs(storage.slinger.docks[si] or {}) do
+    if dock.held == h then return dock end
+  end
+  return nil
+end
+local function tinted(a) return { CT.color[1] * a, CT.color[2] * a, CT.color[3] * a, a } end
+
+function SL.infuse(pick, force, by, surface, target, shot)
+  local a = S.AMMO[shot]
+  local h, dock = pick.held, pick.dock
+  local size = a.asteroid
+  SL.take_catalyst(dock, CT.need[size])
+  local flow = CT.flow[size]
+  local seconds = tostring(math.floor((C.flight + flow) / 60 + 0.5))
+  local told = { "iosys-msg.slinger-fired", "[entity=" .. h.asteroid .. "]", { "entity-name." .. h.asteroid }, seconds }
+  -- (a test grappler holds nothing to flow into: it falls after the same wait)
+  local rec = { si = pick.si, h = h, start = game.tick, finish = game.tick + flow, force = force.index, by = by,
+    surface_index = surface.index, target = { x = target.x, y = target.y }, shot = shot, test = dock.test and pick or nil }
+  if not dock.test then
+    h.infusing = true
+    local platform = game.surfaces[pick.si]
+    if platform and h.position then
+      rec.dots = {}
+      for _, e in ipairs(dock.members) do
+        if e.valid then
+          rec.dots[#rec.dots + 1] = { from = { x = e.position.x, y = e.position.y }, render = rendering.draw_sprite({
+            sprite = "utility/light_small", surface = platform, target = e.position, tint = tinted(0.9),
+            x_scale = 0.5, y_scale = 0.5, render_layer = "light-effect" }) }
+        end
+      end
+      local k = (C.picture[h.size] or 304) / 32 * (C.rock_scale[h.size] or 0.5) / 4
+      rec.glow = rendering.draw_sprite({ sprite = "utility/light_medium", surface = platform, target = h.position,
+        tint = tinted(0), x_scale = k, y_scale = k, render_layer = "light-effect" })
+    end
+  end
+  local st = storage.slinger
+  st.infusions = st.infusions or {}
+  table.insert(st.infusions, rec)
+  return told
+end
+
+function SL.infuse_tick(tick)
+  local st = storage.slinger
+  local list = st.infusions
+  for i = #list, 1, -1 do
+    local rec = list[i]
+    local h = rec.h
+    local dock = rec.test and rec.test.dock or dock_holding(rec.si, h)
+    local force = game.forces[rec.force]
+    local surface = game.surfaces[rec.surface_index]
+    local alive = force and surface and dock and (rec.test or powered(dock))
+    if not alive or tick >= rec.finish then
+      for _, d in ipairs(rec.dots or {}) do kill(d.render) end
+      kill(rec.glow)
+      table.remove(list, i)
+      h.infusing = nil
+      if alive then
+        SL.let_fall(rec.test or { si = rec.si, held = h, dock = dock }, force, rec.by, surface, rec.target, rec.shot, true)
+      else
+        local p = rec.by and game.get_player(rec.by)
+        local msg = { "iosys-msg.slinger-infuse-lost", "[entity=" .. h.asteroid .. "]", { "entity-name." .. h.asteroid } }
+        if p and p.connected then p.print(msg, { skip = defines.print_skip.never }) elseif force then force.print(msg) end
+      end
+    else
+      -- (the lights run from each grappler to it, again and again; the glow on it grows)
+      local u = ((tick - rec.start) % CT.dot_ticks) / CT.dot_ticks
+      for _, d in ipairs(rec.dots or {}) do
+        if d.render and d.render.valid then
+          d.render.target = { x = d.from.x + (h.position.x - d.from.x) * u, y = d.from.y + (h.position.y - d.from.y) * u }
+        end
+      end
+      if rec.glow and rec.glow.valid then rec.glow.color = tinted(0.7 * (tick - rec.start) / (rec.finish - rec.start)) end
+    end
+  end
 end
 
 -- One of held_over's let go to fall at target (by: the player who fired it or whose order it was, or
 -- nil). Returns what to tell them.
-function SL.let_fall(pick, force, by, surface, target, shot)
+function SL.let_fall(pick, force, by, surface, target, shot, catalyst)
   local a = S.AMMO[shot]
   local h = pick.held
   -- (a test grappler's stays: it holds it again at once)
@@ -2685,6 +2891,7 @@ function SL.let_fall(pick, force, by, surface, target, shot)
     mode = "single",
     fire_tick = game.tick,
     impact_tick = game.tick + C.flight,
+    catalyst = catalyst or nil, -- (the catalyst was put in: SL.infuse)
   }
   -- (a reservoir to come: its ground made by the time it lands, scripts/reservoir.lua)
   if a.reservoir then
@@ -2711,6 +2918,8 @@ function SD.init_order(order, player, force, shot)
   order.kind = st and chosen_kind(st, force, order.planet, size) or nil
   -- (what it shows in the queue: the asteroid waited for, any: none)
   order.asteroid = order.kind and name_of(size, order.kind) or nil
+  -- (with the catalyst, as the designator's button was when it was ordered)
+  order.catalyst = wants_catalyst(st, force, size) or nil
 end
 
 -- (nothing held over the planet: none of its orders is looked at)
@@ -2721,10 +2930,17 @@ function SD.fire(order, target)
   local surface = game.surfaces[order.surface_index]
   local a = S.AMMO[order.ammo]
   if not (force and surface and a) then return false, "no-asteroid" end
-  local pick = held_over(force, order.planet, a.asteroid, order.kind)[1]
+  local list, short = picks(force, order.planet, a.asteroid, order.kind, order.catalyst)
+  if short then return false, "no-catalyst" end
+  local pick = list[1]
   if not pick then return false, "no-asteroid" end
   order.fell = pick.held.asteroid
-  local msg = SL.let_fall(pick, force, order.player_index, surface, target, order.ammo)
+  local msg
+  if order.catalyst then
+    msg = SL.infuse(pick, force, order.player_index, surface, target, order.ammo)
+  else
+    msg = SL.let_fall(pick, force, order.player_index, surface, target, order.ammo)
+  end
   -- (told as when it is fired at once, to who ordered it)
   local p = order.player_index and game.get_player(order.player_index)
   if p and p.connected and U.player_setting(p, "iosys-chat-report", true) then
@@ -2740,7 +2956,8 @@ end
 function SD.queue_icon(order)
   local name = order.asteroid
   return name and ("[entity=" .. name .. "]") or SD.ICON[order.ammo] or "",
-    { "", SD.size_name(order.ammo), " · ", SL.kind_text(order.kind, name) }
+    { "", SD.size_name(order.ammo), " · ", SL.kind_text(order.kind, name),
+      order.catalyst and { "", " · ", { "iosys-gui.slinger-catalyst-tag" } } or "" }
 end
 
 ------------------------------------------------------------------------------------------------

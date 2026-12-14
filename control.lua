@@ -338,7 +338,7 @@ local function on_removed(e)
   if t == "radar" then G.radars_changed(entity.surface); A.radar_gone(entity) return end
   if S.is_grappler(entity.name) then
     PA.on_gone(entity) -- (its settings kept for the rest of the tick, as below)
-    SL.removed(entity)
+    SL.removed(entity, e.buffer) -- (the catalyst in its box: to who mined it)
     return
   end
   -- (only on_entity_died has them)

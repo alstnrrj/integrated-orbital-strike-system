@@ -555,6 +555,8 @@ S.TECH_SLINGER = "iosys-asteroid-slinger"
 -- huge one leaves its reservoir once this is researched.
 S.TECH_CATALYST = "iosys-promethium-catalyst"
 S.CATALYST = "iosys-promethium-catalyst"
+-- (the hidden box over each grappler the catalyst is charged into, by inserter: scripts/slinger.lua)
+S.CATALYST_BOX = "iosys-grappler-catalyst-box"
 S.HELD_SPRITE = "iosys-held-asteroid-"               -- + asteroid name: its picture (data-final-fixes)
 -- The asteroid's looks (2026-12-07): mod-data, asteroid name -> { key of prototypes/slinger_shapes.lua, ... }, its
 -- baked round pictures S.HELD_SPRITE .. name .. "-" .. i (prototypes/slinger_sprites.lua).
@@ -834,6 +836,10 @@ S.SLINGER = {
   -- in, and it turns neither as it is caught nor as it falls); the arms fold back from retract[1] to
   -- retract[2] after it goes. (sink: 180 until 2026-12-14, the user: smaller more slowly.) Heard: the
   -- grab as the hands open, the arms' as they start back -- there, and by who fired it from elsewhere.
+  -- The catalyst (user, 2026-12-15): what one asteroid takes, from the boxes of the grapplers of its dock
+  -- (a box holds one stack: 10), and how long it flows into it before it is let go (ticks).
+  catalyst = { need = { big = 2, huge = 10 }, flow = { big = 180, huge = 300 }, box = 10,
+    color = { 1, 0.27, 0.47 }, dot_ticks = 40 },
   drop = { open = 15, sink = 480, small = 0.3, dark = 0.35, fade = 0.55, spin = 0,
     retract = { 24, 84 } }, -- (the arms coming back: the collector's sound as they start, user 2026-12-07)
 }

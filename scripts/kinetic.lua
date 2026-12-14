@@ -698,9 +698,8 @@ function K.impact(strike)
   end
   if K.on_impact then K.on_impact(strike) end
   -- (a huge asteroid of the Asteroid Slinger: its reservoir, scripts/reservoir.lua)
-  -- (once the catalyst is researched, till the crater is made: 2026-12-15)
-  local force = a.reservoir and game.forces[strike.force_index]
-  if force and K.on_reservoir and U.researched(force, S.TECH_CATALYST) then K.on_reservoir(strike)
+  -- (one the catalyst was put in, till the crater is made: 2026-12-15)
+  if a.reservoir and strike.catalyst and K.on_reservoir then K.on_reservoir(strike)
   -- (the others: the asteroid itself left there, past the impact's own damage, scripts/slinger.lua)
   elseif strike.asteroid and K.on_left then K.on_left(strike) end
 end
