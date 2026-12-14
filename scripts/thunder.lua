@@ -72,7 +72,7 @@ end
 -- "stalled" (no power coming in), "charging"
 function T.status(c)
   if not U.orbit_planet(c.entity.surface) then return "moving" end
-  -- stopped by its circuit condition (a test core has no wires): it keeps charging
+  -- stopped by its circuit condition (a test core has no wires): it neither fires nor charges
   if not c.infinite and U.circuit_off(c.entity) then return "disabled" end
   if (c.coils or 0) <= 0 then return "no-coils" end
   if T.stored_bolts(c) > 0 then return "ready" end
@@ -197,7 +197,8 @@ end
 -- the core draws as much as it charges, and less when the network is short of power.
 
 -- Every charge_interval ticks: refreshes each core's capacity and rate (c.cap, c.rate_tick, in J and
--- J per tick) from its coils; the test core is kept full and cores without coils take no power.
+-- J per tick) from its coils; the test core is kept full, and cores without coils or stopped by
+-- their circuit condition take no power (these keep the charge they have).
 function T.charge_tick()
   for _, c in pairs(storage.cores) do
     local e = c.entity
@@ -212,7 +213,7 @@ function T.charge_tick()
       end
       c.cap, c.rate_tick = nil, nil
     elseif e.valid then
-      if (c.coils or 0) <= 0 then
+      if (c.coils or 0) <= 0 or U.circuit_off(e) then
         c.cap, c.rate_tick = nil, nil -- (takes nothing: the buffer stays full)
       else
         local st = T.stats(c)
