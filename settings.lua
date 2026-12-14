@@ -41,6 +41,14 @@ data:extend({
     order = "b-c",
   },
   {
+    -- no crater (nor reservoir) within S.SLINGER.crater.spawn tiles of where players start (scripts/reservoir.lua)
+    type = "bool-setting",
+    name = "iosys-crater-spawn-guard",
+    setting_type = "runtime-global",
+    default_value = true,
+    order = "b-e",
+  },
+  {
     type = "bool-setting",
     name = "iosys-impact-clear-corpses",
     setting_type = "runtime-global",

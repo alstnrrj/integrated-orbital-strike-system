@@ -1315,7 +1315,8 @@ function TG.slinger_confirm(player, st, surface, target)
     end
   end
   forget_confirm(st)
-  local r = C.reservoir.radius
+  local sdef = W.get("slinger")
+  local r = sdef and sdef.confirm_radius and sdef.confirm_radius(st) or C.reservoir.radius
   -- the force's own buildings there (not ghosts or characters)
   local all = surface.count_entities_filtered({ position = target, radius = r, force = player.force })
   local not_built = surface.count_entities_filtered({ position = target, radius = r, force = player.force,
@@ -1380,7 +1381,7 @@ function TG.on_select(event)
       fail(player, { "iosys-msg.skipped-void", 1 })
     else
       local msg = def.can_fire and def.can_fire(player, planet, shot, st)
-      -- (a huge one's reservoir, asked for twice: with the catalyst put in, scripts/slinger.lua)
+      -- (a crater or reservoir, asked for twice: with the catalyst put in, scripts/slinger.lua)
       local twice = def.twice and def.twice(st, player, shot)
       if msg and def.init_order and O.queue_allowed(player.force, player) then
         -- (none held: it waits in the queue for one, as an order of this one target)

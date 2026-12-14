@@ -55,6 +55,13 @@ return function()
     elseif own[1] then
       entry = { deep = own, mid = own, edge = own }
     end
+    -- (a planet of water has solid ground: a dry crater there, its floor of ours, unless a lake -- its
+    -- deep water, on Nauvis its water too -- reaches into it; other liquids rise from under the ground)
+    if entry then
+      local deep = data.raw.tile[entry.deep[1]]
+      entry.dry = deep and deep.fluid == "water" or nil
+      entry.lake = name == "nauvis" and data.raw.tile["water"] and { "deepwater", "water" } or entry.deep
+    end
     out[name] = entry
   end
   return next(out) and out or nil

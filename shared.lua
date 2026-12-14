@@ -123,6 +123,7 @@ S.TIPS = {
   chelios = "iosys-tips-chelios",
   status = "iosys-tips-status", chelios_leaf = "iosys-tips-chelios-leaf", chelios_beam = "iosys-tips-chelios-beam",
   chelios_build = "iosys-tips-chelios-build", chelios_overclock = "iosys-tips-chelios-overclock",
+  crater = "iosys-tips-crater",
 }
 
 -- Automatic strikes of the gazer (scripts/gazer_auto.lua): like the vanilla artillery, it fires
@@ -557,6 +558,17 @@ S.TECH_CATALYST = "iosys-promethium-catalyst"
 S.CATALYST = "iosys-promethium-catalyst"
 -- (the hidden box over each grappler the catalyst is charged into, by inserter: scripts/slinger.lua)
 S.CATALYST_BOX = "iosys-grappler-catalyst-box"
+-- The crater a big or a huge one with the catalyst digs (user, 2026-12-09 .. 15; scripts/reservoir.lua):
+-- its floor, a tile of ours for each planet (prototypes/crater.lua: the look of a game tile -- source --
+-- walked on, not built on, landfill only), its shade (one round picture laid on it) and the map
+-- setting that keeps craters away from where players start.
+S.CRATER_FLOOR = { nauvis = "iosys-crater-floor-nauvis", gleba = "iosys-crater-floor-gleba", default = "iosys-crater-floor" }
+S.CRATER_FLOOR_SOURCE = { nauvis = "volcanic-cracks", gleba = "pit-rock", default = "volcanic-jagged-ground" }
+local CRATER_FLOORS = {}
+for _, n in pairs(S.CRATER_FLOOR) do CRATER_FLOORS[n] = true end
+function S.is_crater_floor(name) return CRATER_FLOORS[name] == true end
+S.CRATER_SHADE = "iosys-crater-shade"
+S.CRATER_SPAWN_GUARD = "iosys-crater-spawn-guard"
 S.HELD_SPRITE = "iosys-held-asteroid-"               -- + asteroid name: its picture (data-final-fixes)
 -- The asteroid's looks (2026-12-07): mod-data, asteroid name -> { key of prototypes/slinger_shapes.lua, ... }, its
 -- baked round pictures S.HELD_SPRITE .. name .. "-" .. i (prototypes/slinger_sprites.lua).
@@ -636,7 +648,8 @@ S.SLINGER = {
   },
   -- A broken piece (an asteroid made by another breaking, user 2026-12-07): each empty dock it may come
   -- to has a chance of it (1 in 80 -- wherever the platform is, stopped or not: the game sends few to
-  -- break there as it is; user, 2026-12-10), if it is above the dock's mouth, within catch.far, and
+  -- break there as it is; user, 2026-12-10), if it is above the dock's mouth, no more than catch.far
+  -- ahead of the platform's front row, and
   -- min_ticks from it or more; the nearest takes it. (Rolled before the docks are looked at, by how
   -- many are empty: scripts/slinger.lua SL.on_piece.)
   piece = { chance = 0.0125, min_ticks = 2 * 60 },
@@ -703,7 +716,16 @@ S.SLINGER = {
   -- (radius, +- rough), its edge shallower (edge, then mid tiles in), filled from the outside in over
   -- fill ticks, starting delay ticks after the impact. Second click: within confirm_ticks and
   -- confirm_distance tiles of the first.
-  reservoir = { radius = 50, rough = 3, edge = 2, mid = 6, delay = 60, fill = 6 * 60 },
+  -- (dig: a dry crater dug from its middle out over that many ticks; big: a big one's, a quarter the area)
+  reservoir = { radius = 50, rough = 3, edge = 2, mid = 6, delay = 60, fill = 6 * 60, dig = 60,
+    big = { radius = 25, rough = 1.5, edge = 2, mid = 4, delay = 60, fill = 3 * 60, dig = 30 } },
+  -- The dry crater (2026-12-15): none within spawn tiles of where a force of players starts (the map
+  -- setting S.CRATER_SPAWN_GUARD); its ring of cliffs on the 4-tile grid, the low side in (inside_low:
+  -- to be seen in the game), broken every gap_every pieces or so by gaps of gap pieces (two pieces: 8
+  -- tiles, too wide for one wall); its shade: the picture's size and its bowl's radius in pixels
+  -- (tools/dry_pit_tile_preview.py export), laid so the bowl's rim is the crater's mean radius x fit.
+  crater = { spawn = 32, inside_low = true, gap_every = 12, gap = { 3, 5 },
+    shade = { size = 512, radius = 232, fit = 1, layer = "above-tiles" } },
   confirm_ticks = 5 * 60,
   confirm_distance = 5,
   -- The asteroid left in the ground where it lands (user, 2026-12-10 .. 11; prototypes/slinger_left.lua,
@@ -751,7 +773,8 @@ S.SLINGER = {
   },
   -- Catching (5단계 3, tools/grappler_catch_gif.py), ticks and tiles. The asteroid comes from the top of
   -- the screen, not turning (spin 0 since 2026-12-07: its picture has the light baked in), from far tiles
-  -- above the dock's mouth, where the game's own asteroids come from (utility constant
+  -- ahead of the platform's front row (not of the dock's mouth: 2026-12-10), where the game's own
+  -- asteroids come from (utility constant
   -- asteroid_spawning_offset's 72 ahead), fading in over its first fade_far tiles (asteroid_fading_range),
   -- at the speed the game's own come at there (user, 2026-12-07): speed a tick (their standard_speed, 1
   -- tile a second) and platform_k x the platform's speed ^ platform_pow, as it is when it comes (measured

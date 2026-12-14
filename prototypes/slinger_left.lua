@@ -185,7 +185,8 @@ return function()
         if not next(e.emissions_per_second) then e.emissions_per_second = nil end
       end
       list[#list + 1] = e
-      if size == "huge" then
+      -- (under the liquid of its crater: a huge one, and a big one with the catalyst)
+      if size == "huge" or size == "big" then
         local sunk = table.deepcopy(e)
         sunk.name = S.ASTEROID_LEFT .. "sunk-" .. name
         sunk.localised_name = e.localised_name

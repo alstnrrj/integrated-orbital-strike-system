@@ -13,6 +13,7 @@ require("prototypes.technologies")
 -- Asteroid Slinger (turned off in the startup settings: none of it)
 if settings.startup["iosys-enable-slinger"] == nil or settings.startup["iosys-enable-slinger"].value ~= false then
   require("prototypes.slinger")
+  require("prototypes.crater")
 end
 require("prototypes.controls")
 require("prototypes.achievements")

@@ -1,7 +1,8 @@
 -- Prepare for mod removal (the startup setting S.UNINSTALL, turned on in the main menu before the
 -- save is loaded). While it is on, what would stay in the save after the mod is gone is undone:
 -- second suns go down (sun.lua), artificial leaves turn back into their solar panels (chelios.lua)
--- and the platform radars L.U.M.E.N. kept waiting run (gazer.lua). The chat says when it is done;
+-- the platform radars L.U.M.E.N. kept waiting run (gazer.lua) and the Asteroid Slinger's dry craters
+-- turn back into the ground they were dug out of, one a second (reservoir.lua). The chat says when it is done;
 -- a save loaded again with it off goes back to normal.
 local S = require("shared")
 local U = require("scripts.util")
@@ -11,6 +12,8 @@ local UN = {}
 UN.rescan_leaves = function() end
 UN.leaves_left = function() return false end
 UN.release_radars = function() end
+-- (scripts/reservoir.lua: one dry crater turned back into ground a call; whether there was one)
+UN.restore_crater = function() return false end
 
 function UN.on() return U.setting(S.UNINSTALL) == true end
 
@@ -41,6 +44,7 @@ function UN.tick()
     return
   end
   if storage.uninstall ~= "working" then return end
+  if UN.restore_crater() then return end
   if suns_left() or UN.leaves_left() then return end
   storage.uninstall = "done"
   game.print({ "iosys-msg.uninstall-done" })

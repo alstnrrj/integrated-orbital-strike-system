@@ -41,3 +41,7 @@ data:extend({
   tip("auto", "f", "[technology=" .. S.TECH_AUTO .. "]", S.TECH_AUTO, 1),
   tip("predict", "f-a", "[technology=" .. S.TECH_PREDICT .. "]", S.TECH_PREDICT, 2, nil, "predict"),
 })
+-- (the Asteroid Slinger's craters: with it on; text only)
+if data.raw.technology[S.TECH_CATALYST] then
+  data:extend({ tip("crater", "g", "[item=" .. S.CATALYST .. "]", S.TECH_CATALYST, 1) })
+end

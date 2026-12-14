@@ -72,6 +72,7 @@ CH.become_body = CS.become_body
 UN.rescan_leaves = CH.rescan
 UN.leaves_left = CH.leaves_left
 UN.release_radars = G.release_all_radars
+UN.restore_crater = RS.restore_one
 O.on_ordered = function(order)
   FX.order_outline(order)
   -- waiting in the queue (not all fired at once, and not dropped): yellow marks until it leaves
@@ -384,6 +385,8 @@ if slinger_on then
   local function tiles(e)
     local si = e.surface_index or (e.platform and e.platform.valid and e.platform.surface.index)
     if si then SL.tiles_changed(game.surfaces[si], e.tiles, laid[e.name]) end -- (and its box, SL.box)
+    -- (landfill laid on a dry crater's floor: scripts/reservoir.lua)
+    if si and laid[e.name] and storage.craters and next(storage.craters) then RS.tiles_built(game.surfaces[si], e.tiles) end
   end
   for _, ev in ipairs({ defines.events.on_player_built_tile, defines.events.on_robot_built_tile,
     defines.events.on_space_platform_built_tile, defines.events.on_player_mined_tile,

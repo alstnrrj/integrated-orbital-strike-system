@@ -2709,10 +2709,15 @@ function SD.can_fire(player, planet, shot, st)
   if not list[1] then return { "iosys-msg.slinger-none", SD.size_name(shot) } end
   return nil
 end
--- (asked for twice: a huge one the catalyst is put in -- its reservoir, till the crater is made)
+-- (asked for twice: one the catalyst is put in -- its crater or reservoir)
 function SD.twice(st, player, shot)
   local a = S.AMMO[shot]
-  return (a and a.reservoir and wants_catalyst(st, player.force, a.asteroid)) or false
+  return (a and wants_catalyst(st, player.force, a.asteroid)) or false
+end
+-- (the circle shown then: the crater's)
+function SD.confirm_radius(st)
+  local size = shot_size(SD.shot(st))
+  return size == "big" and C.reservoir.big.radius or C.reservoir.radius
 end
 
 local function count_of(list)
@@ -2893,9 +2898,10 @@ function SL.let_fall(pick, force, by, surface, target, shot, catalyst)
     impact_tick = game.tick + C.flight,
     catalyst = catalyst or nil, -- (the catalyst was put in: SL.infuse)
   }
-  -- (a reservoir to come: its ground made by the time it lands, scripts/reservoir.lua)
-  if a.reservoir then
-    surface.request_to_generate_chunks(target, math.ceil((C.reservoir.radius + C.reservoir.rough) / 32) + 1)
+  -- (a crater or a reservoir to come: its ground made by the time it lands, scripts/reservoir.lua)
+  if catalyst then
+    local cfg = a.asteroid == "big" and C.reservoir.big or C.reservoir
+    surface.request_to_generate_chunks(target, math.ceil((cfg.radius + cfg.rough) / 32) + 1)
   end
   FX.kinetic_incoming(strike, surface, force)
   D.add("strikes", strike)
@@ -2971,12 +2977,13 @@ end
 -- does; sunk: under its reservoir's liquid (a huge one), where only its picture under the liquid shows.
 -- Not left where something is in its way (water under a small one, one left before and not broken).
 -- Returns it, or nil.
-function SL.leave(surface, pos, strike, sunk)
+-- (forced: on a dry crater's floor, which nothing may be built on)
+function SL.leave(surface, pos, strike, sunk, forced)
   local name = strike and strike.asteroid
   if not (name and surface and surface.valid and storage.slinger) then return nil end
   local proto = S.ASTEROID_LEFT .. (sunk and "sunk-" or "") .. name
   if not prototypes.entity[proto] then return nil end
-  if not surface.can_place_entity({ name = proto, position = pos }) then return nil end
+  if not forced and not surface.can_place_entity({ name = proto, position = pos }) then return nil end
   local e = surface.create_entity({ name = proto, position = pos, force = "neutral" })
   if not e then return nil end
   local look = strike.look or 1

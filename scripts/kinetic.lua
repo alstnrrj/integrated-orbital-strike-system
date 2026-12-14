@@ -697,9 +697,9 @@ function K.impact(strike)
     end
   end
   if K.on_impact then K.on_impact(strike) end
-  -- (a huge asteroid of the Asteroid Slinger: its reservoir, scripts/reservoir.lua)
-  -- (one the catalyst was put in, till the crater is made: 2026-12-15)
-  if a.reservoir and strike.catalyst and K.on_reservoir then K.on_reservoir(strike)
+  -- (an asteroid of the Asteroid Slinger the catalyst was put in: its crater or reservoir,
+  -- scripts/reservoir.lua -- which leaves the asteroid itself too)
+  if strike.asteroid and strike.catalyst and K.on_reservoir then K.on_reservoir(strike)
   -- (the others: the asteroid itself left there, past the impact's own damage, scripts/slinger.lua)
   elseif strike.asteroid and K.on_left then K.on_left(strike) end
 end
