@@ -635,7 +635,8 @@ S.SLINGER = {
   -- many are empty: scripts/slinger.lua SL.on_piece.)
   piece = { chance = 0.0125, min_ticks = 2 * 60 },
   power = 300e3,                -- W, each grappler
-  flight = 20 * 60,             -- ticks from firing to impact, every size
+  flight = 30 * 60,             -- ticks from firing to impact, every size (user, 2026-12-14: 20 s before;
+                                -- gone from the dock, in the designator's camera, well before it shows in the sky)
   -- Its fall on the planet (scripts/fx.lua; user, 2026-12-06, tools/grappler_fall_gif.py; redone
   -- 2026-12-10, tools/asteroid_hot_front.py gif ... split thruster): seen only for its last visible
   -- ticks, all falling at the same speed (the bigger seen from higher up), at its own size, not turning.
@@ -825,9 +826,11 @@ S.SLINGER = {
       line = { { width = 0.13, color = { 22 / 255, 23 / 255, 28 / 255 } }, { width = 0.045, color = { 72 / 255, 74 / 255, 84 / 255 } } } } },
   -- Letting go (5단계 5, tools/grappler_drop_gif.py): the hands open over open; then it sinks over sink,
   -- faster and faster, to small of its size and dark of its brightness, fading over its last part
-  -- (from fade), starting to turn (spin: turns a second, a second); the arms fold back from
-  -- retract[1] to retract[2] after it goes.
-  drop = { open = 15, sink = 180, small = 0.3, dark = 0.35, fade = 0.55, spin = 0.25 / (2 * math.pi),
+  -- (from fade), not turning (spin: turns a second, a second; 0 since 2026-12-14 -- its light is baked
+  -- in, and it turns neither as it is caught nor as it falls); the arms fold back from retract[1] to
+  -- retract[2] after it goes. (sink: 180 until 2026-12-14, the user: smaller more slowly.) Heard: the
+  -- grab as the hands open, the arms' as they start back -- there, and by who fired it from elsewhere.
+  drop = { open = 15, sink = 480, small = 0.3, dark = 0.35, fade = 0.55, spin = 0,
     retract = { 24, 84 } }, -- (the arms coming back: the collector's sound as they start, user 2026-12-07)
 }
 S.GRAPPLER_LAMP = "iosys-grappler-lamp-"          -- + direction name

@@ -1924,12 +1924,24 @@ end
 
 -- An asteroid held let go (fired): its lines gone, it sinks away, the arms fold back. drift: thrown away
 -- (it drifts off instead).
-local function start_drop(si, dock, h, tick, drift)
+-- A grappler's sound for the player who fired from elsewhere (the designator's camera shows the dock
+-- but carries no sound; one looking at that platform hears it there).
+local function hear(by, si, name)
+  local p = by and game.get_player(by)
+  if p and p.connected and p.surface_index ~= si then p.play_sound({ path = S.GRAPPLER_SOUND .. name }) end
+end
+SL.hear = hear
+
+-- (by: the player who fired it, to hear it)
+local function start_drop(si, dock, h, tick, drift, by)
   for _, t in pairs(h.texts or {}) do kill(t) end
   h.texts = nil
   local r = h.render
   local d = { position = h.position, asteroid = h.asteroid, look = h.look, size = h.size, start = tick, render = r,
-    o0 = r and r.valid and r.orientation or 0, dock = dock, drift = drift or nil }
+    o0 = r and r.valid and r.orientation or 0, dock = dock, drift = drift or nil, by = by }
+  -- (the hands opening: the grab's sound; user, 2026-12-14)
+  if game.surfaces[si] then game.surfaces[si].play_sound({ path = S.GRAPPLER_SOUND .. "grab", position = h.position }) end
+  hear(by, si, "grab")
   dock.drop = d
   local st = storage.slinger
   st.drops[si] = st.drops[si] or {}
@@ -2046,6 +2058,7 @@ function SL.animate(tick)
       if not d.sounded and tick - d.start >= DR.retract[1] and game.surfaces[si] then
         d.sounded = true
         game.surfaces[si].play_sound({ path = S.GRAPPLER_SOUND .. "retract", position = d.position })
+        hear(d.by, si, "retract")
       end
       local dock = d.dock
       -- (one drifting off: its dock free once its arms are back)
@@ -2614,9 +2627,12 @@ function SD.on_point(player, surface, planet, target, shot, st)
     local mine = st.held[pick.si] or {}
     for i = #mine, 1, -1 do if mine[i] == h then table.remove(mine, i) end end
     if not mine[1] then st.held[pick.si] = nil end
-    start_drop(pick.si, pick.dock, h, game.tick)
+    start_drop(pick.si, pick.dock, h, game.tick, nil, player.index)
     SL.weigh(pick.si)
     SL.paint(pick.si)
+  else
+    -- (a test grappler lets nothing go: its arms' sound there and then)
+    hear(player.index, pick.si, "retract")
   end
   local strike = {
     kind = "kinetic",

@@ -1189,7 +1189,6 @@ local function report_print(player, msg)
 end
 
 local function fail(player, msg) player.create_local_flying_text({ text = msg, create_at_cursor = true }) end
-local DIRECT_SOUND = "utility/confirm" -- (the game's, for now: its own sound of letting go is to be chosen)
 
 -- Most targets one area order of this player may have (0 = no limit).
 function TG.max_targets(player)
@@ -1364,10 +1363,9 @@ function TG.on_select(event)
           if msg then
             fail(player, msg)
           elseif done then
-            -- (it goes through no order: told here, as an order's report is; and heard, for it shows
-            -- nothing for a while)
+            -- (it goes through no order: told here, as an order's report is; heard: its dock's own
+            -- sounds, scripts/slinger.lua)
             report_print(player, done)
-            if helpers.is_valid_sound_path(DIRECT_SOUND) then player.play_sound({ path = DIRECT_SOUND }) end
           end
         end
       end
