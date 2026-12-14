@@ -94,7 +94,7 @@ function TG.hud_text(player)
   local ready = planet and O.ready_count(player.force, planet, weapon, shot_of(st, weapon)) or 0
   -- (a weapon counting by more than its shot: the Asteroid Slinger's kind chosen)
   local ready_for = W.get(weapon).ready_for
-  if planet and ready_for then ready = ready_for(st, player.force, planet) end
+  if planet and ready_for then ready = ready_for(st, player.force, planet, player) end
   local density = density_of(st, weapon)
   local tail = density ~= "normal" and { "", " · ", { "iosys-gui.density-" .. density } } or ""
   -- line 1: the weapon, then what it fires as an icon; line 2: how many are ready (off a planet,
@@ -1352,7 +1352,16 @@ function TG.on_select(event)
       fail(player, { "iosys-msg.skipped-void", 1 })
     else
       local msg = def.can_fire and def.can_fire(player, planet, shot, st)
-      if msg then
+      if msg and def.init_order and O.queue_allowed(player.force, player) then
+        -- (none held: it waits in the queue for one, as an order of this one target)
+        local at = target
+        if a and a.reservoir then at = TG.slinger_confirm(player, st, surface, target) end
+        if at then
+          local order, fired = O.create(player.force, player, surface, planet, weapon, shot, nil, { { x = at.x, y = at.y } }, "single")
+          -- (one caught in that moment: told by the weapon itself)
+          if order and fired == 0 then report(player, order, fired, 1) end
+        end
+      elseif msg then
         fail(player, msg)
       else
         local at = target

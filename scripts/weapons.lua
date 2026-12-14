@@ -351,8 +351,8 @@ function GD.shot(st) return S.GAZER_MODES[st.gazer_mode or 1] or "explore" end
 function GD.cycle_shot(st, force, dir, cycle) st.gazer_mode = cycle(st.gazer_mode or 1, #S.GAZER_MODES, dir) end
 
 ------------------------------------------------------------------------------------------------
--- Asteroid Slinger (kind "direct": one single shot where the player clicks, never through orders,
--- the queue, area or automatic strikes). Its "shot" is the size of asteroid it drops. What looks at
+-- Asteroid Slinger (kind "direct": one single shot where the player clicks, never an area or
+-- automatic strikes; through an order only when none is held and it waits in the queue). Its "shot" is the size of asteroid it drops. What looks at
 -- its docks (ready_count, on_point, camera_add) is added by scripts/slinger.lua.
 ------------------------------------------------------------------------------------------------
 local SD = {
@@ -383,6 +383,15 @@ function SD.size_name(shot) return { "iosys-gui.slinger-size-" .. S.AMMO[shot].a
 function SD.preview_colors()
   return { 1, 0.55, 0.15, 0.95 }, { 1, 0.5, 0.15, 0.2 }, { 0.35, 0.15, 0.02, 0.3 }
 end
+-- (waiting in the queue, 2026-12-15: init_order, fire, asleep, queue_icon, tag_icon in scripts/slinger.lua)
+function SD.mark_style(order)
+  local a = S.AMMO[order.ammo]
+  return a.outer_radius, a.core_radius, { 1, 0.55, 0.15, 0.9 }
+end
+-- (no time is told for what it waits for: catching an asteroid is chance)
+SD.no_eta = true
+function SD.eta_state() return {} end
+function SD.eta_next() return false end
 
 -- (SD.chosen, scripts/slinger.lua: the asteroid that would fall now as an icon, and the kind chosen)
 function SD.hud(st, ready, tail, player)

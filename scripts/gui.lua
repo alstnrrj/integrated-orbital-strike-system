@@ -840,8 +840,13 @@ local function view_queue(content, player)
         if paused then
           when = { "iosys-reason.paused" }
         else
-          when = { "", U.status_text("iosys-reason.", o.status or "no-weapon"), " · ", eta_text(list[1]) }
-          if left > 1 then when[#when + 1] = { "iosys-gui.eta-last", eta_text(list[#list]) } end
+          when = { "", U.status_text("iosys-reason.", o.status or "no-weapon") }
+          -- (a weapon that tells no time: the Asteroid Slinger, waiting for a catch)
+          if not W.get(o.weapon).no_eta then
+            when[#when + 1] = " · "
+            when[#when + 1] = eta_text(list[1])
+            if left > 1 then when[#when + 1] = { "iosys-gui.eta-last", eta_text(list[#list]) } end
+          end
         end
         tbl.add({ type = "label", caption = when })
         local flow = tbl.add({ type = "flow", direction = "horizontal" })
