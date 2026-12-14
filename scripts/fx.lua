@@ -346,7 +346,7 @@ local function asteroid_fall(s, r, a, left)
   local key = s.fall_key
   local look = key and PIC.looks[key]
   local tail = PIC.tails[size] or PIC.tails.big
-  local rw = 0.62 * (SL.picture[size] or 304) / 64 * k                       -- the rock's width, tiles
+  local rw = 0.62 * (SL.picture[size] or 304) / 32 * (SL.rock_scale[size] or 0.5) * k   -- the rock's width, tiles
   local lw = rw * (SL.light_scale[size] or 3)                                -- (its lights' as when drawn larger)
   local fx_, fy_ = turn(0, rw * 0.45)
   local front_at = { x = rock.x + fx_, y = rock.y + fy_ }

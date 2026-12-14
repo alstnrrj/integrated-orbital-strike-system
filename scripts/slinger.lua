@@ -490,7 +490,8 @@ function SL.rescan()
       if prototypes.entity[S.INF_GRAPPLER] then
         for _, e in pairs(surface.find_entities_filtered({ name = S.INF_GRAPPLER })) do
           local old = st.tests[e.unit_number]
-          tests[e.unit_number] = { entity = e, asteroid = old and old.asteroid, held = old and old.held }
+          tests[e.unit_number] = { entity = e, asteroid = old and old.asteroid, asteroids = old and old.asteroids,
+            held = old and old.held }
         end
       end
     end
@@ -2258,14 +2259,30 @@ function SL.test_choices()
   return test_list
 end
 
--- What a test grappler holds: its choice, or the default, or the first there is (a mod gone).
-function SL.test_asteroid(unit)
+-- What a test grappler holds: its choices, as many as wanted, in the order they were chosen (user,
+-- 2026-12-14; none: it holds nothing). One never set (or from an older version, t.asteroid): its one
+-- choice, or the default, or the first there is (a mod gone).
+function SL.test_asteroids(unit)
   local st = storage.slinger
   local t = st and st.tests[unit]
+  local out = {}
+  if t and t.asteroids then
+    for _, name in ipairs(t.asteroids) do
+      if size_of(name) then out[#out + 1] = name end
+    end
+    return out
+  end
   local name = t and t.asteroid
-  if name and size_of(name) then return name end
-  if size_of(S.SLINGER_TEST.asteroid) then return S.SLINGER_TEST.asteroid end
-  return SL.test_choices()[1]
+  if not (name and size_of(name)) then
+    name = size_of(S.SLINGER_TEST.asteroid) and S.SLINGER_TEST.asteroid or SL.test_choices()[1]
+  end
+  out[1] = name
+  return out
+end
+-- The one it shows (its dock has one place): the last chosen, or nil.
+function SL.test_asteroid(unit)
+  local list = SL.test_asteroids(unit)
+  return list[#list]
 end
 
 -- The docks of the test grapplers on a surface (gone: one being removed), each holding its asteroid
@@ -2281,8 +2298,12 @@ test_docks = function(surface, gone)
     elseif e.surface == surface and e ~= gone then
       local box = SL.reach_box(e.position, e.direction, 0)
       local center = { x = (box[1] + box[3]) / 2, y = (box[2] + box[4]) / 2 }
-      local name = SL.test_asteroid(unit)
-      if name then
+      local list = SL.test_asteroids(unit)
+      local name = list[#list]
+      if not name then
+        if t.held then drop_held(t.held); t.held = nil end
+        out[#out + 1] = { center = center, size = "medium", side = 0, members = { e }, box = box, test = true, list = list }
+      else
         local h = t.held
         if not (h and h.asteroid == name and h.render and h.render.valid
           and h.position.x == center.x and h.position.y == center.y) then
@@ -2296,19 +2317,39 @@ test_docks = function(surface, gone)
           })
           t.held = h
         end
-        out[#out + 1] = { center = center, size = h.size, side = 0, members = { e }, box = box, held = h, test = true }
+        out[#out + 1] = { center = center, size = h.size, side = 0, members = { e }, box = box, held = h, test = true, list = list }
       end
     end
   end
   return out
 end
 
--- A test grappler's asteroid chosen (its window, a copy or a blueprint).
+-- (pure, for the tests) A test grappler's choices with one switched: taken out when it is among them,
+-- else added last.
+function SL.test_toggle(list, asteroid)
+  local out, had = {}, false
+  for _, name in ipairs(list or {}) do
+    if name == asteroid then had = true else out[#out + 1] = name end
+  end
+  if not had then out[#out + 1] = asteroid end
+  return out
+end
+
+-- A test grappler's asteroids chosen: one switched on or off (its window), or all of them set (a
+-- copy or a blueprint: a list).
 function SL.set_test(entity, asteroid)
   if not (entity and entity.valid and entity.name == S.INF_GRAPPLER) then return end
   local t = storage.slinger.tests[entity.unit_number]
   if not t then return end
-  if type(asteroid) == "string" and size_of(asteroid) then t.asteroid = asteroid end
+  if type(asteroid) == "table" then
+    local list, seen = {}, {}
+    for _, name in ipairs(asteroid) do
+      if type(name) == "string" and size_of(name) and not seen[name] then seen[name] = true; list[#list + 1] = name end
+    end
+    t.asteroids, t.asteroid = list, nil
+  elseif type(asteroid) == "string" and size_of(asteroid) then
+    t.asteroids, t.asteroid = SL.test_toggle(SL.test_asteroids(entity.unit_number), asteroid), nil
+  end
   SL.refresh(entity.surface)
 end
 
@@ -2400,7 +2441,8 @@ end
 -- The weapon (scripts/weapons.lua: kind "direct")
 ------------------------------------------------------------------------------------------------
 -- The asteroids of a size held over a planet by the force: { { surface index, held, dock }, ... }.
-local function held_over(force, planet, size)
+-- (kind: only those of that kind, SL.kind_of; a test grappler: every one of its choices)
+local function held_over(force, planet, size, kind)
   local out = {}
   local st = storage.slinger
   if not st then return out end
@@ -2409,7 +2451,17 @@ local function held_over(force, planet, size)
     if surface and surface.platform and surface.platform.force == force and U.orbit_planet(surface) == planet then
       for _, dock in ipairs(docks) do
         local h = dock.held
-        if h and (not size or h.size == size) then out[#out + 1] = { si = si, held = h, dock = dock } end
+        if dock.test then
+          for _, name in ipairs(dock.list or {}) do
+            if (not size or size_of(name) == size) and (not kind or kind_of(name) == kind) then
+              -- (the one it shows as it is drawn; another: as it will look, picked when it falls)
+              local hh = (h and h.asteroid == name) and h or { asteroid = name, size = size_of(name), test = true }
+              out[#out + 1] = { si = si, held = hh, dock = dock }
+            end
+          end
+        elseif h and (not size or h.size == size) and (not kind or kind_of(h.asteroid) == kind) then
+          out[#out + 1] = { si = si, held = h, dock = dock }
+        end
       end
     end
   end
@@ -2423,38 +2475,120 @@ SL.held_over = held_over
 
 local SD = require("scripts.weapons").get("slinger")
 
--- Choosing the size: the huge ones only once researched.
-function SD.cycle_shot(st, force, dir, cycle)
+-- Choosing the size (user, 2026-12-14: it stops at the ends -- going round read as no order at all;
+-- wheel up is larger): the huge ones only once researched.
+function SD.cycle_shot(st, force, dir)
   local n = (SL.max_size(force) == "huge") and #S.SLINGER_ORDER or #S.SLINGER_ORDER - 1
-  st.slinger_size = cycle(math.min(st.slinger_size or 1, n), n, dir)
+  st.slinger_size = math.max(1, math.min(n, math.min(st.slinger_size or 1, n) - dir))
+end
+
+-- Choosing the kind (user, 2026-12-14; Ctrl + Alt + wheel, the density's): any, then the kinds held
+-- over the planet in the size chosen, always in this order (another mod's after them, by name); it
+-- stops at the ends. st.slinger_kind: SL.kind_of of the asteroids dropped, nil: any.
+local KIND_RANK = { metallic = 1, carbonic = 2, oxide = 3, promethium = 4 }
+SL.KIND_RANK = KIND_RANK
+-- (pure, for the tests) The kinds of these asteroids, each once, in order.
+function SL.kinds_in(names)
+  local seen, out = {}, {}
+  for _, name in ipairs(names) do
+    local k = kind_of(name)
+    if not seen[k] then seen[k] = true; out[#out + 1] = k end
+  end
+  table.sort(out, function(a, b)
+    local ra, rb = KIND_RANK[a] or 99, KIND_RANK[b] or 99
+    if ra ~= rb then return ra < rb end
+    return a < b
+  end)
+  return out
+end
+-- (pure, for the tests) The kind a step from the one chosen (nil: any, before the first of them).
+function SL.kind_step(kinds, chosen, step)
+  local at = 0
+  for i, k in ipairs(kinds) do if k == chosen then at = i end end
+  at = math.max(0, math.min(#kinds, at + step))
+  return kinds[at]
+end
+local function kinds_over(force, planet, size)
+  local names = {}
+  for _, o in ipairs(held_over(force, planet, size)) do names[#names + 1] = o.held.asteroid end
+  return SL.kinds_in(names)
+end
+-- The kind chosen: back to any once none of it is held in the size chosen (its last one dropped, the
+-- size changed).
+local function chosen_kind(st, force, planet, size)
+  local k = st.slinger_kind
+  if not k then return nil end
+  if not planet then return k end
+  if held_over(force, planet, size, k)[1] then return k end
+  st.slinger_kind = nil
+  return nil
+end
+local function shot_size(shot) return S.AMMO[shot] and S.AMMO[shot].asteroid end
+
+function SD.cycle_kind(st, player, dir)
+  local planet = U.surface_planet(player.surface)
+  if not planet then return end
+  local size = shot_size(SD.shot(st))
+  -- (wheel up: back toward any)
+  st.slinger_kind = SL.kind_step(kinds_over(player.force, planet, size), chosen_kind(st, player.force, planet, size), -dir)
+end
+
+-- What the HUD shows: the asteroid that would fall now as an icon (none held: the size's own), and
+-- the kind chosen by name.
+function SD.chosen(st, player, shot)
+  local planet = U.surface_planet(player.surface)
+  local size = shot_size(shot)
+  local k = chosen_kind(st, player.force, planet, size)
+  local nxt = planet and held_over(player.force, planet, size, k)[1]
+  local icon = nxt and ("[entity=" .. nxt.held.asteroid .. "]") or SD.ICON[shot]
+  local text = { "iosys-gui.slinger-kind-any" }
+  if k then
+    text = KIND_RANK[k] and { "iosys-gui.slinger-kind-" .. k } or (nxt and { "entity-name." .. nxt.held.asteroid }) or k
+  end
+  return icon, text
 end
 
 -- Whether the size chosen can be dropped over the planet now: nil, or what to tell the player.
-function SD.can_fire(player, planet, shot)
+function SD.can_fire(player, planet, shot, st)
   local a = S.AMMO[shot]
   if not a then return { "iosys-msg.slinger-none", "?" } end
-  if not held_over(player.force, planet, a.asteroid)[1] then return { "iosys-msg.slinger-none", SD.size_name(shot) } end
+  local k = st and chosen_kind(st, player.force, planet, a.asteroid)
+  if not held_over(player.force, planet, a.asteroid, k)[1] then return { "iosys-msg.slinger-none", SD.size_name(shot) } end
   return nil
 end
 
-function SD.ready_count(force, planet, shot)
-  local a = S.AMMO[shot]
-  local list = held_over(force, planet, a and a.asteroid)
+local function count_of(list)
   -- (a test grappler holds it again as soon as it is dropped: endless)
   if list[1] and list[#list].dock.test then return S.INF_SHOTS end
   return #list
 end
+function SD.ready_count(force, planet, shot)
+  local a = S.AMMO[shot]
+  return count_of(held_over(force, planet, a and a.asteroid))
+end
+-- (the designator's count: of the kind chosen)
+function SD.ready_for(st, force, planet)
+  local size = shot_size(SD.shot(st))
+  return count_of(held_over(force, planet, size, chosen_kind(st, force, planet, size)))
+end
 
--- The HUD camera: the docks over the planet, ready when they hold the size chosen.
-function SD.camera_key(st) return SD.shot(st) end
+-- The HUD camera: the docks over the planet, ready when they hold the size (and kind) chosen.
+function SD.camera_key(st) return SD.shot(st) .. ":" .. tostring(st.slinger_kind) end
 function SD.camera_add(force, planet, st, add)
   local size = S.AMMO[SD.shot(st)].asteroid
+  local kind = st.slinger_kind
+  local function fits(name) return size_of(name) == size and (not kind or kind_of(name) == kind) end
   local storage_sl = storage.slinger
   for si, docks in pairs(storage_sl and storage_sl.docks or {}) do
     local surface = game.surfaces[si]
     if surface and surface.platform and surface.platform.force == force and U.orbit_planet(surface) == planet then
       for _, dock in ipairs(docks) do
-        local ready = dock.held ~= nil and dock.held.size == size
+        local ready = false
+        if dock.test then
+          for _, name in ipairs(dock.list or {}) do ready = ready or fits(name) end
+        else
+          ready = dock.held ~= nil and fits(dock.held.asteroid)
+        end
         for _, e in ipairs(dock.members) do
           if e.valid then add(e, ready, ready and 1 or 0) end
         end
@@ -2465,10 +2599,11 @@ end
 
 -- A player's single shot: the asteroid of the size chosen, from one of the docks over the planet,
 -- falls where they clicked. Returns nil, or what to tell the player.
-function SD.on_point(player, surface, planet, target, shot)
+-- (st: the designator's state, for the kind chosen; on success also what to tell the player)
+function SD.on_point(player, surface, planet, target, shot, st)
   local a = S.AMMO[shot]
   if not a then return nil end
-  local list = held_over(player.force, planet, a.asteroid)
+  local list = held_over(player.force, planet, a.asteroid, st and chosen_kind(st, player.force, planet, a.asteroid))
   if not list[1] then return { "iosys-msg.slinger-none", SD.size_name(shot) } end
   local pick = list[1]
   local h = pick.held
@@ -2491,7 +2626,7 @@ function SD.on_point(player, surface, planet, target, shot)
     quality = "normal",
     asteroid = h.asteroid,
     variant = SL.variant_of(h.asteroid), -- (its kind's damage: S.SLINGER_VARIANTS)
-    look = h.look,
+    look = h.look or SL.pick_look(h.asteroid),
     surface_index = surface.index,
     position = { x = target.x, y = target.y },
     force_index = player.force.index,
@@ -2508,7 +2643,8 @@ function SD.on_point(player, surface, planet, target, shot)
   end
   FX.kinetic_incoming(strike, surface, player.force)
   D.add("strikes", strike)
-  return nil
+  return nil, { "iosys-msg.slinger-fired", "[entity=" .. h.asteroid .. "]", { "entity-name." .. h.asteroid },
+    tostring(math.floor(C.flight / 60 + 0.5)) }
 end
 
 ------------------------------------------------------------------------------------------------

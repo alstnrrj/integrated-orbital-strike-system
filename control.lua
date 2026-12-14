@@ -108,13 +108,14 @@ RS.on_left = SL.leave
 script.on_event(defines.events.on_object_destroyed, function(e) SL.left_gone(e.registration_number) end)
 -- (a grappler's settings in copies and blueprints, scripts/paste.lua; a test grappler's: its asteroid)
 PA.grappler_get = function(entity)
-  if entity.name == S.INF_GRAPPLER then return { kind = "grappler-test", asteroid = SL.test_asteroid(entity.unit_number) } end
+  if entity.name == S.INF_GRAPPLER then return { kind = "grappler-test", asteroids = SL.test_asteroids(entity.unit_number) } end
   local s = SL.setting(entity.unit_number)
   return { kind = "grappler", sizes = s.sizes, kinds = s.kinds }
 end
 PA.grappler_set = function(entity, s)
   if entity.name == S.INF_GRAPPLER then
-    if s.kind == "grappler-test" then SL.set_test(entity, s.asteroid); return "grappler-test" end
+    -- (asteroid: a copy made before it held several)
+    if s.kind == "grappler-test" then SL.set_test(entity, s.asteroids or { s.asteroid }); return "grappler-test" end
     return nil
   end
   if s.kind ~= "grappler" then return nil end

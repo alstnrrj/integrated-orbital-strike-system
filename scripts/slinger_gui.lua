@@ -194,14 +194,19 @@ handlers.test_pick = function(e)
 end
 
 local function fill_test(frame, entity)
-  local chosen = SL.test_asteroid(entity.unit_number)
+  local on = {}
+  local icons = ""
+  for _, name in ipairs(SL.test_asteroids(entity.unit_number)) do
+    on[name] = true
+    icons = icons .. "[entity=" .. name .. "]"
+  end
   for _, row in pairs(frame.inner.box.children) do
     for _, b in pairs(row.children) do
-      if b.tags and b.tags.asteroid then b.toggled = b.tags.asteroid == chosen end
+      if b.tags and b.tags.asteroid then b.toggled = on[b.tags.asteroid] == true end
     end
   end
-  frame.inner.box.held.caption = chosen and { "iosys-gui.grappler-held", "[entity=" .. chosen .. "]", { "entity-name." .. chosen } }
-    or { "iosys-gui.grappler-held-none" }
+  -- (as many as chosen: their icons, in the order chosen -- the last is the one drawn)
+  frame.inner.box.held.caption = icons ~= "" and { "iosys-gui.grappler-held", icons, "" } or { "iosys-gui.grappler-held-none" }
 end
 
 function SG.open_test(player, entity)

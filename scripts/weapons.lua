@@ -364,7 +364,7 @@ local SD = {
   tag_ticks = S.SLINGER.flight + 120,
 }
 W.defs.slinger = SD
--- (the asteroid each size shows: the game's metallic one)
+-- (the asteroid each size shows while none is held: the game's metallic one)
 SD.ICON = {
   [S.SLINGER_SHOTS.medium] = "[entity=medium-metallic-asteroid]", [S.SLINGER_SHOTS.big] = "[entity=big-metallic-asteroid]",
   [S.SLINGER_SHOTS.huge] = "[entity=huge-metallic-asteroid]",
@@ -384,11 +384,15 @@ function SD.preview_colors()
   return { 1, 0.55, 0.15, 0.95 }, { 1, 0.5, 0.15, 0.2 }, { 0.35, 0.15, 0.02, 0.3 }
 end
 
-function SD.hud(st, ready)
+-- (SD.chosen, scripts/slinger.lua: the asteroid that would fall now as an icon, and the kind chosen)
+function SD.hud(st, ready, tail, player)
   local shot = SD.shot(st)
-  return { "", S.weapon_icon("slinger"), " ", S.weapon_name("slinger"), "  ", SD.ICON[shot], " ", SD.size_name(shot) },
+  local icon, kind = SD.ICON[shot], { "iosys-gui.slinger-kind-any" }
+  if SD.chosen and player then icon, kind = SD.chosen(st, player, shot) end
+  return { "", S.weapon_icon("slinger"), " ", S.weapon_name("slinger"), "  ", icon, " ", SD.size_name(shot), " · ", kind },
     { "iosys-gui.hud-slinger-2", S.count_text(ready) },
-    { "", SD.size_name(shot), "\n", { "iosys-gui.hud-tip-point" }, "\n", { "iosys-gui.hud-tip-slinger" } }
+    { "", SD.size_name(shot), " · ", kind, "\n", { "iosys-gui.hud-tip-point" }, "\n", { "iosys-gui.hud-tip-slinger-size" },
+      "\n", { "iosys-gui.hud-tip-slinger-kind" }, "\n", { "iosys-gui.hud-tip-slinger" } }
 end
 
 return W

@@ -647,7 +647,7 @@ S.SLINGER = {
   -- tick) for each size (prototypes/asteroid_fall_pictures.lua). Its shadow, the rock's shape, lies slant
   -- (x, y) tiles a tile of height away, larger and fainter the higher it is (shadow_spread, shadow_fade).
   -- Its lights are as large as when it was drawn light_scale times its size (picture: the game's
-  -- metallic asteroids', px at scale 0.5). Smoke: every smoke_every ticks, smoke_puffs puffs anywhere
+  -- metallic asteroids', px, drawn at rock_scale as the game draws each size). Smoke: every smoke_every ticks, smoke_puffs puffs anywhere
   -- along its fire, dark (smoke_color, its alpha times how solid the rock is then: smoke_levels kinds),
   -- living smoke_life ticks and swelling smoke_grow times, under the fire.
   visible = { medium = 8 * 60, big = 11 * 60, huge = 16 * 60 },
@@ -661,6 +661,7 @@ S.SLINGER = {
   shadow_fade = 0.4,
   light_scale = { medium = 3, big = 5, huge = 7 },
   picture = { medium = 230, big = 304, huge = 512 },
+  rock_scale = { medium = 0.5, big = 0.6, huge = 0.75 },
   tail_speed = 0.2,
   smoke_every = 10,
   smoke_puffs = 2,

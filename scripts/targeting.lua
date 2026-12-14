@@ -92,6 +92,9 @@ function TG.hud_text(player)
     if d.fix_state then d.fix_state(st, player.force) end
   end
   local ready = planet and O.ready_count(player.force, planet, weapon, shot_of(st, weapon)) or 0
+  -- (a weapon counting by more than its shot: the Asteroid Slinger's kind chosen)
+  local ready_for = W.get(weapon).ready_for
+  if planet and ready_for then ready = ready_for(st, player.force, planet) end
   local density = density_of(st, weapon)
   local tail = density ~= "normal" and { "", " · ", { "iosys-gui.density-" .. density } } or ""
   -- line 1: the weapon, then what it fires as an icon; line 2: how many are ready (off a planet,
@@ -481,7 +484,7 @@ function TG.cycle(player, what, dir)
   local function choice()
     local w = weapon_of(st, player.force)
     return w .. ":" .. tostring(shot_of(st, w)) .. ":" .. tostring(density_index(st, w)) .. ":"
-      .. tostring(BM.merge_of(player.index, U.surface_planet(player.surface)))
+      .. tostring(BM.merge_of(player.index, U.surface_planet(player.surface))) .. ":" .. tostring(st.slinger_kind)
   end
   local before = choice()
   if what == "weapon" then
@@ -515,6 +518,9 @@ function TG.cycle(player, what, dir)
     BM.rewiden(player)
   elseif what == "ammo" then
     W.get(weapon_of(st, player.force)).cycle_shot(st, player.force, dir, cycle)
+  elseif what == "density" and W.get(weapon_of(st, player.force)).cycle_kind then
+    -- (the Asteroid Slinger has no density: the kind of asteroid it drops)
+    W.get(weapon_of(st, player.force)).cycle_kind(st, player, dir)
   elseif what == "density" then
     -- the chosen weapon's own; stops at the ends: wheel up is denser
     local w = weapon_of(st, player.force)
@@ -1183,6 +1189,7 @@ local function report_print(player, msg)
 end
 
 local function fail(player, msg) player.create_local_flying_text({ text = msg, create_at_cursor = true }) end
+local DIRECT_SOUND = "utility/confirm" -- (the game's, for now: its own sound of letting go is to be chosen)
 
 -- Most targets one area order of this player may have (0 = no limit).
 function TG.max_targets(player)
@@ -1345,15 +1352,23 @@ function TG.on_select(event)
     if not U.generated(surface, target) and not G.make_ground(player.force, surface, planet, target) then
       fail(player, { "iosys-msg.skipped-void", 1 })
     else
-      local msg = def.can_fire and def.can_fire(player, planet, shot)
+      local msg = def.can_fire and def.can_fire(player, planet, shot, st)
       if msg then
         fail(player, msg)
       else
         local at = target
         if a and a.reservoir then at = TG.slinger_confirm(player, st, surface, target) end
         if at then
-          msg = def.on_point(player, surface, planet, at, shot)
-          if msg then fail(player, msg) end
+          local done
+          msg, done = def.on_point(player, surface, planet, at, shot, st)
+          if msg then
+            fail(player, msg)
+          elseif done then
+            -- (it goes through no order: told here, as an order's report is; and heard, for it shows
+            -- nothing for a while)
+            report_print(player, done)
+            if helpers.is_valid_sound_path(DIRECT_SOUND) then player.play_sound({ path = DIRECT_SOUND }) end
+          end
         end
       end
     end
