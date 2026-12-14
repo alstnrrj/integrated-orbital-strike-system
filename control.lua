@@ -105,8 +105,6 @@ K.on_left = function(strike)
   if surface then SL.leave(surface, strike.position, strike, false) end
 end
 RS.on_left = SL.leave
--- (the Asteroid Slinger's kinds: all of them where the player's orders may wait in the queue)
-SL.queue_allowed = O.queue_allowed
 script.on_event(defines.events.on_object_destroyed, function(e) SL.left_gone(e.registration_number) end)
 -- (a grappler's settings in copies and blueprints, scripts/paste.lua; a test grappler's: its asteroid)
 PA.grappler_get = function(entity)

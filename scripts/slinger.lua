@@ -2516,8 +2516,8 @@ end
 -- Choosing the kind (user, 2026-12-14; Ctrl + Alt + wheel, the density's): any, then the kinds held
 -- over the planet in the size chosen, always in the order the game lists them (order_key; 2026-12-15);
 -- it stops at the ends. st.slinger_kind: SL.kind_of of the asteroids dropped, nil: any.
--- Where the player's orders may wait in the queue: every kind there is of that size, held or not --
--- one not held is waited for (2026-12-15).
+-- (Only the kinds held, also where the player's orders may wait in the queue -- the user, 2026-12-15:
+-- so what waits there is always for any kind.)
 -- (the kinds named in the locale, iosys-gui.slinger-kind-*; another: its asteroid's own name)
 local KIND_NAMED = { metallic = true, carbonic = true, oxide = true, promethium = true }
 -- (pure, for the tests; key: order_key) The kinds of these asteroids, each once, in order.
@@ -2540,10 +2540,6 @@ function SL.kind_step(kinds, chosen, step)
   at = math.max(0, math.min(#kinds, at + step))
   return kinds[at]
 end
--- Whether this player's orders may wait in the queue (SL.queue_allowed: the orders', set by control.lua).
-local function may_queue(player)
-  return (SL.queue_allowed and player and SL.queue_allowed(player.force, player)) or false
-end
 -- The asteroid of a size and kind there is, or nil.
 local function name_of(size, kind)
   for _, name in ipairs(SL.test_choices()) do
@@ -2551,28 +2547,18 @@ local function name_of(size, kind)
   end
   return nil
 end
-local function kinds_over(force, planet, size, all)
+local function kinds_over(force, planet, size)
   local names = {}
-  if all then
-    for _, name in ipairs(SL.test_choices()) do
-      if size_of(name) == size then names[#names + 1] = name end
-    end
-  else
-    for _, o in ipairs(held_over(force, planet, size)) do names[#names + 1] = o.held.asteroid end
-  end
+  for _, o in ipairs(held_over(force, planet, size)) do names[#names + 1] = o.held.asteroid end
   return SL.kinds_in(names)
 end
 -- The kind chosen: back to any once none of it is held in the size chosen (its last one dropped, the
--- size changed) -- or, where it may be waited for (all), once there is none of that size at all.
-local function chosen_kind(st, force, planet, size, all)
+-- size changed).
+local function chosen_kind(st, force, planet, size)
   local k = st.slinger_kind
   if not k then return nil end
   if not planet then return k end
-  if all then
-    if name_of(size, k) then return k end
-  elseif held_over(force, planet, size, k)[1] then
-    return k
-  end
+  if held_over(force, planet, size, k)[1] then return k end
   st.slinger_kind = nil
   return nil
 end
@@ -2582,10 +2568,8 @@ function SD.cycle_kind(st, player, dir)
   local planet = U.surface_planet(player.surface)
   if not planet then return end
   local size = shot_size(SD.shot(st))
-  local all = may_queue(player)
   -- (wheel up: back toward any)
-  st.slinger_kind = SL.kind_step(kinds_over(player.force, planet, size, all),
-    chosen_kind(st, player.force, planet, size, all), -dir)
+  st.slinger_kind = SL.kind_step(kinds_over(player.force, planet, size), chosen_kind(st, player.force, planet, size), -dir)
 end
 
 -- What the HUD shows: the asteroid that would fall now as an icon (none held: the size's own), and
@@ -2593,7 +2577,7 @@ end
 function SD.chosen(st, player, shot)
   local planet = U.surface_planet(player.surface)
   local size = shot_size(shot)
-  local k = chosen_kind(st, player.force, planet, size, may_queue(player))
+  local k = chosen_kind(st, player.force, planet, size)
   local nxt = planet and held_over(player.force, planet, size, k)[1]
   -- (none held: the kind waited for, or the size's own)
   local name = nxt and nxt.held.asteroid or (k and name_of(size, k))
@@ -2611,7 +2595,7 @@ end
 function SD.can_fire(player, planet, shot, st)
   local a = S.AMMO[shot]
   if not a then return { "iosys-msg.slinger-none", "?" } end
-  local k = st and chosen_kind(st, player.force, planet, a.asteroid, may_queue(player))
+  local k = st and chosen_kind(st, player.force, planet, a.asteroid)
   if not held_over(player.force, planet, a.asteroid, k)[1] then return { "iosys-msg.slinger-none", SD.size_name(shot) } end
   return nil
 end
@@ -2628,7 +2612,7 @@ end
 -- (the designator's count: of the kind chosen)
 function SD.ready_for(st, force, planet, player)
   local size = shot_size(SD.shot(st))
-  return count_of(held_over(force, planet, size, chosen_kind(st, force, planet, size, may_queue(player))))
+  return count_of(held_over(force, planet, size, chosen_kind(st, force, planet, size)))
 end
 
 -- The HUD camera: the docks over the planet, ready when they hold the size (and kind) chosen.
@@ -2662,8 +2646,7 @@ end
 function SD.on_point(player, surface, planet, target, shot, st)
   local a = S.AMMO[shot]
   if not a then return nil end
-  local list = held_over(player.force, planet, a.asteroid,
-    st and chosen_kind(st, player.force, planet, a.asteroid, may_queue(player)))
+  local list = held_over(player.force, planet, a.asteroid, st and chosen_kind(st, player.force, planet, a.asteroid))
   if not list[1] then return { "iosys-msg.slinger-none", SD.size_name(shot) } end
   return nil, SL.let_fall(list[1], player.force, player.index, surface, target, shot)
 end
@@ -2726,7 +2709,9 @@ function SD.init_order(order, player, force, shot)
   order.ammo = shot
   local st = player and storage.players and storage.players[player.index]
   local size = shot_size(shot)
-  order.kind = st and chosen_kind(st, force, order.planet, size, true) or nil
+  -- (the kind chosen is one held, which falls at once: what waits is for any kind -- nil -- but for
+  -- one let go in that very moment; kept for an order from elsewhere naming a kind)
+  order.kind = st and chosen_kind(st, force, order.planet, size) or nil
   -- (what it shows in the queue: the asteroid waited for, any: none)
   order.asteroid = order.kind and name_of(size, order.kind) or nil
 end
