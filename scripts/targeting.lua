@@ -358,7 +358,7 @@ function TG.update_hud(player)
     accel.tooltip = { "", { "iosys-gui.rod-accel" }, "\n", { "iosys-gui." .. now }, "\n", { "iosys-gui.rod-accel-tooltip" } }
   end
   accel.toggled = st.accel == true
-  -- the catalyst: with the Asteroid Slinger chosen, after its research; of no use to a medium one (greyed)
+  -- the catalyst: with the Asteroid Slinger chosen, after its research
   local cat = row.iosys_hud_catalyst
   local sdef = W.get("slinger")
   local shown, usable, on = false, false, false
@@ -368,7 +368,7 @@ function TG.update_hud(player)
     cat.enabled = usable
     cat.toggled = on
     cat.tooltip = { "", { "iosys-gui.slinger-catalyst" }, "\n", { on and "iosys-gui.slinger-catalyst-on" or "iosys-gui.slinger-catalyst-off" },
-      "\n", { usable and "iosys-gui.slinger-catalyst-tip" or "iosys-gui.slinger-catalyst-medium" } }
+      "\n", { "iosys-gui.slinger-catalyst-tip" } }
   end
   row.iosys_hud_cam_toggle.caption = st.cam_closed and "▼" or "▲"
   -- the lines wrap where the buttons begin (a long line would push them out of the HUD)

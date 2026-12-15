@@ -481,6 +481,8 @@ script.on_nth_tick(intervals, function(e)
   local n = e.nth_tick
   -- the Asteroid Slinger's empty docks roll for an asteroid
   if n == S.SLINGER.roll_ticks and slinger_on then SL.tick() end
+  -- (the catalyst put in its docks' grapplers: counted for the dock)
+  if n == 60 and slinger_on then SL.charge_tick() end
   if n == S.GAZER_CFG.interval then
     G.tick(e.tick)
     Z.tick(e.tick)

@@ -109,11 +109,14 @@ local function fill(frame, entity)
   box.heldrow.held.caption = h and { "iosys-gui.grappler-held", "[entity=" .. h.asteroid .. "]", { "entity-name." .. h.asteroid } }
     or { "iosys-gui.grappler-held-none" }
   box.heldrow.discard.visible = h ~= nil
-  -- (the catalyst charged into this one: once researched)
+  -- (the catalyst its dock is charged with: once researched)
   if box.catalyst then
     box.catalyst.visible = prototypes.technology[S.TECH_CATALYST] ~= nil and entity.force.technologies[S.TECH_CATALYST].researched
-    box.catalyst.caption = { "iosys-gui.grappler-catalyst", "[item=" .. S.CATALYST .. "]", tostring(SL.catalyst_in(entity)),
-      tostring(S.SLINGER.catalyst.box) }
+    -- (its dock's; one of no dock: what is in its own box)
+    local docked = dock and dock.box and not dock.test
+    box.catalyst.caption = { "iosys-gui.grappler-catalyst", "[item=" .. S.CATALYST .. "]",
+      tostring(docked and SL.catalyst_of(dock) or SL.catalyst_in(entity)),
+      tostring(docked and SL.catalyst_cap(dock) or S.SLINGER.catalyst.box) }
   end
 end
 

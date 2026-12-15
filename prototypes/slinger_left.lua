@@ -186,7 +186,7 @@ return function()
       end
       list[#list + 1] = e
       -- (under the liquid of its crater: a huge one, and a big one with the catalyst)
-      if size == "huge" or size == "big" then
+      if size == "huge" or size == "big" or size == "medium" then
         local sunk = table.deepcopy(e)
         sunk.name = S.ASTEROID_LEFT .. "sunk-" .. name
         sunk.localised_name = e.localised_name

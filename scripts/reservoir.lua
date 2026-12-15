@@ -1,4 +1,5 @@
--- Asteroid Slinger: what a big or a huge asteroid with the catalyst leaves (docs/asteroid-slinger.md).
+-- Asteroid Slinger: what an asteroid with the catalyst leaves (docs/asteroid-slinger.md).
+-- (A medium one's, 2026-12-15: small and round -- not fitted to the cliffs' grid, no cliffs.)
 -- Where the liquid lies under the ground (lava, oil, ammonia; or a lake reaching into it): a reservoir --
 -- a ragged circle of the planet's own liquid (S.SLINGER.reservoir; a big one's: its big) fills from the
 -- outside in over a few seconds, starting a moment after the impact.
@@ -26,7 +27,7 @@ local RS = {}
 local C = S.SLINGER.reservoir
 local CR = S.SLINGER.crater
 
-function RS.cfg(size) return size == "big" and C.big or C end
+function RS.cfg(size) return size == "big" and C.big or size == "medium" and C.medium or C end
 
 function RS.init()
   storage.reservoirs = storage.reservoirs or {}
@@ -295,7 +296,7 @@ function RS.start(strike)
   if not surface then return end
   local a = S.AMMO[strike.ammo]
   local size = a and a.asteroid
-  local sized = size == "big" or size == "huge"
+  local sized = size == "big" or size == "huge" or size == "medium"
   local planet = surface.planet and surface.planet.name
   local l = liquids_of(planet)
   local x, y = math.floor(strike.position.x), math.floor(strike.position.y)
@@ -313,9 +314,10 @@ function RS.start(strike)
   storage.reservoirs[storage.next_reservoir] = {
     surface_index = strike.surface_index,
     x = x, y = y, size = size, dry = dry and true or nil,
+    snap = dry and not cfg.round or false, -- (fitted to the cliffs' grid: one that gets cliffs)
     phases = { math.random() * tau, math.random() * tau, math.random() * tau },
     start_tick = game.tick + cfg.delay,
-    bins = {}, row = -RS.reach(cfg, dry), -- (its shape, worked out a few rows a tick while it waits)
+    bins = {}, row = -RS.reach(cfg, dry and not cfg.round), -- (its shape, worked out a few rows a tick while it waits)
     strike = {
       force_index = strike.force_index, ammo = strike.ammo, from_surface = strike.from_surface,
       player_index = strike.player_index, weapon = strike.weapon, asteroid = strike.asteroid, look = strike.look,
@@ -398,7 +400,7 @@ end
 local function file(job, surface)
   local kxs, kys, n, per = job.xs, job.ys, #job.xs, job.per
   -- the step each tile floods at, by its place in a grid round the middle
-  local reach = RS.reach(RS.cfg(job.size), job.dry)
+  local reach = RS.reach(RS.cfg(job.size), job.snap)
   local side = 2 * reach + 1
   local at = {}
   for i = 1, n do at[(kxs[i] - job.x + reach) * side + (kys[i] - job.y + reach)] = math.floor((i - 1) / per) + 1 end
@@ -622,7 +624,7 @@ end
 -- The last step done: everything left in the liquid cleared (the impact's flames on it too), and the
 -- kills recorded.
 local function finish(job, surface)
-  local span = RS.reach(RS.cfg(job.size), job.dry)
+  local span = RS.reach(RS.cfg(job.size), job.snap)
   local reach = span + 1
   local area = { { job.x - reach, job.y - reach }, { job.x + reach + 1, job.y + reach + 1 } }
   clear_in(surface, job, area)
@@ -634,7 +636,7 @@ local function finish(job, surface)
   if job.kills > 0 and RS.on_kills then RS.on_kills(job.strike, surface, job.kills, 0) end
   recount(surface, job.x + 0.5, job.y + 0.5, span)
   if job.dry then
-    RS.raise_cliffs(surface, job)
+    if job.snap then RS.raise_cliffs(surface, job) end
     remember(job, surface)
     -- (the asteroid itself in its middle, on the floor: no mark under it -- the impact's went with the ground)
     if RS.on_left then RS.on_left(surface, { x = job.x + 0.5, y = job.y + 0.5 }, job.strike, false, true) end
@@ -653,11 +655,12 @@ function RS.tick(tick)
     local force = game.forces[job.strike.force_index]
     job.size = job.size or "huge" -- (one begun before a big one had its own)
     local cfg = RS.cfg(job.size)
+    if job.snap == nil then job.snap = job.dry or false end -- (one begun before a round one was)
     if not (surface and force) then
       list[id] = nil
-    elseif job.bins and job.row <= RS.reach(cfg, job.dry) then
+    elseif job.bins and job.row <= RS.reach(cfg, job.snap) then
       -- waiting: its shape, a few rows a tick
-      RS.shape_rows(job.bins, job.row, job.row + ROWS - 1, job.phases, cfg, job.dry and { job.x, job.y } or nil)
+      RS.shape_rows(job.bins, job.row, job.row + ROWS - 1, job.phases, cfg, job.snap and { job.x, job.y } or nil)
       job.row = job.row + ROWS
     elseif not job.xs then
       if begin(job, surface) == false then

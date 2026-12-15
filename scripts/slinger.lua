@@ -377,7 +377,12 @@ local test_docks -- (below, "Test buildings": the docks the test grapplers of a 
 function SL.refresh(surface, gone)
   local st = storage.slinger
   local si = surface.index
-  for _, dock in pairs(st.docks[si] or {}) do forget_marks(dock) end
+  -- (what the docks were charged with: to the docks that stand there after, below)
+  local charged = {}
+  for _, dock in pairs(st.docks[si] or {}) do
+    forget_marks(dock)
+    if not dock.test and (dock.charge or 0) > 0 then charged[#charged + 1] = { center = dock.center, n = dock.charge } end
+  end
   st.blocked = st.blocked or {}
   for _, dock in pairs(st.blocked[si] or {}) do forget_marks(dock) end
   local list = {}
@@ -395,6 +400,17 @@ function SL.refresh(surface, gone)
   st.blocked[si] = blocked[1] and blocked or nil
   for _, dock in ipairs(docks) do mark_dock(surface, dock); share(dock) end
   for _, dock in ipairs(blocked) do mark_dock(surface, dock, true) end
+  -- the catalyst charged: to the dock its old dock's middle is in now (what is past its cap, and
+  -- that of a dock that is no more, is lost); every box open again till the next look (SL.charge_tick)
+  for _, old in ipairs(charged) do
+    for _, dock in ipairs(docks) do
+      if inside(old.center, dock.box) then
+        dock.charge = math.min(S.SLINGER.catalyst.cap[dock.size] or 0, (dock.charge or 0) + old.n)
+        break
+      end
+    end
+  end
+  SL.open_boxes(si)
   -- the asteroids held: to the dock they are in, if it holds their size
   local keep = {}
   for _, h in ipairs(st.held[si] or {}) do
@@ -450,7 +466,10 @@ end
 ------------------------------------------------------------------------------------------------
 -- The catalyst charged (user, 2026-12-15): a hidden box over each grappler (S.CATALYST_BOX; a test
 -- grappler has none: it is never short), filled by inserter. storage.slinger.boxes = { [unit] = box }.
--- Counted only when asked (firing, the queue, the panel).
+-- A dock's grapplers' boxes are emptied into the dock's own count (dock.charge, up to CT.cap of its
+-- size: SL.eat -- every second, SL.charge_tick, and whenever it is asked for), whichever of them it was
+-- put in; at its cap the boxes are shut (their bar; storage.slinger.shut = { [unit] = true }), so the
+-- inserters stop. A grappler of no dock keeps what is put in it till it is of one.
 ------------------------------------------------------------------------------------------------
 local CT = C.catalyst
 local function box_of(e)
@@ -482,24 +501,70 @@ function SL.catalyst_in(e)
   local stack = stack_of(e)
   return stack and stack.count or 0
 end
+function SL.catalyst_cap(dock) return CT.cap[dock.size] or 0 end
+-- A dock's boxes emptied into its count, and shut or opened as it is full or not.
+function SL.eat(dock)
+  if dock.test then return end
+  local st = storage.slinger
+  local cap, n = SL.catalyst_cap(dock), dock.charge or 0
+  for _, e in ipairs(dock.members) do
+    if n >= cap then break end
+    local stack = stack_of(e)
+    if stack then
+      local k = math.min(cap - n, stack.count)
+      stack.count = stack.count - k
+      n = n + k
+    end
+  end
+  dock.charge = n > 0 and n or nil
+  local full = n >= cap
+  st.shut = st.shut or {}
+  for _, e in ipairs(dock.members) do
+    local unit = e.valid and e.unit_number
+    if unit and (st.shut[unit] == true) ~= full then
+      local box = st.boxes and st.boxes[unit]
+      local inv = box and box.valid and box.get_inventory(defines.inventory.chest)
+      if inv then
+        if full then inv.set_bar(1) else inv.set_bar() end
+        st.shut[unit] = full or nil
+      end
+    end
+  end
+end
+-- (every box of a surface open again: its docks were worked out anew)
+function SL.open_boxes(si)
+  local st = storage.slinger
+  for unit in pairs(st.shut or {}) do
+    local box = st.boxes and st.boxes[unit]
+    if not (box and box.valid) then
+      st.shut[unit] = nil
+    elseif box.surface_index == si then
+      local inv = box.get_inventory(defines.inventory.chest)
+      if inv then inv.set_bar() end
+      st.shut[unit] = nil
+    end
+  end
+end
+-- Every second (control.lua): the docks' boxes looked into.
+function SL.charge_tick()
+  local st = storage.slinger
+  if not (st and st.boxes and next(st.boxes) and next(st.docks)) then return end
+  for _, docks in pairs(st.docks) do
+    for _, dock in ipairs(docks) do SL.eat(dock) end
+  end
+end
 function SL.catalyst_of(dock)
   if dock.test then return math.huge end
-  local n = 0
-  for _, e in ipairs(dock.members) do n = n + SL.catalyst_in(e) end
-  return n
+  SL.eat(dock)
+  return dock.charge or 0
 end
--- n taken from a dock's grapplers, one after another. Returns whether all of it was there.
+-- n taken from what a dock is charged with. Returns whether all of it was there.
 function SL.take_catalyst(dock, n)
   if dock.test then return true end
   if SL.catalyst_of(dock) < n then return false end
-  for _, e in ipairs(dock.members) do
-    local stack = n > 0 and stack_of(e)
-    if stack then
-      local k = math.min(n, stack.count)
-      stack.count = stack.count - k
-      n = n - k
-    end
-  end
+  dock.charge = dock.charge - n
+  if dock.charge <= 0 then dock.charge = nil end
+  SL.eat(dock)
   return true
 end
 -- A grappler gone: what its box held into what mined it (buffer), else lost with it.
@@ -508,6 +573,7 @@ local function drop_box(entity, buffer)
   local box = st.boxes and st.boxes[entity.unit_number]
   if not box then return end
   st.boxes[entity.unit_number] = nil
+  if st.shut then st.shut[entity.unit_number] = nil end
   if not box.valid then return end
   local inv = box.get_inventory(defines.inventory.chest)
   local stack = inv and inv[1]
@@ -2717,7 +2783,7 @@ end
 -- (the circle shown then: the crater's)
 function SD.confirm_radius(st)
   local size = shot_size(SD.shot(st))
-  return size == "big" and C.reservoir.big.radius or C.reservoir.radius
+  return (C.reservoir[size] or C.reservoir).radius
 end
 
 local function count_of(list)
@@ -2900,7 +2966,7 @@ function SL.let_fall(pick, force, by, surface, target, shot, catalyst)
   }
   -- (a crater or a reservoir to come: its ground made by the time it lands, scripts/reservoir.lua)
   if catalyst then
-    local cfg = a.asteroid == "big" and C.reservoir.big or C.reservoir
+    local cfg = C.reservoir[a.asteroid] or C.reservoir
     surface.request_to_generate_chunks(target, math.ceil((cfg.radius + cfg.rough) / 32) + 1)
   end
   FX.kinetic_incoming(strike, surface, force)

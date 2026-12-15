@@ -718,7 +718,10 @@ S.SLINGER = {
   -- confirm_distance tiles of the first.
   -- (dig: a dry crater dug from its middle out over that many ticks; big: a big one's, a quarter the area)
   reservoir = { radius = 50, rough = 3, edge = 2, mid = 6, delay = 60, fill = 6 * 60, dig = 60,
-    big = { radius = 25, rough = 1.5, edge = 2, mid = 4, delay = 60, fill = 3 * 60, dig = 30 } },
+    big = { radius = 25, rough = 1.5, edge = 2, mid = 4, delay = 60, fill = 3 * 60, dig = 30 },
+    -- (a medium one's, 2026-12-15: as wide as an atomic bomb's lava on Vulcanus; round: not fitted to
+    -- the cliffs' grid, and no cliffs)
+    medium = { radius = 12, rough = 0.75, edge = 1.5, mid = 3, delay = 60, fill = 90, dig = 15, round = true } },
   -- The dry crater (2026-12-15): none within spawn tiles of where a force of players starts (the map
   -- setting S.CRATER_SPAWN_GUARD); its ring of cliffs on the 4-tile grid, the low side in (inside_low:
   -- to be seen in the game), broken every gap_every pieces or so by gaps of gap pieces (two pieces: 8
@@ -859,9 +862,13 @@ S.SLINGER = {
   -- in, and it turns neither as it is caught nor as it falls); the arms fold back from retract[1] to
   -- retract[2] after it goes. (sink: 180 until 2026-12-14, the user: smaller more slowly.) Heard: the
   -- grab as the hands open, the arms' as they start back -- there, and by who fired it from elsewhere.
-  -- The catalyst (user, 2026-12-15): what one asteroid takes, from the boxes of the grapplers of its dock
-  -- (a box holds one stack: 10), and how long it flows into it before it is let go (ticks).
-  catalyst = { need = { big = 2, huge = 10 }, flow = { big = 180, huge = 300 }, box = 10,
+  -- The catalyst (user, 2026-12-15): what one asteroid takes of what its dock is charged with, and how
+  -- long it flows into it before it is let go (ticks). Charged by the dock (the same day: as the
+  -- condensers' overgrown cheliophyll) -- whatever grappler's box it is put in (a box holds one stack:
+  -- 10), the script takes it out and counts it for the dock, up to cap by the dock's size; then the
+  -- boxes are shut. A medium one too (the same day): a small crater, no cliffs.
+  catalyst = { need = { medium = 1, big = 2, huge = 10 }, flow = { medium = 120, big = 180, huge = 300 }, box = 10,
+    cap = { medium = 5, big = 10, huge = 30 },
     color = { 1, 0.27, 0.47 }, dot_ticks = 40 },
   drop = { open = 15, sink = 480, small = 0.3, dark = 0.35, fade = 0.55, spin = 0,
     retract = { 24, 84 } }, -- (the arms coming back: the collector's sound as they start, user 2026-12-07)
