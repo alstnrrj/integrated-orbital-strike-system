@@ -207,7 +207,17 @@ function FX.kinetic_incoming(strike, surface, force)
   -- (the countdown numbers it has to keep up, by their decimal places: see ALL_DIGITS)
   strike.counting = false
   local viewers = FX.warning_players(force, mode, "kinetic")
-  if #viewers > 0 then
+  -- (an asteroid a player aimed: a mark of its own in place of the ring and the core -- RT.rock)
+  local rock = a.asteroid and strike.aimed and not followed and (mode == "single" or not mode)
+  if #viewers > 0 and rock then
+    local marks = {}
+    for _, chart in ipairs({ false, true }) do
+      RT.rock(marks, RT.base(surface, viewers, chart), strike.position, a.outer_radius, a.core_radius, RT.ROCK_LINE,
+        RT.rock_color(S, strike.asteroid), a.asteroid, chart)
+    end
+    for i, obj in ipairs(marks) do r["mark" .. i] = obj end
+  end
+  if #viewers > 0 and not rock then
     -- a single shot gets a bold ring; in area strikes the many overlapping rings are thin and faint
     local single = mode == "single" or not mode
     -- (an accelerated rod: its ring in the lightning's blue, as its preview)
@@ -244,6 +254,8 @@ function FX.kinetic_incoming(strike, surface, force)
       end
       for i, obj in ipairs(marks) do r["mark" .. i] = obj end
     end
+  end
+  if #viewers > 0 then
     for d, counting in pairs(countdown_groups(countdown_players(viewers, "kinetic"))) do
       strike.counting = strike.counting or {}
       strike.counting[#strike.counting + 1] = d
@@ -264,6 +276,26 @@ function FX.kinetic_incoming(strike, surface, force)
     })
   end
   strike.renders = r
+end
+
+-- A warning before there is a strike (the catalyst flowing into an asteroid, scripts/slinger.lua): its
+-- numbers kept up as a strike's are, and all of it taken away.
+function FX.warning_tick(s, tick)
+  local r, digits = s.renders, s.counting
+  if not r or digits == false then return end
+  local left = s.impact_tick - tick
+  if type(digits) ~= "table" then digits = ALL_DIGITS end
+  for i = 1, #digits do
+    local d = digits[i]
+    if left % COUNTDOWN_EVERY[d] == 0 then
+      local o = r[TEXT_KEYS[d]]
+      if o and o.valid then o.text = U.countdown_text(left, d) end
+    end
+  end
+end
+function FX.warning_clear(s)
+  for _, o in pairs(s.renders or {}) do if o.valid then o.destroy() end end
+  s.renders = nil
 end
 
 local FALL = 18 -- ticks of visible fall at the end of the flight

@@ -123,7 +123,7 @@ S.TIPS = {
   chelios = "iosys-tips-chelios",
   status = "iosys-tips-status", chelios_leaf = "iosys-tips-chelios-leaf", chelios_beam = "iosys-tips-chelios-beam",
   chelios_build = "iosys-tips-chelios-build", chelios_overclock = "iosys-tips-chelios-overclock",
-  crater = "iosys-tips-crater",
+  crater = "iosys-tips-crater", slinger = "iosys-tips-slinger",
 }
 
 -- Automatic strikes of the gazer (scripts/gazer_auto.lua): like the vanilla artillery, it fires
@@ -562,8 +562,20 @@ S.CATALYST_BOX = "iosys-grappler-catalyst-box"
 -- its floor, a tile of ours for each planet (prototypes/crater.lua: the look of a game tile -- source --
 -- walked on, not built on, landfill only), its shade (one round picture laid on it) and the map
 -- setting that keeps craters away from where players start.
-S.CRATER_FLOOR = { nauvis = "iosys-crater-floor-nauvis", gleba = "iosys-crater-floor-gleba", default = "iosys-crater-floor" }
-S.CRATER_FLOOR_SOURCE = { nauvis = "volcanic-cracks", gleba = "pit-rock", default = "volcanic-jagged-ground" }
+-- (Nauvis: hotter toward its middle -- two more floors, alike but for their look, S.CRATER_FLOOR_MIX;
+-- decided 2026-12-09, left out of the first build, put in 2026-12-15)
+S.CRATER_FLOOR = { nauvis = "iosys-crater-floor-nauvis", gleba = "iosys-crater-floor-gleba", default = "iosys-crater-floor",
+  ["nauvis-warm"] = "iosys-crater-floor-nauvis-warm", ["nauvis-hot"] = "iosys-crater-floor-nauvis-hot" }
+S.CRATER_FLOOR_SOURCE = { nauvis = "volcanic-cracks", gleba = "pit-rock", default = "volcanic-jagged-ground",
+  ["nauvis-warm"] = "volcanic-cracks-warm", ["nauvis-hot"] = "volcanic-cracks-hot" }
+-- (their place among the tiles: prototypes/crater.lua)
+S.CRATER_FLOOR_ORDER = { "default", "nauvis", "nauvis-warm", "nauvis-hot", "gleba" }
+-- By how far from the middle (0) to the edge (1): all hot up to hot_to - hot_fade, none past hot_to,
+-- warm the same way past it (tools/dry_pit_tile_preview.py mix: the way the user chose).
+S.CRATER_FLOOR_MIX = {
+  nauvis = { hot = S.CRATER_FLOOR["nauvis-hot"], warm = S.CRATER_FLOOR["nauvis-warm"], hot_to = 0.4, hot_fade = 0.25,
+    warm_to = 0.7, warm_fade = 0.3 },
+}
 local CRATER_FLOORS = {}
 for _, n in pairs(S.CRATER_FLOOR) do CRATER_FLOORS[n] = true end
 function S.is_crater_floor(name) return CRATER_FLOORS[name] == true end
@@ -719,15 +731,13 @@ S.SLINGER = {
   -- (dig: a dry crater dug from its middle out over that many ticks; big: a big one's, a quarter the area)
   reservoir = { radius = 50, rough = 3, edge = 2, mid = 6, delay = 60, fill = 6 * 60, dig = 60,
     big = { radius = 25, rough = 1.5, edge = 2, mid = 4, delay = 60, fill = 3 * 60, dig = 30 },
-    -- (a medium one's, 2026-12-15: as wide as an atomic bomb's lava on Vulcanus; round: not fitted to
-    -- the cliffs' grid, and no cliffs)
-    medium = { radius = 12, rough = 0.75, edge = 1.5, mid = 3, delay = 60, fill = 90, dig = 15, round = true } },
+    -- (a medium one's, 2026-12-15: as wide as an atomic bomb's lava on Vulcanus)
+    medium = { radius = 12, rough = 0.75, edge = 1.5, mid = 3, delay = 60, fill = 90, dig = 15 } },
   -- The dry crater (2026-12-15): none within spawn tiles of where a force of players starts (the map
-  -- setting S.CRATER_SPAWN_GUARD); its ring of cliffs on the 4-tile grid, the low side in (inside_low:
-  -- to be seen in the game), broken every gap_every pieces or so by gaps of gap pieces (two pieces: 8
-  -- tiles, too wide for one wall); its shade: the picture's size and its bowl's radius in pixels
+  -- setting S.CRATER_SPAWN_GUARD); its shade: the picture's size and its bowl's radius in pixels
   -- (tools/dry_pit_tile_preview.py export), laid so the bowl's rim is the crater's mean radius x fit.
-  crater = { spawn = 32, inside_low = true, gap_every = 12, gap = { 3, 5 },
+  -- (No ring of cliffs since 2026-12-15: user.)
+  crater = { spawn = 32,
     shade = { size = 512, radius = 232, fit = 1, layer = "above-tiles" } },
   confirm_ticks = 5 * 60,
   confirm_distance = 5,
@@ -739,14 +749,15 @@ S.SLINGER = {
   -- taken apart by robots). health: the core of a rod or an asteroid breaks it, nothing of ours else
   -- (S.is_left: spared by their area damage and the C.H.E.L.I.O.S. beam; bolts spare every rock).
   -- A carbonic one takes pollution and spores away as a tree does (absorb: a minute for each ton of it,
-  -- ten trees' worth; S.SLINGER.mass_of). under_tint: the huge one's picture under its reservoir.
+  -- ten trees' worth; S.SLINGER.mass_of). sunk_tint: over the pictures of one standing in the liquid of
+  -- its crater (tools/sunk_tint_preview.py, the third; the user decides in the game whether to keep it).
   left = {
     chunks = { medium = { 12, 18 }, big = { 24, 36 }, huge = { 80, 120 } },
     mining_time = { medium = 10, big = 30, huge = 90 },
     health = { medium = 2000, big = 6000, huge = 20000 },
     absorb = 0.6,
     stone = 10,                 -- (an asteroid with no chunk: this much stone for each)
-    under_tint = { 0.45, 0.6, 0.65, 0.75 },
+    sunk_tint = { 0.6, 0.78, 0.83 },
     -- (its body: the tiles within this of where it lands say what it landed on -- U.ground_under)
     body = { medium = 1, big = 2, huge = 4.5 },
   },
@@ -875,6 +886,17 @@ S.SLINGER = {
   drop = { open = 15, sink = 480, small = 0.3, dark = 0.35, fade = 0.55, spin = 0,
     retract = { 24, 84 } }, -- (the arms coming back: the collector's sound as they start, user 2026-12-07)
 }
+-- A game without the quality mod (user, 2026-12-15): the one grappler there is reaches 16 tiles and
+-- holds with 4 -- a huge asteroid's dock is 16 tiles wide, which a normal one's 10 never made
+-- (medium 3 grapplers, big 4, huge 9). With the quality mod: as above.
+do
+  local active = mods or (script and script.active_mods)
+  if active and not active["quality"] then
+    S.SLINGER.reach = 16
+    S.SLINGER.reach_level[0] = 16
+    S.SLINGER.hold_level[0] = 4
+  end
+end
 S.GRAPPLER_LAMP = "iosys-grappler-lamp-"          -- + direction name
 S.GRAPPLER_LOWER = "iosys-grappler-"              -- + "bottom-" / "middle-" + direction name (not north)
 S.GRAPPLER_COIL = "iosys-grappler-coil-"          -- + direction name: its coil's light in blue (one of a dock)
@@ -1501,8 +1523,10 @@ function S.leaf_panel(name) return name:sub(#S.LEAF_PREFIX + 1) end
 function S.leaf_cap(level) return S.CHELIOS.leaf_cap * by_level(S.CHELIOS.quality_mult, level) end
 S.LEAF_PIPETTE = "iosys-leaf-pipette"     -- custom input tied to the game's pipette (Q on a leaf takes its panel)
 
--- (the Asteroid Slinger last: the designator keeps the chosen weapon by its place in this list)
-S.WEAPONS = { "kinetic", "thunder", "chelios", "gazer", "slinger" }
+-- (the Asteroid Slinger before L.U.M.E.N., user 2026-12-15; the designator keeps the chosen weapon by
+-- its name -- by its place in the list below till then: S.WEAPONS_BEFORE, for a save of that time)
+S.WEAPONS = { "kinetic", "thunder", "chelios", "slinger", "gazer" }
+S.WEAPONS_BEFORE = { "kinetic", "thunder", "chelios", "gazer", "slinger" }
 
 S.MAX_QUEUE = 40          -- orders per force and planet
 S.QUEUE_INTERVAL = 15     -- ticks
@@ -1547,25 +1571,32 @@ S.WEAPON_INFO = {
   kinetic = {
     building = S.BOMBARDER,
     name = { "iosys-gui.weapon-kinetic" },
+    color = "255,160,60",
     kill_kinds = S.AMMO_ORDER,
   },
   thunder = {
     building = S.CORE,
     name = { "iosys-gui.weapon-thunder" },
+    hud_name = { "iosys-gui.hud-weapon-thunder" },
+    color = "100,180,255",
     kill_kinds = { "blue", "red" },
   },
   chelios = {
     building = S.CONDENSER,
     name = { "iosys-gui.weapon-chelios" },
+    color = "255,200,90",
     kill_kinds = { "chelios" },
   },
   gazer = {
     building = S.GAZER,
     name = { "iosys-gui.weapon-gazer" },
+    color = "120,220,255",
   },
   slinger = {
     building = S.GRAPPLER,
     name = { "iosys-gui.weapon-slinger" },
+    hud_name = { "iosys-gui.hud-weapon-slinger" },
+    color = "190,150,255",
     kill_kinds = S.SLINGER_ORDER,
   },
 }
@@ -1573,6 +1604,13 @@ S.WEAPON_INFO = {
 -- "[img=item/<building>]" for a weapon.
 function S.weapon_icon(weapon)
   return "[img=item/" .. S.WEAPON_INFO[weapon].building .. "]"
+end
+
+-- The weapon's name in the designator's window: its short name where it has one, in its own colour
+-- (the colour of its name in the locale: user, 2026-12-15).
+function S.weapon_hud_name(weapon)
+  local info = S.WEAPON_INFO[weapon]
+  return { "", "[color=" .. info.color .. "]", info.hud_name or info.name, "[/color]" }
 end
 
 -- The weapon's name, as a localised string.

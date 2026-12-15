@@ -15,21 +15,26 @@ local function free_layer(from)
   return from
 end
 
+-- (shown in Factoriopedia and with the game's special tiles, each named by its look; no pollution
+-- taken up -- the source's was kept by mistake: user, 2026-12-15)
 local made = {}
-for key, name in pairs(S.CRATER_FLOOR) do
+for at, key in ipairs(S.CRATER_FLOOR_ORDER) do
+  local name = S.CRATER_FLOOR[key]
   local src = TILES[S.CRATER_FLOOR_SOURCE[key]] or TILES["volcanic-jagged-ground"] or TILES["dirt-1"]
   if src then
     local t = table.deepcopy(src)
     t.name = name
-    t.localised_name = { "tile-name.iosys-crater-floor" }
-    t.localised_description = nil
+    t.localised_name = { "tile-name." .. name }
+    t.localised_description = { "tile-description.iosys-crater-floor" }
+    t.absorptions_per_second = nil
     t.autoplace = nil
     t.minable = nil
     t.placeable_by = nil
     t.factoriopedia_alternative = nil
-    t.hidden_in_factoriopedia = true
-    t.subgroup = nil
-    t.order = "z[iosys]-" .. key
+    t.hidden_in_factoriopedia = nil
+    t.hidden = nil
+    t.subgroup = "special-tiles"
+    t.order = "z[iosys]-" .. at
     t.fluid = nil
     t.can_be_part_of_blueprint = false
     t.collision_mask = { layers = { water_tile = true, resource = true, floor = true } }

@@ -672,7 +672,7 @@ end
 
 function GD.hud(st, ready, tail, player)
   local planet = U.surface_planet(player.surface)
-  local l1 = { "", S.weapon_icon("gazer"), " ", S.weapon_name("gazer") }
+  local l1 = { "", S.weapon_icon("gazer"), " ", S.weapon_hud_name("gazer") }
   local s, reason = nil, "no-gazer"
   if planet then s, reason = G.system(player.force, planet) end
   local l2

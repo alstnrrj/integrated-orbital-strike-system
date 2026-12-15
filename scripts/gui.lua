@@ -1900,6 +1900,14 @@ local function fill_grappler(frame, rec)
     if dock and dock.box then
       label(own, { "iosys-gui.grappler-info-force", dock.force or 0, SL.dock_need(dock), #dock.members })
     end
+    -- (the catalyst its dock is charged with, once researched; one of no dock: what is in its own box.
+    -- Here rather than in its settings panel: user, 2026-12-15)
+    if prototypes.technology[S.TECH_CATALYST] and e.force.technologies[S.TECH_CATALYST].researched then
+      local docked = dock and dock.box and not dock.test
+      label(own, { "iosys-gui.grappler-info-catalyst", "[item=" .. S.CATALYST .. "]",
+        tostring(docked and SL.catalyst_of(dock) or SL.catalyst_in(e)),
+        tostring(docked and SL.catalyst_cap(dock) or S.SLINGER.catalyst.box) })
+    end
     -- (wide enough for the next size, its grapplers' holding force not: user, 2026-12-09)
     if dock and dock.lack then
       label(own, { "", "[color=255,200,90]", { "iosys-gui.grappler-info-lack", { "iosys-gui.slinger-size-" .. dock.lack.size }, dock.lack.by }, "[/color]" })

@@ -11,6 +11,8 @@ data:extend({
   -- the camera opened and closed: the night vision's
   sound("iosys-camera-open", "__core__/sound/nightvision-on.ogg"),
   sound("iosys-camera-close", "__core__/sound/nightvision-off.ogg"),
+  -- a huge asteroid's first click, waiting for the second: the game's red confirm button (user, 2026-12-15)
+  sound("iosys-confirm-wait", "__core__/sound/gui-red-confirm.ogg"),
   -- ore cracking: stone mined by hand
   sound("iosys-crack-on", "__core__/sound/axe-mining-stone-1.ogg"),
   sound("iosys-crack-off", "__core__/sound/axe-mining-stone-3.ogg"),

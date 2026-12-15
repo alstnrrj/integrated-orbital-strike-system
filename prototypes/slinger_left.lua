@@ -5,10 +5,14 @@
 --     -- the ones the dock holds it with (prototypes/slinger_sprites.lua: the baked looks in the same
 --     order, so the script's look is its graphics variation; another mod's: its first picture) --
 --     mined for what its chunk is crushed into, a carbonic one taking pollution away;
---   and for a huge one, under its reservoir:
---   S.ASTEROID_LEFT .. "sunk-" .. name            the same without a picture, nothing in its way
---   S.ASTEROID_LEFT .. "under-" .. name .. "-" .. look   its picture under the liquid (a corpse's
---     underwater_patch, as the offshore pump's; one for each look: a corpse has no variations of it)
+--   and in the liquid of its crater (a lake ran into it):
+--   S.ASTEROID_LEFT .. "sunk-" .. name            the same rock standing out of the liquid, its pictures
+--     tinted (L.sunk_tint); no landfill or foundation can be laid where it stands (its collision mask:
+--     ground tiles), so it is mined from the shore. (Until 2026-12-15 it lay under the liquid -- a
+--     corpse's underwater_patch -- which deep water hides altogether: user.)
+-- Both are named after the asteroid ("... (fallen)", "... (sunken)") and stand with the game's rocks in
+-- the map editor; as wide as their picture (the baked looks' outline, prototypes/slinger_shapes.lua),
+-- their body 0.8 of it (user, 2026-12-15: the game asteroid's own box was smaller than the picture).
 local S = require("shared")
 local SHAPES = require("prototypes.slinger_shapes")
 local L = S.SLINGER.left
@@ -114,6 +118,19 @@ local function pictures_of(a)
   return out
 end
 
+-- How far its pictures reach from the middle, in tiles (the mean of the baked looks' outlines), or nil.
+local function reach_of(a)
+  local v = a.graphics_set and a.graphics_set.variations
+  local list = v and (v[1] and v or { v }) or {}
+  local sum, n = 0, 0
+  for _, var in ipairs(list) do
+    local tex = var.color_texture
+    local baked = tex and tex.filename and SHAPES[tex.filename]
+    for _, d in ipairs(baked and baked.edges or {}) do sum, n = sum + d, n + 1 end
+  end
+  return n > 0 and sum / n or nil
+end
+
 local function copy(t)
   local c = {}
   for k, v in pairs(t) do c[k] = v end
@@ -151,10 +168,15 @@ return function()
           amount_min = math.max(1, math.floor(g.amount * lo + 0.5)), amount_max = math.max(1, math.floor(g.amount * hi + 0.5)) }
       end
       local r = radius_of(a.collision_box)
+      -- (the picture's own reach; another mod's with no baked look: a little over its box)
+      local reach = reach_of(a) or r * 1.15
+      local own_name = a.localised_name or { "entity-name." .. name }
       local e = table.deepcopy(rock)
       e.name = S.ASTEROID_LEFT .. name
-      e.localised_name = a.localised_name or { "entity-name." .. name }
+      e.localised_name = { "iosys-gui.asteroid-left", own_name }
       e.localised_description = nil
+      e.subgroup = "grass"
+      e.order = "z[iosys]-a[left]-" .. name
       e.icon, e.icons, e.icon_size = a.icon, a.icons, a.icon_size
       e.autoplace = nil
       e.hidden_in_factoriopedia = true
@@ -163,8 +185,8 @@ return function()
       e.max_health = L.health[size]
       e.minable = { mining_time = L.mining_time[size], results = results,
         mining_particle = rock.minable and rock.minable.mining_particle or nil }
-      e.collision_box = { { -r * 0.7, -r * 0.7 }, { r * 0.7, r * 0.7 } }
-      e.selection_box = { { -r * 0.9, -r * 0.9 }, { r * 0.9, r * 0.9 } }
+      e.collision_box = { { -reach * 0.8, -reach * 0.8 }, { reach * 0.8, reach * 0.8 } }
+      e.selection_box = { { -reach, -reach }, { reach, reach } }
       e.map_generator_bounding_box = nil
       e.picture, e.animations, e.lower_pictures = nil, nil, nil
       e.pictures = {}
@@ -189,29 +211,19 @@ return function()
       if size == "huge" or size == "big" or size == "medium" then
         local sunk = table.deepcopy(e)
         sunk.name = S.ASTEROID_LEFT .. "sunk-" .. name
-        sunk.localised_name = e.localised_name
-        sunk.collision_mask = { layers = {} }
-        sunk.pictures = { { filename = "__core__/graphics/empty.png", size = 1 } }
-        list[#list + 1] = sunk
-        for i, p in ipairs(pics) do
-          local under = copy(p)
-          under.direction_count = 1
-          local t, own = L.under_tint, p.tint
-          under.tint = { t[1] * (own and (own.r or own[1]) or 1), t[2] * (own and (own.g or own[2]) or 1),
-            t[3] * (own and (own.b or own[3]) or 1), t[4] }
-          list[#list + 1] = {
-            type = "corpse", name = S.ASTEROID_LEFT .. "under-" .. name .. "-" .. i,
-            localised_name = e.localised_name,
-            icon = e.icon, icons = e.icons, icon_size = e.icon_size,
-            flags = { "placeable-neutral", "placeable-off-grid", "not-on-map" },
-            hidden = true, hidden_in_factoriopedia = true,
-            selectable_in_game = false,
-            time_before_removed = 60 * 60 * 60, expires = false,
-            remove_on_tile_placement = false, remove_on_entity_placement = false,
-            final_render_layer = "remnants",
-            underwater_patch = under,
-          }
+        sunk.localised_name = { "iosys-gui.asteroid-sunk", own_name }
+        sunk.order = "z[iosys]-b[sunk]-" .. name
+        -- (in the way of ground tiles laid there -- landfill, foundation -- and of what is built; not of
+        -- the liquid it stands in)
+        sunk.collision_mask = { layers = { ground_tile = true, object = true } }
+        local t = L.sunk_tint
+        for i, pic in ipairs(sunk.pictures) do
+          local p = pic.layers[2]
+          local own = p.tint
+          p.tint = { t[1] * (own and (own.r or own[1]) or 1), t[2] * (own and (own.g or own[2]) or 1),
+            t[3] * (own and (own.b or own[3]) or 1), own and (own.a or own[4]) or 1 }
         end
+        list[#list + 1] = sunk
       end
     end
   end

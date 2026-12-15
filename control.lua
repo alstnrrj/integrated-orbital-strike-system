@@ -385,8 +385,6 @@ if slinger_on then
     if si then SL.tiles_changed(game.surfaces[si], e.tiles, laid[e.name]) end -- (and its box, SL.box)
     -- (landfill laid on a dry crater's floor: scripts/reservoir.lua)
     if si and laid[e.name] and storage.craters and next(storage.craters) then RS.tiles_built(game.surfaces[si], e.tiles) end
-    -- (ground laid over an asteroid lying under a liquid: it stands in the ground from then on)
-    if si and e.tiles then SL.tiles_over_sunk(game.surfaces[si], e.tiles) end
   end
   for _, ev in ipairs({ defines.events.on_player_built_tile, defines.events.on_robot_built_tile,
     defines.events.on_space_platform_built_tile, defines.events.on_player_mined_tile,

@@ -4,6 +4,8 @@
 --   K.O.M.E.T.: a crosshair -- ticks on its ring, an edge round its core, a cross in the middle.
 --   Thunderstrike: a broken ring -- four arcs with a tick each, a dot in the middle.
 --   An accelerated rod: a dashed ring beyond its area, where only its electricity goes.
+--   The Asteroid Slinger (user, 2026-12-15): its ring in eight pieces, a plain circle round its core
+--   with four ticks across it on the diagonals, a small rock in it in the colour of its kind.
 -- Drawn once, never updated: the shots of an area, the automatic and the predicted strikes keep
 -- their plain circles (many at once).
 -- base: what every mark is drawn with (surface, players, time_to_live; on the ground or on the map).
@@ -73,6 +75,63 @@ function RT.bolt(list, base, c, radius, color, chart)
   list[#list + 1] = rendering.draw_circle(with(base, {
     color = color, radius = chart and math.max(0.4, radius * 0.06) or 0.2, filled = true, target = { x = c.x, y = c.y },
   }))
+  return list
+end
+
+-- The Asteroid Slinger: all of its mark (no ring or filled core from the caller). color: its lines'
+-- (RT.ROCK_LINE, or grey in a preview with nothing ready); rock: the rock's (RT.rock_color); size: the
+-- asteroid's (one fixed shape a size: tools/slinger_reticle_preview.py).
+RT.ROCK_LINE = { 0.96, 0.33, 0.08, 0.92 }
+RT.ROCK = {
+  medium = { 1.05, 0.8, 1.1, 0.88, 1.0, 0.76, 1.12, 0.9 },
+  big = { 1.0, 0.82, 1.08, 0.9, 1.12, 0.86, 1.02, 0.78, 1.1, 0.92, 1.05, 0.84 },
+  huge = { 1.06, 0.9, 1.14, 0.8, 1.0, 0.92, 1.12, 0.74, 1.04, 0.88, 1.16, 0.84, 0.98, 0.78, 1.1, 0.9 },
+}
+local ROCK_TURN = math.rad(10)
+local PIECE_FROM, PIECE = math.rad(7), math.rad(31)
+local DIAG = 0.7071
+-- The rock's colour: its kind's (the colour of the grappler's marks), the lines' for another mod's
+-- kind and for one not known yet (any kind, none held).
+function RT.rock_color(S, asteroid)
+  if asteroid then
+    for kind, c in pairs(S.SLINGER.catch.mark_kind) do
+      if asteroid:find(kind, 1, true) then return { c[1], c[2], c[3], 0.94 } end
+    end
+  end
+  return RT.ROCK_LINE
+end
+function RT.rock(list, base, c, radius, core, color, rock, size, chart)
+  local w = thick(radius, chart)
+  for k = 0, 7 do
+    list[#list + 1] = rendering.draw_arc(with(base, {
+      color = color, min_radius = radius - w / 2, max_radius = radius + w / 2,
+      start_angle = k * math.pi / 4 + PIECE_FROM, angle = PIECE, target = { x = c.x, y = c.y },
+    }))
+  end
+  list[#list + 1] = rendering.draw_circle(with(base, {
+    color = color, radius = core, width = chart and 2 or 3, filled = false, target = { x = c.x, y = c.y },
+  }))
+  for _, d in ipairs({ { 1, 1 }, { -1, 1 }, { -1, -1 }, { 1, -1 } }) do
+    ray(list, base, c, d[1] * DIAG, d[2] * DIAG, core * 0.8, core * 1.25, color, chart and 2 or 3)
+  end
+  -- the rock: a faint fill (a strip of triangles from its middle, none over another) and its outline
+  local shape = RT.ROCK[size] or RT.ROCK.big
+  local n, r = #shape, core * 0.6
+  local pts = {}
+  for i = 1, n do
+    local a = (i - 1) * 2 * math.pi / n + ROCK_TURN
+    pts[i] = { x = c.x + math.cos(a) * r * shape[i], y = c.y + math.sin(a) * r * shape[i] }
+  end
+  local mid = { x = c.x, y = c.y }
+  local strip = { pts[1], pts[2], mid }
+  for i = 3, n do strip[#strip + 1] = pts[i]; strip[#strip + 1] = mid end
+  strip[#strip + 1] = pts[1]
+  list[#list + 1] = rendering.draw_polygon(with(base, {
+    color = { rock[1] * 0.3, rock[2] * 0.3, rock[3] * 0.3, 0.5 }, vertices = strip,
+  }))
+  for i = 1, n do
+    list[#list + 1] = rendering.draw_line(with(base, { color = rock, width = chart and 1 or 2, from = pts[i], to = pts[i % n + 1] }))
+  end
   return list
 end
 

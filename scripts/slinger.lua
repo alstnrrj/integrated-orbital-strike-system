@@ -2714,8 +2714,8 @@ function SD.cycle_kind(st, player, dir)
   local planet = U.surface_planet(player.surface)
   if not planet then return end
   local size = shot_size(SD.shot(st))
-  -- (wheel up: back toward any)
-  st.slinger_kind = SL.kind_step(kinds_over(player.force, planet, size), chosen_kind(st, player.force, planet, size), -dir)
+  -- (any at the bottom, wheel up: on to the kinds -- user, 2026-12-15)
+  st.slinger_kind = SL.kind_step(kinds_over(player.force, planet, size), chosen_kind(st, player.force, planet, size), dir)
 end
 
 -- What the HUD shows: the asteroid that would fall now as an icon (none held: the size's own), and
@@ -2729,6 +2729,14 @@ function SD.chosen(st, player, shot)
   local name = nxt and nxt.held.asteroid or (k and name_of(size, k))
   local icon = name and ("[entity=" .. name .. "]") or SD.ICON[shot]
   return icon, SL.kind_text(k, name)
+end
+-- The asteroid that would fall now, by name (nil: none held and no kind chosen) -- its mark's colour.
+function SD.next_name(st, player, shot)
+  local planet = U.surface_planet(player.surface)
+  local size = shot_size(shot)
+  local k = chosen_kind(st, player.force, planet, size)
+  local nxt = planet and held_over(player.force, planet, size, k)[1]
+  return nxt and nxt.held.asteroid or (k and name_of(size, k)) or nil
 end
 -- A kind by name (nil: any).
 function SL.kind_text(k, name)
@@ -2884,6 +2892,11 @@ function SL.infuse(pick, force, by, surface, target, shot)
         tint = tinted(0), x_scale = k, y_scale = k, render_layer = "light-effect" })
     end
   end
+  -- its warning from now on, not only once it is let go (user, 2026-12-15): the marks and the numbers
+  -- of the strike to come, which takes them over (SL.let_fall)
+  rec.warn = { kind = "kinetic", weapon = "slinger", ammo = shot, variant = SL.variant_of(h.asteroid), asteroid = h.asteroid,
+    position = { x = target.x, y = target.y }, aimed = true, mode = "single", impact_tick = game.tick + flow + C.flight }
+  FX.kinetic_incoming(rec.warn, surface, force)
   local st = storage.slinger
   st.infusions = st.infusions or {}
   table.insert(st.infusions, rec)
@@ -2906,13 +2919,15 @@ function SL.infuse_tick(tick)
       table.remove(list, i)
       h.infusing = nil
       if alive then
-        SL.let_fall(rec.test or { si = rec.si, held = h, dock = dock }, force, rec.by, surface, rec.target, rec.shot, true)
+        SL.let_fall(rec.test or { si = rec.si, held = h, dock = dock }, force, rec.by, surface, rec.target, rec.shot, true, rec.warn)
       else
+        if rec.warn then FX.warning_clear(rec.warn) end
         local p = rec.by and game.get_player(rec.by)
         local msg = { "iosys-msg.slinger-infuse-lost", "[entity=" .. h.asteroid .. "]", { "entity-name." .. h.asteroid } }
         if p and p.connected then p.print(msg, { skip = defines.print_skip.never }) elseif force then force.print(msg) end
       end
     else
+      if rec.warn then FX.warning_tick(rec.warn, tick) end
       -- (the lights run from each grappler to it, again and again; the glow on it grows)
       local u = ((tick - rec.start) % CT.dot_ticks) / CT.dot_ticks
       for _, d in ipairs(rec.dots or {}) do
@@ -2927,7 +2942,8 @@ end
 
 -- One of held_over's let go to fall at target (by: the player who fired it or whose order it was, or
 -- nil). Returns what to tell them.
-function SL.let_fall(pick, force, by, surface, target, shot, catalyst)
+-- (warn: the warning drawn while the catalyst flowed in, kept as the strike's own)
+function SL.let_fall(pick, force, by, surface, target, shot, catalyst, warn)
   local a = S.AMMO[shot]
   local h = pick.held
   -- (a test grappler's stays: it holds it again at once)
@@ -2969,7 +2985,12 @@ function SL.let_fall(pick, force, by, surface, target, shot, catalyst)
     local cfg = C.reservoir[a.asteroid] or C.reservoir
     surface.request_to_generate_chunks(target, math.ceil((cfg.radius + cfg.rough) / 32) + 1)
   end
-  FX.kinetic_incoming(strike, surface, force)
+  if warn and warn.renders then
+    strike.renders, strike.counting = warn.renders, warn.counting
+    warn.renders = nil
+  else
+    FX.kinetic_incoming(strike, surface, force)
+  end
   D.add("strikes", strike)
   return { "iosys-msg.slinger-fired", "[entity=" .. h.asteroid .. "]", { "entity-name." .. h.asteroid },
     tostring(math.floor(C.flight / 60 + 0.5)) }
@@ -3036,13 +3057,11 @@ end
 -- The asteroid left in the ground where it lands (S.SLINGER.left, prototypes/slinger_left.lua)
 ------------------------------------------------------------------------------------------------
 -- storage.slinger.left = { [registration number of the asteroid left] = { mark = its impact mark (kept
---   while it is there), under = its picture under the liquid } }
--- storage.slinger.sunk = { [surface index] = { [registration number] = the same record of one under a
---   liquid: entity, si, x, y, r (its body), name, look } }   (SL.tiles_over_sunk)
+--   while it is there) } }
 -- Nothing runs while it lies there: the game tells when it is gone (mined, broken, drowned).
 
 -- The strike's asteroid left at pos, looking as it fell: on its impact mark, which stays as long as it
--- does; sunk: under its reservoir's liquid (a huge one), where only its picture under the liquid shows.
+-- does; sunk: in its crater's liquid, standing out of it with no mark.
 -- Not left where something is in its way (water under a small one, one left before and not broken).
 -- Returns it, or nil.
 -- (forced: on a dry crater's floor, which nothing may be built on)
@@ -3056,14 +3075,10 @@ function SL.leave(surface, pos, strike, sunk, forced)
   if not e then return nil end
   local look = strike.look or 1
   local rec = {}
-  if sunk then
-    local under = S.ASTEROID_LEFT .. "under-" .. name .. "-"
-    under = prototypes.entity[under .. look] and (under .. look) or (under .. 1)
-    if prototypes.entity[under] then rec.under = surface.create_entity({ name = under, position = pos }) end
-    rec.entity, rec.si, rec.x, rec.y, rec.name, rec.look = e, surface.index, pos.x, pos.y, name, look
-    rec.r = S.SLINGER.left.body[size_of(name)] or 1
-  else
-    pcall(function() e.graphics_variation = look end) -- (another mod's: its one picture)
+  pcall(function() e.graphics_variation = look end) -- (another mod's: its one picture)
+  -- (one in a liquid stands out of it with no mark; no ground tile can be laid where it stands -- its
+  -- collision mask, prototypes/slinger_left.lua -- so it is never turned into one on the ground)
+  if not sunk then
     -- (its mark, made by the impact just now: the nearest one of its size that is not kept already)
     local size = size_of(name)
     local best, best_d
@@ -3082,11 +3097,6 @@ function SL.leave(surface, pos, strike, sunk, forced)
   st.left = st.left or {}
   local registration = script.register_on_object_destroyed(e)
   st.left[registration] = rec
-  if sunk then
-    st.sunk = st.sunk or {}
-    st.sunk[rec.si] = st.sunk[rec.si] or {}
-    st.sunk[rec.si][registration] = rec
-  end
   return e
 end
 
@@ -3118,37 +3128,7 @@ function SL.leave_strike(strike)
   return SL.leave(surface, pos, strike, false, true)
 end
 
--- Tiles laid (or set by a script) on a surface: an asteroid lying under a liquid there whose body is
--- no longer all over deep liquid (landfill, foundation, an ice platform over it) stands in the ground
--- in its place, as hurt as it was -- under ground its picture would not show, and it could still be
--- mined. Nothing is looked at on a surface with none.
-function SL.tiles_over_sunk(surface, tiles)
-  local st = storage.slinger
-  local list = st and st.sunk and surface and surface.valid and st.sunk[surface.index]
-  if not (list and next(list)) then return end
-  for registration, rec in pairs(list) do
-    local e = rec.entity
-    if not (e and e.valid) then
-      list[registration] = nil
-    else
-      local reach, near = rec.r + 1, false
-      for _, t in pairs(tiles) do
-        local p = t.position
-        if p and math.abs(p.x + 0.5 - rec.x) <= reach and math.abs(p.y + 0.5 - rec.y) <= reach then near = true; break end
-      end
-      if near and U.ground_under(surface, rec, rec.r) ~= "deep" then
-        local pos, health = { x = rec.x, y = rec.y }, e.health
-        local strike = { asteroid = rec.name, look = rec.look }
-        SL.left_gone(registration) -- (its picture under the liquid with it)
-        e.destroy()
-        local up = SL.leave(surface, pos, strike, false, true)
-        if up and health then up.health = math.min(health, up.max_health) end
-      end
-    end
-  end
-end
-
--- An asteroid left is gone (on_object_destroyed): its picture under the liquid with it; its mark goes
+-- An asteroid left is gone (on_object_destroyed): its mark goes
 -- as any mark does from now on -- a new one in its place (the game counts a mark's time from when it
 -- was made: tools/probe_run.ps1 -Embedded), none where the ground is liquid now.
 function SL.left_gone(registration)
@@ -3156,8 +3136,7 @@ function SL.left_gone(registration)
   local rec = st and st.left and st.left[registration]
   if not rec then return end
   st.left[registration] = nil
-  if rec.si and st.sunk and st.sunk[rec.si] then st.sunk[rec.si][registration] = nil end
-  if rec.under and rec.under.valid then rec.under.destroy() end
+  if rec.under and rec.under.valid then rec.under.destroy() end -- (one left before 2026-12-15: its picture under the liquid)
   local mark = rec.mark
   if mark and mark.valid then
     local surface, pos, name = mark.surface, mark.position, mark.name

@@ -603,7 +603,7 @@ end
 function GD.hud(st, ready, tail, player)
   local shot = GD.shot(st)
   local planet = U.surface_planet(player.surface)
-  local l1 = { "", S.weapon_icon("gazer"), " ", S.weapon_name("gazer"), "  ", S.GAZER_MODE_ICON[shot], " ",
+  local l1 = { "", S.weapon_icon("gazer"), " ", S.weapon_hud_name("gazer"), "  ", S.GAZER_MODE_ICON[shot], " ",
     S.shot_text(shot, { "iosys-gui.gazer-mode-" .. shot }) }
   local s, reason = nil, "no-gazer"
   if planet then s, reason = G.system(player.force, planet) end

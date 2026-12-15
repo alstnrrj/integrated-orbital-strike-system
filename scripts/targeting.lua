@@ -45,8 +45,25 @@ end
 
 -- The chosen weapon; one that is not researched yet cannot be picked, so the first researched
 -- one is used instead (or the first weapon when none is).
+-- (st.weapon: its name; a number, from a save before 2026-12-15: its place in the list of then)
+local function chosen_weapon(st)
+  local w = st.weapon
+  if type(w) == "number" then
+    local n = 0
+    for _, name in ipairs(S.WEAPONS_BEFORE) do
+      if U.weapon_enabled(name) then
+        n = n + 1
+        if n == w then st.weapon = name; return name end
+      end
+    end
+    st.weapon = nil
+    return nil
+  end
+  for _, name in ipairs(S.WEAPONS) do if name == w then return w end end
+  return nil
+end
 local function weapon_of(st, force)
-  local w = S.WEAPONS[st.weapon] or S.WEAPONS[1]
+  local w = chosen_weapon(st) or S.WEAPONS[1]
   if force and not U.researched(force, tech_for(w)) then
     for _, other in pairs(S.WEAPONS) do
       if U.researched(force, tech_for(other)) then return other end
@@ -368,7 +385,8 @@ function TG.update_hud(player)
     cat.enabled = usable
     cat.toggled = on
     cat.tooltip = { "", { "iosys-gui.slinger-catalyst" }, "\n", { on and "iosys-gui.slinger-catalyst-on" or "iosys-gui.slinger-catalyst-off" },
-      "\n", { "iosys-gui.slinger-catalyst-tip" } }
+      "\n", { "iosys-gui.slinger-catalyst-tip", tostring(S.SLINGER.catalyst.need.medium), tostring(S.SLINGER.catalyst.need.big),
+        tostring(S.SLINGER.catalyst.need.huge) } }
   end
   row.iosys_hud_cam_toggle.caption = st.cam_closed and "▼" or "▲"
   -- the lines wrap where the buttons begin (a long line would push them out of the HUD)
@@ -520,13 +538,13 @@ function TG.cycle(player, what, dir)
     -- (from the one shown: the chosen one may not be researched, weapon_of shows another then)
     local n = #S.WEAPONS
     local shown = weapon_of(st, player.force)
-    local i = st.weapon
+    local i = 1
     for k, w in ipairs(S.WEAPONS) do if w == shown then i = k end end
     for _ = 1, n do
       i = cycle(i, n, dir)
       if U.researched(player.force, tech_for(S.WEAPONS[i])) then break end
     end
-    st.weapon = i
+    st.weapon = S.WEAPONS[i]
     -- (a beam stops when another weapon is chosen)
     if W.get(weapon_of(st, player.force)).kind ~= "beam" then BM.release(player) end
   elseif what == "density" and W.get(weapon_of(st, player.force)).kind == "beam" then
@@ -1090,6 +1108,12 @@ function TG.preview(event)
       if weapon == "thunder" then
         -- a broken ring (no filled centre: it deals the same all over its circle)
         RT.bolt(p.texts, base, a0c, radius, edge, chart)
+      elseif weapon == "slinger" then
+        -- its own mark, the rock in the colour of the asteroid that would fall (grey: none held)
+        local sdef = W.get(weapon)
+        local name = sdef.next_name and sdef.next_name(st, player, ammo)
+        RT.rock(p.texts, base, a0c, radius, core, can and RT.ROCK_LINE or edge, can and RT.rock_color(S, name) or edge,
+          S.AMMO[ammo].asteroid, chart)
       else
         p.texts[#p.texts + 1] = rendering.draw_circle({
           color = edge, radius = radius, width = chart and 3 or 4, filled = false, target = a0c,
@@ -1322,20 +1346,32 @@ function TG.slinger_confirm(player, st, surface, target)
   local not_built = surface.count_entities_filtered({ position = target, radius = r, force = player.force,
     type = { "entity-ghost", "tile-ghost", "character", "item-request-proxy", "deconstructible-tile-proxy" } })
   local renders = {}
+  -- (as its warning will be -- the same mark -- and round it what the crater takes; heard and told
+  -- in the chat too: user, 2026-12-15)
+  local shot = sdef and sdef.shot(st)
+  local a = shot and S.AMMO[shot]
+  local lost = math.max(0, all - not_built)
   for _, rm in ipairs({ "game", "chart" }) do
+    if a then
+      RT.rock(renders, RT.base(surface, { player }, rm == "chart", C.confirm_ticks), target, a.outer_radius, a.core_radius,
+        RT.ROCK_LINE, RT.rock_color(S, sdef.next_name and sdef.next_name(st, player, shot)), a.asteroid, rm == "chart")
+    end
     renders[#renders + 1] = rendering.draw_circle({
-      color = { 1, 0.3, 0.2, 0.9 }, radius = r, width = rm == "chart" and 3 or 6, filled = false,
+      color = RT.ROCK_LINE, radius = r, width = rm == "chart" and 2 or 3, filled = false,
       target = target, surface = surface, players = { player }, draw_on_ground = rm == "game" or nil,
-      render_mode = rm, time_to_live = C.confirm_ticks, blink_interval = 20,
+      render_mode = rm, time_to_live = C.confirm_ticks,
     })
     renders[#renders + 1] = rendering.draw_text({
-      text = { "iosys-msg.slinger-confirm", math.max(0, all - not_built) },
+      text = { "iosys-msg.slinger-confirm", lost },
       color = { 1, 0.45, 0.35 }, scale = 1.6, scale_with_zoom = true,
       target = { x = target.x, y = target.y - r - 1 }, surface = surface, players = { player },
       alignment = "center", vertical_alignment = "bottom", render_mode = rm, time_to_live = C.confirm_ticks,
     })
   end
   st.slinger_confirm = { surface = surface.index, x = target.x, y = target.y, tick = game.tick, renders = renders }
+  player.play_sound({ path = "iosys-confirm-wait" })
+  player.print({ "iosys-msg.slinger-confirm-wait", tostring(math.floor(C.confirm_ticks / 60 + 0.5)), lost },
+    { skip = defines.print_skip.never, sound = defines.print_sound.never })
   return nil
 end
 

@@ -2349,7 +2349,7 @@ function CD.hud(st, ready, tail, player)
   local planet = U.surface_planet(player.surface)
   local photons
   if planet then photons = BM.available(player.force, planet) end
-  local l1 = { "", S.weapon_icon("chelios"), " ", S.weapon_name("chelios") }
+  local l1 = { "", S.weapon_icon("chelios"), " ", S.weapon_hud_name("chelios") }
   local l2
   if photons then
     -- the cannons merged into one beam (those a hold would take now: of those no one else uses);

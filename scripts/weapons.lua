@@ -183,7 +183,7 @@ function KD.hud(st, ready, tail, player)
       KD.accel_text(force, U.surface_planet(player.surface), ammo),
       st.accel_keep and { "", " ", { "iosys-gui.hud-accel-keep" } } or "", tail }
   end
-  return { "", S.weapon_icon("kinetic"), " ", S.weapon_name("kinetic"), "  [item=" .. icon .. "] ", S.shot_text(ammo, { "iosys-gui.rod-short-" .. ammo }) },
+  return { "", S.weapon_icon("kinetic"), " ", S.weapon_hud_name("kinetic"), "  [item=" .. icon .. "] ", S.shot_text(ammo, { "iosys-gui.rod-short-" .. ammo }) },
     second,
     tip
 end
@@ -284,7 +284,7 @@ function TD.hud(st, ready, tail, player)
   if force then
     tip = strike_tip(TD, force, tip, U.researched(force, S.TECH_RED) and "iosys-gui.hud-tip-kind" or nil)
   end
-  return { "", S.weapon_icon("thunder"), " ", { "iosys-gui.hud-weapon-thunder" }, "  [img=iosys-bolt-" .. kind .. "] ", S.shot_text(kind, { "iosys-gui.shot-" .. kind }) },
+  return { "", S.weapon_icon("thunder"), " ", S.weapon_hud_name("thunder"), "  [img=iosys-bolt-" .. kind .. "] ", S.shot_text(kind, { "iosys-gui.shot-" .. kind }) },
     { "", { "iosys-gui.hud-thunder-2", S.count_text(ready) }, tail },
     tip
 end
@@ -398,7 +398,7 @@ function SD.hud(st, ready, tail, player)
   local shot = SD.shot(st)
   local icon, kind = SD.ICON[shot], { "iosys-gui.slinger-kind-any" }
   if SD.chosen and player then icon, kind = SD.chosen(st, player, shot) end
-  return { "", S.weapon_icon("slinger"), " ", S.weapon_name("slinger"), "  ", icon, " ", SD.size_name(shot), " · ", kind },
+  return { "", S.weapon_icon("slinger"), " ", S.weapon_hud_name("slinger"), "  ", icon, " ", SD.size_name(shot), " · ", kind },
     { "iosys-gui.hud-slinger-2", S.count_text(ready) },
     { "", SD.size_name(shot), " · ", kind, "\n", { "iosys-gui.hud-tip-point" }, "\n", { "iosys-gui.hud-tip-slinger-size" },
       "\n", { "iosys-gui.hud-tip-slinger-kind" }, "\n",

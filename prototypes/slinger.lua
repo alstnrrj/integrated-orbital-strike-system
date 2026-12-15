@@ -366,8 +366,10 @@ data:extend({
   -- own power when it is let go (the crater: docs/todo.md). Ten to a stack, as a grappler's hidden box holds.
   {
     type = "item", name = S.CATALYST, icons = CATALYST_ICON,
-    subgroup = "iosys-orbital-weapons", order = "e[grappler]-b[catalyst]",
+    -- (with the intermediate products, at the end of Aquilo's row; ten to a rocket: user, 2026-12-15)
+    subgroup = "aquilo-processes", order = "z[iosys]-a[catalyst]",
     stack_size = 10,
+    weight = 100 * 1000,
   },
   -- The box it is charged into: hidden, as large as the grappler, laid over it (as the condenser's
   -- feeder, prototypes/chelios.lua). One slot, filtered by the script; nothing takes from it.
@@ -386,6 +388,7 @@ data:extend({
   },
   {
     type = "recipe", name = S.CATALYST, categories = { "cryogenics" }, enabled = false,
+    subgroup = "aquilo-processes", order = "z[iosys]-a[catalyst]",
     energy_required = 10,
     ingredients = {
       { type = "item", name = "promethium-asteroid-chunk", amount = 5 },
@@ -427,8 +430,12 @@ data:extend({
     icon_size = 256,
     effects = {
       { type = "unlock-recipe", recipe = S.CATALYST },
-      { type = "nothing", icons = CATALYST_ICON, effect_description = { "modifier-description.iosys-catalyst-button" } },
-      { type = "nothing", icons = CATALYST_ICON, effect_description = { "modifier-description.iosys-catalyst-crater" } },
+      -- (the designator with the catalyst on its corner; a huge asteroid: user, 2026-12-15)
+      { type = "nothing", effect_description = { "modifier-description.iosys-catalyst-button" }, icons = {
+        { icon = "__integrated-orbital-strike-system__/graphics/icons/designator.png", icon_size = 64 },
+        { icon = CATALYST_ICON[1].icon, icon_size = 64, scale = 0.25, shift = { 8, 8 } } } },
+      { type = "nothing", effect_description = { "modifier-description.iosys-catalyst-crater" },
+        icon = "__space-age__/graphics/icons/huge-metallic-asteroid.png", icon_size = 64 },
     },
     prerequisites = { S.TECH_SLINGER, "promethium-science-pack" },
     unit = {

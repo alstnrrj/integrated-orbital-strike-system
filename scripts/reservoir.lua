@@ -1,12 +1,13 @@
 -- Asteroid Slinger: what an asteroid with the catalyst leaves (docs/asteroid-slinger.md).
--- (A medium one's, 2026-12-15: small and round -- not fitted to the cliffs' grid, no cliffs.)
 -- Where the liquid lies under the ground (lava, oil, ammonia; or a lake reaching into it): a reservoir --
 -- a ragged circle of the planet's own liquid (S.SLINGER.reservoir; a big one's: its big) fills from the
 -- outside in over a few seconds, starting a moment after the impact.
--- On solid ground (a planet of water: Nauvis, Gleba): a dry crater (2026-12-15) -- the same circle fitted
--- to the cliffs' 4-tile grid, dug from its middle out: a floor of ours (S.CRATER_FLOOR: walked on, not
--- built on, landfill only), a broken ring of cliffs round it, a shade laid on it, the asteroid left in
--- its middle. Remembered (storage.craters) only for its shade, which fades as its floor is covered,
+-- On solid ground (a planet of water: Nauvis, Gleba): a dry crater (2026-12-15) -- the same circle, dug
+-- from its middle out: a floor of ours (S.CRATER_FLOOR: walked on, not built on, landfill only; on
+-- Nauvis hotter toward its middle, S.CRATER_FLOOR_MIX), a shade laid on it, the asteroid left in its
+-- middle. (No cliffs round it and its edge cut tile by tile, whatever its size: user, 2026-12-15 -- a
+-- ring of cliffs on their 4-tile grid made its edge a staircase.)
+-- Remembered (storage.craters) only for its shade, which fades as its floor is covered,
 -- and to turn its floor back when the mod is to be removed.
 -- What stands where either comes is destroyed (it dies, so kill records and other mods know), and
 -- what is left over -- ghosts, remains, items on the ground, ore, cliffs, decoratives -- is cleared.
@@ -22,6 +23,7 @@
 -- storage.craters = { [id] = { surface_index, x, y, r, reach, total, left, ground, shade } }: the dry
 --   ones; left of total floor tiles within r still bare, ground: what most of it was dug out of.
 local S = require("shared")
+local U = require("scripts.util")
 
 local RS = {}
 local C = S.SLINGER.reservoir
@@ -50,27 +52,19 @@ end
 -- The tiles of a reservoir round tile (cx, cy) (its middle at cx + 0.5, cy + 0.5), outside first:
 -- xs, ys, bands (1 deep, 2 mid, 3 edge). Filed by how far in from the edge, a quarter tile a bin,
 -- rather than sorted, and a few rows at a time (RS.shape_rows), so no tick of the game does much.
--- snap = { cx, cy } (a dry crater): each tile as the 4 x 4 cell of the cliffs' grid it is in -- in or
--- out by the cell's middle, so its edge runs where the cliffs stand (RS.cells).
 local BIN = 4
-local SNAP = 3
--- (the cliffs' grid: its corners at tiles 4k + GRID -- where the game puts a cliff, seen in the game)
-local GRID = 2
-RS.GRID = GRID
-function RS.reach(cfg, snap) cfg = cfg or C; return math.ceil(cfg.radius + cfg.rough) + 1 + (snap and SNAP or 0) end
+function RS.reach(cfg) cfg = cfg or C; return math.ceil(cfg.radius + cfg.rough) + 1 end
 
 -- Rows dx = from .. to of the square round the middle, into bins.
-function RS.shape_rows(bins, from, to, phases, cfg, snap)
+function RS.shape_rows(bins, from, to, phases, cfg)
   cfg = cfg or C
-  local reach = RS.reach(cfg, snap)
+  local reach = RS.reach(cfg)
   local edge_w, mid_w, out = cfg.edge, cfg.edge + cfg.mid, cfg.radius + cfg.rough
   local sqrt, atan2, floor = math.sqrt, math.atan2, math.floor
   for dx = math.max(from, -reach), math.min(to, reach) do
     local ex = dx
-    if snap then ex = floor((snap[1] + dx - GRID) / 4) * 4 + GRID + 2 - (snap[1] + 0.5) end
     for dy = -reach, reach do
       local ey = dy
-      if snap then ey = floor((snap[2] + dy - GRID) / 4) * 4 + GRID + 2 - (snap[2] + 0.5) end
       local d = sqrt(ex * ex + ey * ey)
       if d <= out then
         local e = RS.edge_at(atan2(ey, ex), phases, cfg)
@@ -103,103 +97,10 @@ function RS.shape_list(bins, cx, cy, cfg)
 end
 
 -- All of it at once (the tests).
-function RS.shape(cx, cy, phases, cfg, snap)
+function RS.shape(cx, cy, phases, cfg)
   local bins = {}
-  RS.shape_rows(bins, -RS.reach(cfg, snap), RS.reach(cfg, snap), phases, cfg, snap)
+  RS.shape_rows(bins, -RS.reach(cfg), RS.reach(cfg), phases, cfg)
   return RS.shape_list(bins, cx, cy, cfg)
-end
-
-------------------------------------------------------------------------------------------------
--- The dry crater's ring of cliffs (pure, for the tests)
-------------------------------------------------------------------------------------------------
--- Cliffs stand on a 4-tile grid, each a piece of a path from one side to another ("west-to-east",
--- "north-to-west", ..., its ends "x-to-none" and "none-to-x"). The crater is the cells of that grid whose
--- middle is in the circle; the ring is their outline, walked with the crater on the right hand (so its
--- low side faces in -- inside_low; the other way round the high side would).
-local function key(i, j) return (i + 32768) * 65536 + (j + 32768) end
-local DIR = { east = { 1, 0 }, south = { 0, 1 }, west = { -1, 0 }, north = { 0, -1 } }
-local OPP = { east = "west", west = "east", north = "south", south = "north" }
-
--- The cells (i, j: tiles 4i + GRID .. 4i + GRID + 3, and so down) of a crater round tile (cx, cy): set, list.
-function RS.cells(cx, cy, phases, cfg)
-  cfg = cfg or C
-  local set, list = {}, {}
-  local reach = RS.reach(cfg, true)
-  local mx, my = cx + 0.5, cy + 0.5
-  for i = math.floor((cx - reach - GRID) / 4), math.floor((cx + reach - GRID) / 4) do
-    for j = math.floor((cy - reach - GRID) / 4), math.floor((cy + reach - GRID) / 4) do
-      local ex, ey = 4 * i + GRID + 2 - mx, 4 * j + GRID + 2 - my
-      local d = math.sqrt(ex * ex + ey * ey)
-      if d <= cfg.radius + cfg.rough and d <= RS.edge_at(math.atan2(ey, ex), phases, cfg) then
-        set[key(i, j)] = true
-        list[#list + 1] = { i, j }
-      end
-    end
-  end
-  return set, list
-end
-
--- Their outline: loops of nodes { i, j (the grid corner at tile 4i + GRID, 4j + GRID), into, out (the ways the path
--- comes and goes: "east", ...) }, each loop in the order walked.
-function RS.ring(list, set, inside_low)
-  local nodes, order = {}, {}
-  local function node(i, j)
-    local k = key(i, j)
-    local n = nodes[k]
-    if not n then n = { i = i, j = j }; nodes[k] = n; order[#order + 1] = n end
-    return n
-  end
-  local function edge(i1, j1, i2, j2, dir)
-    if not inside_low then i1, j1, i2, j2, dir = i2, j2, i1, j1, OPP[dir] end
-    node(i1, j1).out = dir
-    node(i2, j2).into = dir
-  end
-  for _, c in ipairs(list) do
-    local i, j = c[1], c[2]
-    if not set[key(i, j - 1)] then edge(i, j, i + 1, j, "east") end
-    if not set[key(i + 1, j)] then edge(i + 1, j, i + 1, j + 1, "south") end
-    if not set[key(i, j + 1)] then edge(i + 1, j + 1, i, j + 1, "west") end
-    if not set[key(i - 1, j)] then edge(i, j + 1, i, j, "north") end
-  end
-  -- (where the set holds cells beyond the list -- an older crater's, RS.raise_cliffs -- the outline
-  -- is not closed: those pieces first, each from its open end -- loop.open)
-  local loops = {}
-  local function walk(start, open)
-    local loop, n = { open = open or nil }, start
-    while n and not n.seen and n.out do
-      n.seen = true
-      loop[#loop + 1] = n
-      local d = DIR[n.out]
-      n = nodes[key(n.i + d[1], n.j + d[2])]
-    end
-    if loop[1] then loops[#loops + 1] = loop end
-  end
-  for _, start in ipairs(order) do
-    if not start.seen and start.out and not start.into then walk(start, true) end
-  end
-  for _, start in ipairs(order) do
-    if not start.seen and start.out and start.into then walk(start, false) end
-  end
-  return loops
-end
-
--- Which of a loop's n pieces stand: gaps of CR.gap pieces every CR.gap_every or so (about a third of
--- it open, as the game's own cliffs; no gap narrower than two pieces). rnd(a, b): a whole number.
-function RS.gaps(n, rnd)
-  local present = {}
-  for k = 1, n do present[k] = true end
-  local g = math.floor(n / CR.gap_every + 0.5)
-  if g < 1 or n < 8 then return present end
-  for k = 0, g - 1 do
-    local start = math.floor(k * n / g) + rnd(0, 2)
-    for m = 0, rnd(CR.gap[1], CR.gap[2]) - 1 do present[(start + m) % n + 1] = false end
-  end
-  return present
-end
-
--- A piece's name: how it comes and goes, "none" where its neighbour does not stand.
-function RS.piece(node, before, after)
-  return (before and OPP[node.into] or "none") .. "-to-" .. (after and node.out or "none")
 end
 
 ------------------------------------------------------------------------------------------------
@@ -255,6 +156,33 @@ end
 local function floor_of(planet)
   local n = S.CRATER_FLOOR[planet] or S.CRATER_FLOOR.default
   return prototypes.tile[n] and n or nil
+end
+
+-- The hotter floors of a crater there (S.CRATER_FLOOR_MIX), or nil.
+function RS.mix_of(surface)
+  local m = S.CRATER_FLOOR_MIX[surface.planet and surface.planet.name or ""]
+  return m and prototypes.tile[m.hot] and prototypes.tile[m.warm] and m or nil
+end
+-- The floor of a tile d of the way from the middle (0) to the edge (1), r: a number drawn in 0 .. 1.
+-- (tools/dry_pit_tile_preview.py mix, the way chosen: hot to mix.hot_to, warm to mix.warm_to)
+function RS.mixed(mix, floor, d, r)
+  local hot = math.max(0, math.min(1, (mix.hot_to - d) / mix.hot_fade))
+  local warm = math.max(0, math.min(1, (mix.warm_to - d) / mix.warm_fade)) - hot
+  return r < hot and mix.hot or r < hot + warm and mix.warm or floor
+end
+
+-- Whether a tile is liquid as deep as the band to be laid on it, or deeper (1 deep, 2 mid, 3 edge).
+-- rank: the reservoir's own tiles; another liquid by what it is to what stands on it.
+function RS.as_deep(tile, band, rank)
+  if not (tile and tile.valid) then return false end
+  local name = tile.name
+  local r = rank and rank[name]
+  if not r then
+    local kind = U.tile_kind(tile)
+    if kind == "land" or S.is_crater_floor(name) then return false end
+    r = kind == "shallow" and 3 or (name:find("deep", 1, true) and 1 or 2)
+  end
+  return r <= band
 end
 
 -- Near where players start (a force with players, not the enemy's nor the neutral one; asked of the
@@ -317,10 +245,9 @@ function RS.start(strike)
     surface_index = strike.surface_index,
     x = x, y = y, size = size, dry = dry and true or nil,
     pit = l.dry and true or nil, -- (dug in solid ground: what fills it runs in, the asteroid lies on its floor)
-    snap = dry and not cfg.round or false, -- (fitted to the cliffs' grid: one that gets cliffs)
     phases = { math.random() * tau, math.random() * tau, math.random() * tau },
     start_tick = game.tick + cfg.delay,
-    bins = {}, row = -RS.reach(cfg, dry and not cfg.round), -- (its shape, worked out a few rows a tick while it waits)
+    bins = {}, row = -RS.reach(cfg), -- (its shape, worked out a few rows a tick while it waits)
     strike = {
       force_index = strike.force_index, ammo = strike.ammo, from_surface = strike.from_surface,
       player_index = strike.player_index, weapon = strike.weapon, asteroid = strike.asteroid, look = strike.look,
@@ -396,6 +323,11 @@ local function begin(job, surface)
   job.xs, job.ys, job.bands, job.names = xs, ys, bands, tiles
   job.per, job.steps, job.step, job.kills = per, math.ceil(n / per), 0, 0
   job.nameset = { [tiles[1]] = true, [tiles[2]] = true, [tiles[3]] = true }
+  if job.dry then
+    for _, n in ipairs(floors()) do job.nameset[n] = true end
+  else
+    job.rank = { [tiles[3]] = 3, [tiles[2]] = 2, [tiles[1]] = 1 }
+  end
   return true
 end
 
@@ -403,7 +335,7 @@ end
 local function file(job, surface)
   local kxs, kys, n, per = job.xs, job.ys, #job.xs, job.per
   -- the step each tile floods at, by its place in a grid round the middle
-  local reach = RS.reach(RS.cfg(job.size), job.snap)
+  local reach = RS.reach(RS.cfg(job.size))
   local side = 2 * reach + 1
   local at = {}
   for i = 1, n do at[(kxs[i] - job.x + reach) * side + (kys[i] - job.y + reach)] = math.floor((i - 1) / per) + 1 end
@@ -485,8 +417,21 @@ local function advance(job, surface, force)
   job.buckets[job.step] = nil
   local tiles = {}
   local first = (job.step - 1) * job.per + 1
+  local mix = job.dry and RS.mix_of(surface)
+  local cfg = mix and RS.cfg(job.size)
   for i = first, math.min(job.step * job.per, #job.xs) do
-    tiles[#tiles + 1] = { name = job.names[job.bands[i]], position = { job.xs[i], job.ys[i] } }
+    local x, y, band = job.xs[i], job.ys[i], job.bands[i]
+    if mix then
+      -- (Nauvis: hotter toward its middle, the bands mixed at random where they meet)
+      local dx, dy = x - job.x, y - job.y
+      local name = RS.mixed(mix, job.names[band], math.sqrt(dx * dx + dy * dy) / RS.edge_at(math.atan2(dy, dx), job.phases, cfg),
+        math.random())
+      tiles[#tiles + 1] = { name = name, position = { x, y } }
+    elseif job.dry or not RS.as_deep(surface.get_tile(x, y), band, job.rank) then
+      -- (a reservoir: a tile of liquid as deep already, or deeper, stays as it is -- the lake it was
+      -- dropped in is made no shallower, only deeper; user, 2026-12-15)
+      tiles[#tiles + 1] = { name = job.names[band], position = { x, y } }
+    end
   end
   -- (a dry one: the ground each tile was, kept under its floor -- the tile hidden under it -- for the
   -- landfill laid on it to be taken up again, RS.tiles_built; what was a floor already keeps its own)
@@ -522,60 +467,8 @@ local function advance(job, surface, force)
 end
 
 ------------------------------------------------------------------------------------------------
--- The dry crater: its cliffs, its shade, what is remembered of it
+-- The dry crater: its shade, what is remembered of it
 ------------------------------------------------------------------------------------------------
-local function cliff_name(surface)
-  local m = surface.map_gen_settings
-  local name = m and m.cliff_settings and m.cliff_settings.name or "cliff"
-  local p = prototypes.entity[name]
-  if not (p and p.type == "cliff") then name = "cliff"; p = prototypes.entity[name] end
-  return p and p.type == "cliff" and name or nil
-end
-
--- Its ring (RS.ring), broken by gaps (RS.gaps) and where something built stands. Returns how many pieces.
-function RS.raise_cliffs(surface, job)
-  local name = cliff_name(surface)
-  if not name then return 0 end
-  local set, list = RS.cells(job.x, job.y, job.phases, RS.cfg(job.size))
-  -- (an older crater it runs into: no cliffs between the two, only round both)
-  for _, c in ipairs(list) do
-    for _, d in pairs(DIR) do
-      local i, j = c[1] + d[1], c[2] + d[2]
-      if not set[key(i, j)] then
-        local t = surface.get_tile(4 * i + GRID + 2, 4 * j + GRID + 2)
-        if t.valid and S.is_crater_floor(t.name) then set[key(i, j)] = true end
-      end
-    end
-  end
-  local made = 0
-  for _, loop in ipairs(RS.ring(list, set, CR.inside_low)) do
-    local n = #loop
-    local present = RS.gaps(n, math.random)
-    for k = 1, n do
-      if present[k] then
-        for _, e in pairs(surface.find_entities_filtered({ position = { 4 * loop[k].i + GRID, 4 * loop[k].j + GRID }, radius = 2.5 })) do
-          if e.valid and e.prototype.is_building then present[k] = false; break end
-        end
-      end
-    end
-    local function stands(k)
-      if loop.open and (k < 1 or k > n) then return false end
-      return present[(k - 1) % n + 1]
-    end
-    for k = 1, n do
-      local before, after = stands(k - 1), stands(k + 1)
-      -- (a piece by itself has no way to stand)
-      if present[k] and (before or after) then
-        local node = loop[k]
-        local ok, e = pcall(surface.create_entity, { name = name, position = { 4 * node.i + GRID, 4 * node.j + GRID + 0.5 },
-          cliff_orientation = RS.piece(node, before, after) })
-        if ok and e then made = made + 1 end
-      end
-    end
-  end
-  return made
-end
-
 -- A crater's shade as much as is left of its floor; none left (counted again: another crater or a
 -- reservoir may have taken some): forgotten.
 local function shade(surface, id, c)
@@ -617,7 +510,7 @@ local function remember(job, surface)
   local k = cfg.radius * sh.fit * 32 / sh.radius
   storage.next_crater = storage.next_crater + 1
   storage.craters[storage.next_crater] = {
-    surface_index = surface.index, x = x, y = y, r = cfg.radius, reach = RS.reach(cfg, true),
+    surface_index = surface.index, x = x, y = y, r = cfg.radius, reach = RS.reach(cfg),
     total = total, left = total, ground = ground,
     shade = rendering.draw_sprite({ sprite = S.CRATER_SHADE, surface = surface, target = { x, y },
       x_scale = k, y_scale = k, render_layer = sh.layer }),
@@ -627,7 +520,7 @@ end
 -- The last step done: everything left in the liquid cleared (the impact's flames on it too), and the
 -- kills recorded.
 local function finish(job, surface)
-  local span = RS.reach(RS.cfg(job.size), job.snap)
+  local span = RS.reach(RS.cfg(job.size))
   local reach = span + 1
   local area = { { job.x - reach, job.y - reach }, { job.x + reach + 1, job.y + reach + 1 } }
   clear_in(surface, job, area)
@@ -639,7 +532,6 @@ local function finish(job, surface)
   if job.kills > 0 and RS.on_kills then RS.on_kills(job.strike, surface, job.kills, 0) end
   recount(surface, job.x + 0.5, job.y + 0.5, span)
   if job.dry then
-    if job.snap then RS.raise_cliffs(surface, job) end
     remember(job, surface)
     -- (the asteroid itself in its middle, on the floor: no mark under it -- the impact's went with the ground)
     if RS.on_left then RS.on_left(surface, { x = job.x + 0.5, y = job.y + 0.5 }, job.strike, false, true) end
@@ -660,12 +552,11 @@ function RS.tick(tick)
     local force = game.forces[job.strike.force_index]
     job.size = job.size or "huge" -- (one begun before a big one had its own)
     local cfg = RS.cfg(job.size)
-    if job.snap == nil then job.snap = job.dry or false end -- (one begun before a round one was)
     if not (surface and force) then
       list[id] = nil
-    elseif job.bins and job.row <= RS.reach(cfg, job.snap) then
+    elseif job.bins and job.row <= RS.reach(cfg) then
       -- waiting: its shape, a few rows a tick
-      RS.shape_rows(job.bins, job.row, job.row + ROWS - 1, job.phases, cfg, job.snap and { job.x, job.y } or nil)
+      RS.shape_rows(job.bins, job.row, job.row + ROWS - 1, job.phases, cfg)
       job.row = job.row + ROWS
     elseif not job.xs then
       if begin(job, surface) == false then
