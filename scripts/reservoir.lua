@@ -304,7 +304,9 @@ function RS.start(strike)
   local guarded = l and sized and not storage.uninstall and RS.guarded(surface, x + 0.5, y + 0.5, cfg)
   if guarded then tell(strike, { "iosys-msg.crater-spawn" }) end
   if not l or guarded or storage.uninstall or not sized then
-    if RS.on_left then RS.on_left(surface, strike.position, strike, false) end
+    -- (no crater: left as any asteroid is, by the ground it landed on)
+    if RS.on_strike_left then RS.on_strike_left(strike)
+    elseif RS.on_left then RS.on_left(surface, strike.position, strike, false) end
     return
   end
   RS.init()
@@ -314,6 +316,7 @@ function RS.start(strike)
   storage.reservoirs[storage.next_reservoir] = {
     surface_index = strike.surface_index,
     x = x, y = y, size = size, dry = dry and true or nil,
+    pit = l.dry and true or nil, -- (dug in solid ground: what fills it runs in, the asteroid lies on its floor)
     snap = dry and not cfg.round or false, -- (fitted to the cliffs' grid: one that gets cliffs)
     phases = { math.random() * tau, math.random() * tau, math.random() * tau },
     start_tick = game.tick + cfg.delay,
@@ -642,8 +645,10 @@ local function finish(job, surface)
     if RS.on_left then RS.on_left(surface, { x = job.x + 0.5, y = job.y + 0.5 }, job.strike, false, true) end
     return
   end
-  -- (the asteroid itself in its middle, under the liquid: scripts/slinger.lua SL.leave)
-  if RS.on_left then RS.on_left(surface, { x = job.x + 0.5, y = job.y + 0.5 }, job.strike, true) end
+  -- (the asteroid itself in its middle, under the liquid, where a lake ran into a crater dug in solid
+  -- ground: scripts/slinger.lua SL.leave. Where the liquid lies under the ground it broke through and
+  -- sank out of reach -- none left; user, 2026-12-15)
+  if job.pit and RS.on_left then RS.on_left(surface, { x = job.x + 0.5, y = job.y + 0.5 }, job.strike, true) end
 end
 
 -- Every tick while a reservoir is filling or a crater is dug.

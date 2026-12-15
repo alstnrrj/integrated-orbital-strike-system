@@ -475,8 +475,9 @@ end
 -- Liquid under a position (water, lava, oil or ammonia ocean).
 local LIQUID_NAMES = { "lava", "oil%-ocean", "ammonia%-ocean" }
 -- What a tile is, by its name: "land", "shallow" (a liquid that is walked in: the game's shallow
--- waters and wetlands) or "deep". Worked out once a name and kept while the game runs (not saved:
--- it is the prototype's, the same for everyone and for as long as the mods are).
+-- waters and wetlands) or "deep" -- and Fulgora's oil ocean, walked in but deep (user, 2026-12-15:
+-- nothing stands in it but foundation and rail supports). Worked out once a name and kept while the
+-- game runs (not saved: it is the prototype's, the same for everyone and for as long as the mods are).
 local TILE_KIND = {}
 function U.tile_kind(tile)
   local name = tile.name
@@ -489,7 +490,7 @@ function U.tile_kind(tile)
       if name:find(n) then liquid = true; break end
     end
   end
-  kind = not liquid and "land" or (layers["player"] and "deep" or "shallow")
+  kind = not liquid and "land" or ((layers["player"] or name:find("oil%-ocean")) and "deep" or "shallow")
   TILE_KIND[name] = kind
   return kind
 end

@@ -103,6 +103,7 @@ RS.on_kills = K.record_kills
 -- (the asteroid left in the ground: S.SLINGER.left; and gone again, with what was kept for it)
 K.on_left = function(strike) SL.leave_strike(strike) end
 RS.on_left = SL.leave
+RS.on_strike_left = SL.leave_strike
 script.on_event(defines.events.on_object_destroyed, function(e) SL.left_gone(e.registration_number) end)
 -- (a grappler's settings in copies and blueprints, scripts/paste.lua; a test grappler's: its asteroid)
 PA.grappler_get = function(entity)

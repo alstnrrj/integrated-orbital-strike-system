@@ -3100,8 +3100,9 @@ end
 
 -- The asteroid of a strike left where it landed, by the ground under its body (strike.ground, read as
 -- it landed: scripts/kinetic.lua; user, 2026-12-15): on land as it stands in the ground; all of it over
--- deep liquid, under it; over liquid with shallows in it, standing in the ground with no mark (none
--- was made). Wherever it lands one is left, but where another lies already.
+-- deep liquid, none -- it sinks out of reach; over liquid with shallows in it, standing in the ground
+-- with no mark (none was made). None where another lies already.
+-- (Under a liquid one lies only in a crater dug in solid ground that a lake ran into: scripts/reservoir.lua.)
 function SL.leave_strike(strike)
   local surface = game.surfaces[strike.surface_index]
   if not (surface and surface.valid) then return nil end
@@ -3113,8 +3114,8 @@ function SL.leave_strike(strike)
     if e or not U.is_liquid(surface, pos) or left_near(surface, pos, r) then return e end
     return SL.leave(surface, pos, strike, false, true)
   end
-  if left_near(surface, pos, r) then return nil end
-  return SL.leave(surface, pos, strike, ground == "deep", ground ~= "deep")
+  if ground == "deep" or left_near(surface, pos, r) then return nil end
+  return SL.leave(surface, pos, strike, false, true)
 end
 
 -- Tiles laid (or set by a script) on a surface: an asteroid lying under a liquid there whose body is

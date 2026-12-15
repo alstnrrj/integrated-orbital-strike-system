@@ -431,7 +431,13 @@ end
 
 -- (the Maraxsis mod's planets, "maraxsis" and "maraxsis-trench", lie under the sea: water everywhere)
 local function under_sea(surface) return surface.name:sub(1, 8) == "maraxsis" end
-local function is_water(surface, pos) return under_sea(surface) or U.is_liquid(surface, pos) end
+-- (a dry crater's floor is ground to what lands on it, though nothing is built on it: user, 2026-12-15)
+local function is_water(surface, pos)
+  if under_sea(surface) then return true end
+  local tile = surface.get_tile(pos.x, pos.y)
+  if tile.valid == false then return false end -- (ground never made: no tile there)
+  return not S.is_crater_floor(tile.name) and U.tile_kind(tile) ~= "land"
+end
 
 -- Whether a tile is a foundation (landfill, foundation, ice platform, Gleba's artificial soils, other
 -- mods' too): what is under it is water, lava or an ocean, so it is never broken. Asked once a name.
@@ -448,13 +454,14 @@ end
 
 -- Placed floor (concrete, stone path, ...) is broken back to the ground under it: all of it in the
 -- core, and outside it less and less (down to a quarter at the edge of the shockwave). Foundations
--- stay (concrete on one goes back to it).
+-- stay (concrete on one goes back to it), and so does a dry crater's floor (the ground it was dug in
+-- is kept under it as under a placed floor).
 local function break_floor(surface, pos, core, outer)
   local tiles = surface.find_tiles_filtered({ position = pos, radius = outer, has_hidden_tile = true })
   local list = {}
   for _, t in pairs(tiles) do
     local under = t.hidden_tile
-    if under and not is_foundation(t.name) then
+    if under and not is_foundation(t.name) and not S.is_crater_floor(t.name) then
       local p = t.position
       local d = U.distance({ x = p.x + 0.5, y = p.y + 0.5 }, pos)
       local chance = d <= core and 1 or (1 - 0.75 * math.min(1, (d - core) / (outer - core)))
