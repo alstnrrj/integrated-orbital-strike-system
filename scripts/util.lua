@@ -474,15 +474,62 @@ end
 
 -- Liquid under a position (water, lava, oil or ammonia ocean).
 local LIQUID_NAMES = { "lava", "oil%-ocean", "ammonia%-ocean" }
+-- What a tile is, by its name: "land", "shallow" (a liquid that is walked in: the game's shallow
+-- waters and wetlands) or "deep". Worked out once a name and kept while the game runs (not saved:
+-- it is the prototype's, the same for everyone and for as long as the mods are).
+local TILE_KIND = {}
+function U.tile_kind(tile)
+  local name = tile.name
+  local kind = TILE_KIND[name]
+  if kind then return kind end
+  local layers = tile.prototype.collision_mask.layers
+  local liquid = layers["water_tile"] or layers["lava_tile"]
+  if not liquid then
+    for _, n in pairs(LIQUID_NAMES) do
+      if name:find(n) then liquid = true; break end
+    end
+  end
+  kind = not liquid and "land" or (layers["player"] and "deep" or "shallow")
+  TILE_KIND[name] = kind
+  return kind
+end
+
 function U.is_liquid(surface, pos)
   local tile = surface.get_tile(pos.x, pos.y)
   if tile.valid == false then return false end -- (ground never made: no tile there)
-  local layers = tile.prototype.collision_mask.layers
-  if layers["water_tile"] or layers["lava_tile"] then return true end
-  for _, n in pairs(LIQUID_NAMES) do
-    if tile.name:find(n) then return true end
+  return U.tile_kind(tile) ~= "land"
+end
+
+-- What a body radius tiles wide lands on at pos, by every tile whose middle it covers (user,
+-- 2026-12-15: an asteroid's, not the one tile under its middle): "land" with any land under it (a dry
+-- crater's floor is land here), else "shallow" with any shallow liquid, else "deep". Read as it lands
+-- (the ground may change while it falls; 64 tiles at most).
+function U.ground_under(surface, pos, radius)
+  local cx, cy, r2 = pos.x, pos.y, radius * radius
+  local mx, my = math.floor(cx), math.floor(cy)
+  local made, shallow = {}, false
+  for x = math.floor(cx - radius), math.floor(cx + radius) do
+    for y = math.floor(cy - radius), math.floor(cy + radius) do
+      local dx, dy = x + 0.5 - cx, y + 0.5 - cy
+      if dx * dx + dy * dy <= r2 or (x == mx and y == my) then
+        -- (ground never made: no tile to read there)
+        local key = math.floor(x / 32) * 65536 + math.floor(y / 32)
+        local ok = made[key]
+        if ok == nil then
+          ok = surface.is_chunk_generated({ x = math.floor(x / 32), y = math.floor(y / 32) })
+          made[key] = ok
+        end
+        local tile = ok and surface.get_tile(x, y)
+        if tile and tile.valid ~= false then
+          if S.is_crater_floor(tile.name) then return "land" end
+          local kind = U.tile_kind(tile)
+          if kind == "land" then return "land" end
+          if kind == "shallow" then shallow = true end
+        end
+      end
+    end
   end
-  return false
+  return shallow and "shallow" or "deep"
 end
 
 -- Which liquid a tile is, for the colour of a splash: lava, oil, ammonia or water (all others).

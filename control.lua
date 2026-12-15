@@ -101,10 +101,7 @@ K.on_landed = AC.rod_impact
 K.on_reservoir = RS.start
 RS.on_kills = K.record_kills
 -- (the asteroid left in the ground: S.SLINGER.left; and gone again, with what was kept for it)
-K.on_left = function(strike)
-  local surface = game.surfaces[strike.surface_index]
-  if surface then SL.leave(surface, strike.position, strike, false) end
-end
+K.on_left = function(strike) SL.leave_strike(strike) end
 RS.on_left = SL.leave
 script.on_event(defines.events.on_object_destroyed, function(e) SL.left_gone(e.registration_number) end)
 -- (a grappler's settings in copies and blueprints, scripts/paste.lua; a test grappler's: its asteroid)
@@ -387,6 +384,8 @@ if slinger_on then
     if si then SL.tiles_changed(game.surfaces[si], e.tiles, laid[e.name]) end -- (and its box, SL.box)
     -- (landfill laid on a dry crater's floor: scripts/reservoir.lua)
     if si and laid[e.name] and storage.craters and next(storage.craters) then RS.tiles_built(game.surfaces[si], e.tiles) end
+    -- (ground laid over an asteroid lying under a liquid: it stands in the ground from then on)
+    if si and e.tiles then SL.tiles_over_sunk(game.surfaces[si], e.tiles) end
   end
   for _, ev in ipairs({ defines.events.on_player_built_tile, defines.events.on_robot_built_tile,
     defines.events.on_space_platform_built_tile, defines.events.on_player_mined_tile,

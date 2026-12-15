@@ -591,7 +591,16 @@ function K.impact(strike)
   local accel = a.accel
   local pos = strike.position
   local now = game.tick
-  local water = is_water(surface, pos)
+  local water
+  if a.asteroid then
+    -- (an asteroid: by all the ground its body covers, kept for what is left of it -- scripts/slinger.lua
+    -- SL.leave_strike; user, 2026-12-15)
+    local ground = under_sea(surface) and "deep" or U.ground_under(surface, pos, S.SLINGER.left.body[a.asteroid] or 1)
+    strike.ground = ground
+    water = ground ~= "land"
+  else
+    water = is_water(surface, pos)
+  end
   if not water then
     -- on land: the blast, dust and crater
     -- the inside of a large area strike, or a crowded spot: the lighter version

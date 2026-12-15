@@ -747,6 +747,8 @@ S.SLINGER = {
     absorb = 0.6,
     stone = 10,                 -- (an asteroid with no chunk: this much stone for each)
     under_tint = { 0.45, 0.6, 0.65, 0.75 },
+    -- (its body: the tiles within this of where it lands say what it landed on -- U.ground_under)
+    body = { medium = 1, big = 2, huge = 4.5 },
   },
   -- The grappler's look (5단계 1, tools/grappler_export.py): the collector's pictures in body grey, its
   -- plates (graphics/entity/grappler) in plate blue, the tungsten cover over them. Its status lamp

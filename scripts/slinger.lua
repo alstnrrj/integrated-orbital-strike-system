@@ -3037,6 +3037,8 @@ end
 ------------------------------------------------------------------------------------------------
 -- storage.slinger.left = { [registration number of the asteroid left] = { mark = its impact mark (kept
 --   while it is there), under = its picture under the liquid } }
+-- storage.slinger.sunk = { [surface index] = { [registration number] = the same record of one under a
+--   liquid: entity, si, x, y, r (its body), name, look } }   (SL.tiles_over_sunk)
 -- Nothing runs while it lies there: the game tells when it is gone (mined, broken, drowned).
 
 -- The strike's asteroid left at pos, looking as it fell: on its impact mark, which stays as long as it
@@ -3058,6 +3060,8 @@ function SL.leave(surface, pos, strike, sunk, forced)
     local under = S.ASTEROID_LEFT .. "under-" .. name .. "-"
     under = prototypes.entity[under .. look] and (under .. look) or (under .. 1)
     if prototypes.entity[under] then rec.under = surface.create_entity({ name = under, position = pos }) end
+    rec.entity, rec.si, rec.x, rec.y, rec.name, rec.look = e, surface.index, pos.x, pos.y, name, look
+    rec.r = S.SLINGER.left.body[size_of(name)] or 1
   else
     pcall(function() e.graphics_variation = look end) -- (another mod's: its one picture)
     -- (its mark, made by the impact just now: the nearest one of its size that is not kept already)
@@ -3076,8 +3080,71 @@ function SL.leave(surface, pos, strike, sunk, forced)
   end
   local st = storage.slinger
   st.left = st.left or {}
-  st.left[script.register_on_object_destroyed(e)] = rec
+  local registration = script.register_on_object_destroyed(e)
+  st.left[registration] = rec
+  if sunk then
+    st.sunk = st.sunk or {}
+    st.sunk[rec.si] = st.sunk[rec.si] or {}
+    st.sunk[rec.si][registration] = rec
+  end
   return e
+end
+
+-- Whether an asteroid left lies within r tiles of pos (in the ground or under a liquid).
+local function left_near(surface, pos, r)
+  for _, e in pairs(surface.find_entities_filtered({ type = "simple-entity", position = pos, radius = r })) do
+    if e.valid and S.is_left(e.name) then return true end
+  end
+  return false
+end
+
+-- The asteroid of a strike left where it landed, by the ground under its body (strike.ground, read as
+-- it landed: scripts/kinetic.lua; user, 2026-12-15): on land as it stands in the ground; all of it over
+-- deep liquid, under it; over liquid with shallows in it, standing in the ground with no mark (none
+-- was made). Wherever it lands one is left, but where another lies already.
+function SL.leave_strike(strike)
+  local surface = game.surfaces[strike.surface_index]
+  if not (surface and surface.valid) then return nil end
+  local pos, ground = strike.position, strike.ground or "land"
+  local r = S.SLINGER.left.body[size_of(strike.asteroid)] or 1
+  if ground == "land" then
+    local e = SL.leave(surface, pos, strike, false)
+    -- (its middle over a liquid or a dry crater's floor, where nothing can be placed)
+    if e or not U.is_liquid(surface, pos) or left_near(surface, pos, r) then return e end
+    return SL.leave(surface, pos, strike, false, true)
+  end
+  if left_near(surface, pos, r) then return nil end
+  return SL.leave(surface, pos, strike, ground == "deep", ground ~= "deep")
+end
+
+-- Tiles laid (or set by a script) on a surface: an asteroid lying under a liquid there whose body is
+-- no longer all over deep liquid (landfill, foundation, an ice platform over it) stands in the ground
+-- in its place, as hurt as it was -- under ground its picture would not show, and it could still be
+-- mined. Nothing is looked at on a surface with none.
+function SL.tiles_over_sunk(surface, tiles)
+  local st = storage.slinger
+  local list = st and st.sunk and surface and surface.valid and st.sunk[surface.index]
+  if not (list and next(list)) then return end
+  for registration, rec in pairs(list) do
+    local e = rec.entity
+    if not (e and e.valid) then
+      list[registration] = nil
+    else
+      local reach, near = rec.r + 1, false
+      for _, t in pairs(tiles) do
+        local p = t.position
+        if p and math.abs(p.x + 0.5 - rec.x) <= reach and math.abs(p.y + 0.5 - rec.y) <= reach then near = true; break end
+      end
+      if near and U.ground_under(surface, rec, rec.r) ~= "deep" then
+        local pos, health = { x = rec.x, y = rec.y }, e.health
+        local strike = { asteroid = rec.name, look = rec.look }
+        SL.left_gone(registration) -- (its picture under the liquid with it)
+        e.destroy()
+        local up = SL.leave(surface, pos, strike, false, true)
+        if up and health then up.health = math.min(health, up.max_health) end
+      end
+    end
+  end
 end
 
 -- An asteroid left is gone (on_object_destroyed): its picture under the liquid with it; its mark goes
@@ -3088,6 +3155,7 @@ function SL.left_gone(registration)
   local rec = st and st.left and st.left[registration]
   if not rec then return end
   st.left[registration] = nil
+  if rec.si and st.sunk and st.sunk[rec.si] then st.sunk[rec.si][registration] = nil end
   if rec.under and rec.under.valid then rec.under.destroy() end
   local mark = rec.mark
   if mark and mark.valid then
