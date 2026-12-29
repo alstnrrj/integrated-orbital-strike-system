@@ -92,7 +92,7 @@ local KD = {
   name = "kinetic", kind = "strike",
   tech = S.TECH_KINETIC, area_tech = S.TECH_CARPET, area_msg = "iosys-msg.carpet-not-researched",
   jitter = S.JITTER.kinetic, warning_default = "all",
-  reasons = { "cooldown", "no-ammo", "no-power", "moving" },
+  reasons = { "cooldown", "no-ammo", "no-power", "disabled", "moving" },
   tag_ticks = S.KINETIC.flight + 120,
   -- a rod falls for seconds: too slow for a group on the march, but a demolisher is long
   hits_demolisher = true, damage_type = "physical",
@@ -211,7 +211,7 @@ local TD = {
   name = "thunder", kind = "strike",
   tech = S.TECH_THUNDER,
   jitter = S.JITTER.thunder, warning_default = "single",
-  reasons = { "stalled", "charging", "no-coils", "moving" },
+  reasons = { "stalled", "charging", "no-coils", "disabled", "moving" },
   tag_ticks = S.THUNDER.strike_delay + S.THUNDER.salvo_spread,
 }
 W.defs.thunder = TD

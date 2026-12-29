@@ -1173,15 +1173,8 @@ function BM.order(player, surface, planet, area, mode, start, given)
       task.targets, task.total = list, #list
       if left_out > 0 then note = { "chelios-hunt-left-out", left_out } end
     end
-  elseif BM.evaporates(player) then
-    -- resources in it: the sweep goes to and fro on them until they are gone, instead of once over
-    -- the whole area
-    local n, box, kept = EV.survey(player.force, surface, task.area)
-    if n > 0 then
-      task.evap = { box = box, left = n, kept = kept }
-      note = { "chelios-evap-found", n }
-    end
   end
+  -- (an area strike never evaporates, 2.2.3: only a selective strike with no enemy, or a held beam)
   local list = tasks_of(player.index)
   if not BM.queue_allowed(player.force, player) then
     -- without the queue: the new one takes the place of what goes on

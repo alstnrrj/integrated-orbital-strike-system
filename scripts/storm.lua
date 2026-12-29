@@ -166,6 +166,7 @@ local function blocked(c, L)
   if not U.researched(e.force, S.TECH_STORM) then return "research" end
   local planet = U.orbit_planet(e.surface)
   if not planet then return "moving" end
+  if not c.infinite and U.circuit_off(e) then return "disabled", planet end
   if not L[planet] then return "no-lightning", planet end
   -- (lightning only to look at, carrying no energy: Carna's)
   if (L[planet].energy or 1) <= 0 then return "no-power", planet end
@@ -347,7 +348,7 @@ function ST.info_lines(c)
     local now, max, unit = U.energy_pair(c.charge or 0, CFG.startup)
     lines = { { "iosys-gui.storm-info-state", DOT.yellow, { "iosys-gui.storm-ignite", now, max, unit } } }
   else
-    lines = { { "iosys-gui.storm-info-state", DOT.red, { "iosys-gui.storm-state-" .. s.state } } }
+    lines = { { "iosys-gui.storm-info-state", DOT.red, U.status_text("iosys-gui.storm-state-", s.state) } }
   end
   local planet = storm_planet(c)
   if planet then
@@ -424,7 +425,7 @@ local function fill(root, c)
   elseif state == "off" then
     top.status.caption = { "", DOT.red, " ", { "iosys-gui.storm-state-off" } }
   else
-    top.status.caption = { "", DOT.red, " ", { "iosys-gui.storm-state-" .. state } }
+    top.status.caption = { "", DOT.red, " ", U.status_text("iosys-gui.storm-state-", state) }
   end
   local storm = planet and storage.storms[planet]
   local L = mod_data().lightning or {}
