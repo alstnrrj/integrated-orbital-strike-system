@@ -665,12 +665,23 @@ end
 -- (setting "iosys-strike-fire").
 ------------------------------------------------------------------------------------------------
 local base_flame = data.raw.fire["fire-flame"]
--- What a C.H.E.L.I.O.S. beam leaves behind (scripts/beam_look.lua): the game's flame, without pollution.
+-- What a C.H.E.L.I.O.S. beam leaves behind (scripts/beam_look.lua): the game's flame, without pollution,
+-- and the same of the game's fire on trees, for when it spreads to them (and from tree to tree).
 do
   local flame = table.deepcopy(base_flame)
   flame.name = S.BEAM_FLAME
+  flame.localised_name = base_flame.localised_name or { "entity-name.fire-flame" }
   flame.hidden = true
   flame.emissions_per_second = nil
+  local on_tree = table.deepcopy(data.raw.fire["fire-flame-on-tree"])
+  if on_tree then
+    on_tree.name = S.BEAM_TREE_FLAME
+    on_tree.hidden = true
+    on_tree.emissions_per_second = nil
+    on_tree.spawn_entity = S.BEAM_TREE_FLAME
+    data:extend({ on_tree })
+  end
+  flame.spawn_entity = on_tree and S.BEAM_TREE_FLAME or nil
   data:extend({ flame })
 end
 do

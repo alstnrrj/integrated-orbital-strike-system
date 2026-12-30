@@ -144,7 +144,7 @@ data:extend({
     prerequisites = { S.TECH_CHELIOS },
     research_trigger = { type = "craft-item", item = S.ORE_HEATED, count = S.EVAPORATE_SECONDS },
   },
-  -- Afraid of the dark (C.H.E.L.I.O.S.): a whole night spent on Aquilo without night vision
+  -- Afraid of the dark (C.H.E.L.I.O.S.): a moment of night on a freezing planet without night vision
   -- (scripts/dark.lua) gives the idea of the second sun.
   {
     type = "technology",

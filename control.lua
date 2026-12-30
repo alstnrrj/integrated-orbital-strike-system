@@ -527,7 +527,7 @@ script.on_nth_tick(intervals, function(e)
     end
     -- L.U.M.E.N.'s automatic strikes with the beam: their enemies looked at again
     if chelios_on then BA.tick(e.tick) end
-    -- the afraid of the dark research: a night on Aquilo
+    -- the afraid of the dark research: night on a freezing planet
     DK.tick()
     -- preparing for the mod's removal: started, done or cancelled
     UN.tick()
