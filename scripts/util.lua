@@ -502,8 +502,8 @@ function U.is_liquid(surface, pos)
 end
 
 -- What a body radius tiles wide lands on at pos, by every tile whose middle it covers (user,
--- 2026-12-15: an asteroid's, not the one tile under its middle): "land" with any land under it (a dry
--- crater's floor is land here), else "shallow" with any shallow liquid, else "deep". Read as it lands
+-- 2026-12-15: an asteroid's, not the one tile under its middle): "land" with any land under it,
+-- else "shallow" with any shallow liquid, else "deep". Read as it lands
 -- (the ground may change while it falls; 64 tiles at most).
 function U.ground_under(surface, pos, radius)
   local cx, cy, r2 = pos.x, pos.y, radius * radius
@@ -522,7 +522,6 @@ function U.ground_under(surface, pos, radius)
         end
         local tile = ok and surface.get_tile(x, y)
         if tile and tile.valid ~= false then
-          if S.is_crater_floor(tile.name) then return "land" end
           local kind = U.tile_kind(tile)
           if kind == "land" then return "land" end
           if kind == "shallow" then shallow = true end

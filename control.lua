@@ -32,6 +32,7 @@ local ST = require("scripts.storm")
 local PA = require("scripts.paste")
 local SL = require("scripts.slinger")
 local RS = require("scripts.reservoir")
+local CT = require("scripts.crater")
 local SG = require("scripts.slinger_gui")
 
 -- Only the weapons turned on in the startup settings exist in this game.
@@ -72,7 +73,6 @@ CH.become_body = CS.become_body
 UN.rescan_leaves = CH.rescan
 UN.leaves_left = CH.leaves_left
 UN.release_radars = G.release_all_radars
-UN.restore_crater = RS.restore_one
 O.on_ordered = function(order)
   FX.order_outline(order)
   -- waiting in the queue (not all fired at once, and not dropped): yellow marks until it leaves
@@ -102,7 +102,7 @@ K.on_reservoir = RS.start
 RS.on_kills = K.record_kills
 -- (the asteroid left in the ground: S.SLINGER.left; and gone again, with what was kept for it)
 K.on_left = function(strike) SL.leave_strike(strike) end
-RS.on_left = SL.leave
+RS.on_left = SL.leave_crater
 RS.on_strike_left = SL.leave_strike
 script.on_event(defines.events.on_object_destroyed, function(e) SL.left_gone(e.registration_number) end)
 -- (a grappler's settings in copies and blueprints, scripts/paste.lua; a test grappler's: its asteroid)
@@ -161,6 +161,7 @@ local function init_storage()
   ST.init()
   SL.init()
   RS.init()
+  CT.init()
 end
 
 -- The orbital weapons research completes by itself once someone of the force is on a space
@@ -255,7 +256,12 @@ script.on_configuration_changed(function()
   CH.cleanup()
   CH.rescan()
   CS.rescan()
-  if SL.on() then SL.rescan() end
+  if SL.on() then
+    SL.rescan()
+    -- (test saves of 2.3.0 before its craters were pictures)
+    RS.restore_dry()
+    SL.missing_craters()
+  end
   check_base_research()
   check_demolisher_research()
   unlock_all()
@@ -384,8 +390,6 @@ if slinger_on then
   local function tiles(e)
     local si = e.surface_index or (e.platform and e.platform.valid and e.platform.surface.index)
     if si then SL.tiles_changed(game.surfaces[si], e.tiles, laid[e.name]) end -- (and its box, SL.box)
-    -- (landfill laid on a dry crater's floor: scripts/reservoir.lua)
-    if si and laid[e.name] and storage.craters and next(storage.craters) then RS.tiles_built(game.surfaces[si], e.tiles) end
   end
   for _, ev in ipairs({ defines.events.on_player_built_tile, defines.events.on_robot_built_tile,
     defines.events.on_space_platform_built_tile, defines.events.on_player_mined_tile,
@@ -439,6 +443,8 @@ script.on_event(defines.events.on_tick, function(e)
   if thunder_on and next(storage.storms) then ST.tick() end
   -- the Asteroid Slinger: reservoirs filling (only while one is)
   if slinger_on and storage.reservoirs and next(storage.reservoirs) then RS.tick(tick) end
+  -- craters cooling or fading (only when one is due)
+  if slinger_on and storage.impact_crater_at then CT.tick(tick) end
   -- and asteroids being caught or let go, with the arms of their docks (only while any is)
   if slinger_on and SL.animating() then SL.animate(tick) end
   -- and the docks of platforms whose floor changed (only when it did)

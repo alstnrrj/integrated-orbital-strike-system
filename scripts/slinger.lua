@@ -31,6 +31,7 @@
 -- (held: also texts, its Alt-mode lines over it)
 local S = require("shared")
 local U = require("scripts.util")
+local CRT = require("scripts.crater")
 local D = require("scripts.due")
 local FX = require("scripts.fx")
 
@@ -2783,12 +2784,12 @@ function SD.can_fire(player, planet, shot, st)
   if not list[1] then return { "iosys-msg.slinger-none", SD.size_name(shot) } end
   return nil
 end
--- (asked for twice: one the catalyst is put in -- its crater or reservoir)
+-- (asked for twice: one the catalyst is put in -- its reservoir)
 function SD.twice(st, player, shot)
   local a = S.AMMO[shot]
   return (a and wants_catalyst(st, player.force, a.asteroid)) or false
 end
--- (the circle shown then: the crater's)
+-- (the circle shown then: the reservoir's)
 function SD.confirm_radius(st)
   local size = shot_size(SD.shot(st))
   return (C.reservoir[size] or C.reservoir).radius
@@ -2980,7 +2981,7 @@ function SL.let_fall(pick, force, by, surface, target, shot, catalyst, warn)
     impact_tick = game.tick + C.flight,
     catalyst = catalyst or nil, -- (the catalyst was put in: SL.infuse)
   }
-  -- (a crater or a reservoir to come: its ground made by the time it lands, scripts/reservoir.lua)
+  -- (a reservoir to come: its ground made by the time it lands, scripts/reservoir.lua)
   if catalyst then
     local cfg = C.reservoir[a.asteroid] or C.reservoir
     surface.request_to_generate_chunks(target, math.ceil((cfg.radius + cfg.rough) / 32) + 1)
@@ -3056,48 +3057,55 @@ end
 ------------------------------------------------------------------------------------------------
 -- The asteroid left in the ground where it lands (S.SLINGER.left, prototypes/slinger_left.lua)
 ------------------------------------------------------------------------------------------------
--- storage.slinger.left = { [registration number of the asteroid left] = { mark = its impact mark (kept
---   while it is there) } }
+-- storage.slinger.left = { [registration number of the asteroid left] = { crater = the id of the crater it
+--   lies in (scripts/crater.lua) or nil } }
 -- Nothing runs while it lies there: the game tells when it is gone (mined, broken, drowned).
 
--- The strike's asteroid left at pos, looking as it fell: on its impact mark, which stays as long as it
--- does; sunk: in its crater's liquid, standing out of it with no mark.
+-- The strike's asteroid left at pos, looking as it fell; in a crater made for it too (crater).
 -- Not left where something is in its way (water under a small one, one left before and not broken).
--- Returns it, or nil.
--- (forced: on a dry crater's floor, which nothing may be built on)
-function SL.leave(surface, pos, strike, sunk, forced)
+-- Returns it, or nil. (forced: over a liquid, where nothing can be placed)
+function SL.leave(surface, pos, strike, forced, crater)
   local name = strike and strike.asteroid
   if not (name and surface and surface.valid and storage.slinger) then return nil end
-  local proto = S.ASTEROID_LEFT .. (sunk and "sunk-" or "") .. name
-  if not prototypes.entity[proto] then return nil end
-  if not forced and not surface.can_place_entity({ name = proto, position = pos }) then return nil end
-  local e = surface.create_entity({ name = proto, position = pos, force = "neutral" })
-  if not e then return nil end
-  local look = strike.look or 1
-  local rec = {}
-  pcall(function() e.graphics_variation = look end) -- (another mod's: its one picture)
-  -- (one in a liquid stands out of it with no mark; no ground tile can be laid where it stands -- its
-  -- collision mask, prototypes/slinger_left.lua -- so it is never turned into one on the ground)
-  if not sunk then
-    -- (its mark, made by the impact just now: the nearest one of its size that is not kept already)
-    local size = size_of(name)
-    local best, best_d
-    for _, c in pairs(surface.find_entities_filtered({ name = "iosys-slinger-crater-" .. tostring(size), position = pos, radius = 2 })) do
-      if c.valid and c.corpse_expires then
-        local d = (c.position.x - pos.x) ^ 2 + (c.position.y - pos.y) ^ 2
-        if not best_d or d < best_d then best, best_d = c, d end
-      end
-    end
-    if best then
-      best.corpse_expires = false
-      rec.mark = best
-    end
+  local proto = S.ASTEROID_LEFT .. name
+  local e
+  if prototypes.entity[proto] and (forced or surface.can_place_entity({ name = proto, position = pos })) then
+    e = surface.create_entity({ name = proto, position = pos, force = "neutral" })
   end
+  local rec = {}
+  if e then pcall(function() e.graphics_variation = strike.look or 1 end) end -- (another mod's: its one picture)
+  if crater then rec.crater = CRT.make(surface, pos, size_of(name), e, strike) end
+  if not e then return nil end
   local st = storage.slinger
   st.left = st.left or {}
-  local registration = script.register_on_object_destroyed(e)
-  st.left[registration] = rec
+  st.left[script.register_on_object_destroyed(e)] = rec
   return e
+end
+
+-- One left on solid ground, in its crater (scripts/reservoir.lua: nothing to fill there).
+function SL.leave_crater(surface, pos, strike) return SL.leave(surface, pos, strike, false, true) end
+
+-- Asteroids left before they had craters of our own (saves made till 2026-12-30): one each, cold.
+function SL.missing_craters()
+  local st = storage.slinger
+  if not st then return end
+  local names = {}
+  for name in pairs(prototypes.get_entity_filtered({ { filter = "type", type = "simple-entity" } })) do
+    if S.is_left(name) then names[#names + 1] = name end
+  end
+  if not names[1] then return end
+  st.left = st.left or {}
+  for _, surface in pairs(game.surfaces) do
+    for _, e in pairs(surface.find_entities_filtered({ type = "simple-entity", name = names })) do
+      local n = script.register_on_object_destroyed(e) -- (the same number as before)
+      local rec = st.left[n] or {}
+      st.left[n] = rec
+      rec.mark, rec.under = nil, nil
+      if not rec.crater and not U.is_liquid(surface, e.position) then
+        rec.crater = CRT.make(surface, e.position, size_of(e.name:sub(#S.ASTEROID_LEFT + 1)), e)
+      end
+    end
+  end
 end
 
 -- Whether an asteroid left lies within r tiles of pos (in the ground or under a liquid).
@@ -3109,43 +3117,26 @@ local function left_near(surface, pos, r)
 end
 
 -- The asteroid of a strike left where it landed, by the ground under its body (strike.ground, read as
--- it landed: scripts/kinetic.lua; user, 2026-12-15): on land as it stands in the ground; all of it over
--- deep liquid, none -- it sinks out of reach; over liquid with shallows in it, standing in the ground
--- with no mark (none was made). None where another lies already.
--- (Under a liquid one lies only in a crater dug in solid ground that a lake ran into: scripts/reservoir.lua.)
+-- it landed: scripts/kinetic.lua; user, 2026-12-15): on land as it stands in its crater; all of it over
+-- deep liquid, none -- it sinks out of reach; over liquid with shallows in it, or its middle over a
+-- liquid, standing in the ground with no crater. None where another lies already.
 function SL.leave_strike(strike)
   local surface = game.surfaces[strike.surface_index]
   if not (surface and surface.valid) then return nil end
   local pos, ground = strike.position, strike.ground or "land"
   local r = S.SLINGER.left.body[size_of(strike.asteroid)] or 1
-  if ground == "land" then
-    local e = SL.leave(surface, pos, strike, false)
-    -- (its middle over a liquid or a dry crater's floor, where nothing can be placed)
-    if e or not U.is_liquid(surface, pos) or left_near(surface, pos, r) then return e end
-    return SL.leave(surface, pos, strike, false, true)
-  end
+  if ground == "land" and not U.is_liquid(surface, pos) then return SL.leave(surface, pos, strike, false, true) end
   if ground == "deep" or left_near(surface, pos, r) then return nil end
-  return SL.leave(surface, pos, strike, false, true)
+  return SL.leave(surface, pos, strike, true)
 end
 
--- An asteroid left is gone (on_object_destroyed): its mark goes
--- as any mark does from now on -- a new one in its place (the game counts a mark's time from when it
--- was made: tools/probe_run.ps1 -Embedded), none where the ground is liquid now.
+-- An asteroid left is gone (on_object_destroyed): its crater goes in its time.
 function SL.left_gone(registration)
   local st = storage.slinger
   local rec = st and st.left and st.left[registration]
   if not rec then return end
   st.left[registration] = nil
-  if rec.under and rec.under.valid then rec.under.destroy() end -- (one left before 2026-12-15: its picture under the liquid)
-  local mark = rec.mark
-  if mark and mark.valid then
-    local surface, pos, name = mark.surface, mark.position, mark.name
-    mark.destroy()
-    local tile = surface.get_tile(math.floor(pos.x), math.floor(pos.y))
-    if tile.valid and not tile.collides_with("water_tile") then
-      surface.create_entity({ name = name, position = pos })
-    end
-  end
+  if rec.crater then CRT.asteroid_gone(rec.crater) end
 end
 
 ------------------------------------------------------------------------------------------------

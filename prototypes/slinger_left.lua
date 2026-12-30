@@ -4,13 +4,8 @@
 --   S.ASTEROID_LEFT .. name                       a rock (simple-entity) with the asteroid's own pictures
 --     -- the ones the dock holds it with (prototypes/slinger_sprites.lua: the baked looks in the same
 --     order, so the script's look is its graphics variation; another mod's: its first picture) --
---     mined for what its chunk is crushed into, a carbonic one taking pollution away;
---   and in the liquid of its crater (a lake ran into it):
---   S.ASTEROID_LEFT .. "sunk-" .. name            the same rock standing out of the liquid, its pictures
---     tinted (L.sunk_tint); no landfill or foundation can be laid where it stands (its collision mask:
---     ground tiles), so it is mined from the shore. (Until 2026-12-15 it lay under the liquid -- a
---     corpse's underwater_patch -- which deep water hides altogether: user.)
--- Both are named after the asteroid ("... (fallen)", "... (sunken)") and stand with the game's rocks in
+--     mined for what its chunk is crushed into, a carbonic one taking pollution away.
+-- It is named after the asteroid ("... (fallen)") and stands with the game's rocks in
 -- the map editor; as wide as their picture (the baked looks' outline, prototypes/slinger_shapes.lua),
 -- their body 0.8 of it (user, 2026-12-15: the game asteroid's own box was smaller than the picture).
 local S = require("shared")
@@ -207,24 +202,6 @@ return function()
         if not next(e.emissions_per_second) then e.emissions_per_second = nil end
       end
       list[#list + 1] = e
-      -- (under the liquid of its crater: a huge one, and a big one with the catalyst)
-      if size == "huge" or size == "big" or size == "medium" then
-        local sunk = table.deepcopy(e)
-        sunk.name = S.ASTEROID_LEFT .. "sunk-" .. name
-        sunk.localised_name = { "iosys-gui.asteroid-sunk", own_name }
-        sunk.order = "z[iosys]-b[sunk]-" .. name
-        -- (in the way of ground tiles laid there -- landfill, foundation -- and of what is built; not of
-        -- the liquid it stands in)
-        sunk.collision_mask = { layers = { ground_tile = true, object = true } }
-        local t = L.sunk_tint
-        for i, pic in ipairs(sunk.pictures) do
-          local p = pic.layers[2]
-          local own = p.tint
-          p.tint = { t[1] * (own and (own.r or own[1]) or 1), t[2] * (own and (own.g or own[2]) or 1),
-            t[3] * (own and (own.b or own[3]) or 1), own and (own.a or own[4]) or 1 }
-        end
-        list[#list + 1] = sunk
-      end
     end
   end
   if list[1] then data:extend(list) end

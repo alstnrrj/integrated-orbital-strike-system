@@ -560,29 +560,21 @@ S.TECH_CATALYST = "iosys-promethium-catalyst"
 S.CATALYST = "iosys-promethium-catalyst"
 -- (the hidden box over each grappler the catalyst is charged into, by inserter: scripts/slinger.lua)
 S.CATALYST_BOX = "iosys-grappler-catalyst-box"
--- The crater a big or a huge one with the catalyst digs (user, 2026-12-09 .. 15; scripts/reservoir.lua):
--- its floor, a tile of ours for each planet (prototypes/crater.lua: the look of a game tile -- source --
--- walked on, not built on, landfill only), its shade (one round picture laid on it) and the map
--- setting that keeps craters away from where players start.
--- (Nauvis: hotter toward its middle -- two more floors, alike but for their look, S.CRATER_FLOOR_MIX;
--- decided 2026-12-09, left out of the first build, put in 2026-12-15)
+-- The crater an asteroid leaves on ground (user, 2026-12-30; scripts/crater.lua): its pictures (+ size, and
+-- "-heat"), the earth under each tile (mod-data, prototypes/crater.lua) and the map setting that keeps the
+-- catalyst's reservoirs away from where players start.
+S.CRATER_PICTURE = "iosys-impact-crater-"
+S.CRATER_SOIL = "iosys-crater-soil"
+S.CRATER_SPAWN_GUARD = "iosys-crater-spawn-guard"
+-- The floors of the dry craters dug until 2026-12-30: only for test saves, turned back into ground as they
+-- are loaded (scripts/reservoir.lua RS.restore_dry). To be dropped with the next build.
 S.CRATER_FLOOR = { nauvis = "iosys-crater-floor-nauvis", gleba = "iosys-crater-floor-gleba", default = "iosys-crater-floor",
   ["nauvis-warm"] = "iosys-crater-floor-nauvis-warm", ["nauvis-hot"] = "iosys-crater-floor-nauvis-hot" }
 S.CRATER_FLOOR_SOURCE = { nauvis = "volcanic-cracks", gleba = "pit-rock", default = "volcanic-jagged-ground",
   ["nauvis-warm"] = "volcanic-cracks-warm", ["nauvis-hot"] = "volcanic-cracks-hot" }
--- (their place among the tiles: prototypes/crater.lua)
-S.CRATER_FLOOR_ORDER = { "default", "nauvis", "nauvis-warm", "nauvis-hot", "gleba" }
--- By how far from the middle (0) to the edge (1): all hot up to hot_to - hot_fade, none past hot_to,
--- warm the same way past it (tools/dry_pit_tile_preview.py mix: the way the user chose).
-S.CRATER_FLOOR_MIX = {
-  nauvis = { hot = S.CRATER_FLOOR["nauvis-hot"], warm = S.CRATER_FLOOR["nauvis-warm"], hot_to = 0.4, hot_fade = 0.25,
-    warm_to = 0.7, warm_fade = 0.3 },
-}
 local CRATER_FLOORS = {}
 for _, n in pairs(S.CRATER_FLOOR) do CRATER_FLOORS[n] = true end
 function S.is_crater_floor(name) return CRATER_FLOORS[name] == true end
-S.CRATER_SHADE = "iosys-crater-shade"
-S.CRATER_SPAWN_GUARD = "iosys-crater-spawn-guard"
 S.HELD_SPRITE = "iosys-held-asteroid-"               -- + asteroid name: its picture (data-final-fixes)
 -- The asteroid's looks (2026-12-07): mod-data, asteroid name -> { key of prototypes/slinger_shapes.lua, ... }, its
 -- baked round pictures S.HELD_SPRITE .. name .. "-" .. i (prototypes/slinger_sprites.lua).
@@ -730,17 +722,26 @@ S.SLINGER = {
   -- (radius, +- rough), its edge shallower (edge, then mid tiles in), filled from the outside in over
   -- fill ticks, starting delay ticks after the impact. Second click: within confirm_ticks and
   -- confirm_distance tiles of the first.
-  -- (dig: a dry crater dug from its middle out over that many ticks; big: a big one's, a quarter the area)
-  reservoir = { radius = 50, rough = 3, edge = 2, mid = 6, delay = 60, fill = 6 * 60, dig = 60,
-    big = { radius = 25, rough = 1.5, edge = 2, mid = 4, delay = 60, fill = 3 * 60, dig = 30 },
+  -- (big: a big one's, a quarter the area)
+  reservoir = { radius = 50, rough = 3, edge = 2, mid = 6, delay = 60, fill = 6 * 60,
+    big = { radius = 25, rough = 1.5, edge = 2, mid = 4, delay = 60, fill = 3 * 60 },
     -- (a medium one's, 2026-12-15: as wide as an atomic bomb's lava on Vulcanus)
-    medium = { radius = 12, rough = 0.75, edge = 1.5, mid = 3, delay = 60, fill = 90, dig = 15 } },
-  -- The dry crater (2026-12-15): none within spawn tiles of where a force of players starts (the map
-  -- setting S.CRATER_SPAWN_GUARD); its shade: the picture's size and its bowl's radius in pixels
-  -- (tools/dry_pit_tile_preview.py export), laid so the bowl's rim is the crater's mean radius x fit.
-  -- (No ring of cliffs since 2026-12-15: user.)
+    medium = { radius = 12, rough = 0.75, edge = 1.5, mid = 3, delay = 60, fill = 90 } },
+  -- The crater on ground (scripts/crater.lua; its pictures: tools/impact_crater_export.py): its rim's radius
+  -- in tiles, the pictures' pixels a tile and sizes, their own earth (0 .. 255) and how many times brighter
+  -- they are than it. stay: ticks it lies on after its asteroid is gone, the last fade of them fading.
+  -- heat: the light just after the fall, cooling over ticks. spawn: no reservoir within that many tiles
+  -- of where a force of players starts (the map setting S.CRATER_SPAWN_GUARD).
   crater = { spawn = 32,
-    shade = { size = 512, radius = 232, fit = 1, layer = "above-tiles" } },
+    rim = { medium = 11, big = 22.5, huge = 31.5 },
+    px = { medium = 32, big = 16, huge = 16 },
+    picture = { medium = { 1456, 1244 }, big = { 1522, 1340 }, huge = { 2160, 1782 } },
+    earth = { 88, 69, 50 }, bright = 1.7,
+    stay = 10 * 3600, fade = 30 * 60, fade_every = 15,
+    heat = { ticks = 3600, every = 10, curve = 1.5, px = 8,
+      picture = { medium = { 120, 96 }, big = { 246, 218 }, huge = { 322, 280 } },
+      ground = { 1, 1, 1 }, rock = { 1, 0.46, 0.14 } },
+  },
   confirm_ticks = 5 * 60,
   confirm_distance = 5,
   -- The asteroid left in the ground where it lands (user, 2026-12-10 .. 11; prototypes/slinger_left.lua,
@@ -751,15 +752,13 @@ S.SLINGER = {
   -- taken apart by robots). health: the core of a rod or an asteroid breaks it, nothing of ours else
   -- (S.is_left: spared by their area damage and the C.H.E.L.I.O.S. beam; bolts spare every rock).
   -- A carbonic one takes pollution and spores away as a tree does (absorb: a minute for each ton of it,
-  -- ten trees' worth; S.SLINGER.mass_of). sunk_tint: over the pictures of one standing in the liquid of
-  -- its crater (tools/sunk_tint_preview.py, the third; the user decides in the game whether to keep it).
+  -- ten trees' worth; S.SLINGER.mass_of).
   left = {
     chunks = { medium = { 12, 18 }, big = { 24, 36 }, huge = { 80, 120 } },
     mining_time = { medium = 10, big = 30, huge = 90 },
     health = { medium = 2000, big = 6000, huge = 20000 },
     absorb = 0.6,
     stone = 10,                 -- (an asteroid with no chunk: this much stone for each)
-    sunk_tint = { 0.6, 0.78, 0.83 },
     -- (its body: the tiles within this of where it lands say what it landed on -- U.ground_under)
     body = { medium = 1, big = 2, huge = 4.5 },
   },
@@ -912,10 +911,8 @@ S.GRAPPLER_ARM = "iosys-grappler-arm-"            -- + "hand" / "hand-top" (32 w
 S.ASTEROID_PIECE = "iosys-asteroid-piece-"         -- + material: a piece of the rock flying out where it lands
 S.ASTEROID_FALL = "iosys-asteroid-fall-"          -- + "hot-" / "front-" .. look key, "tail-" .. size: the falling asteroid's pictures
 S.ASTEROID_SMOKE = "iosys-asteroid-smoke-"        -- + size .. "-" .. strength: the smoke along its fire
-S.ASTEROID_LEFT = "iosys-asteroid-left-"          -- + asteroid name: the asteroid left in the ground (S.SLINGER.left);
-                                                  -- "sunk-" .. name: under its reservoir (no picture, nothing in its way);
-                                                  -- "under-" .. name .. "-" .. look: its picture there (a corpse)
--- Whether an entity name is an asteroid left in the ground (on it or under its reservoir).
+S.ASTEROID_LEFT = "iosys-asteroid-left-"          -- + asteroid name: the asteroid left in the ground (S.SLINGER.left)
+-- Whether an entity name is an asteroid left in the ground .
 function S.is_left(name) return name:sub(1, #S.ASTEROID_LEFT) == S.ASTEROID_LEFT end
 -- The shots: the size held, dropped. Their impact is the tungsten rod's for now (its effects and
 -- sounds), wider and harder: medium x1.5, big x3 of its damage (user, 2026-12-06). Cliffs are left.
@@ -942,10 +939,10 @@ do
     a.sound_echo = nil
     a.asteroid = size
     -- 5단계 7 (user, 2026-12-06): the tungsten rod's impact made as large as its blast (core / the rod's
-    -- core) -- crater, sparks, shockwave dust and its speed -- with its own effect (prototypes/effects.lua,
+    -- core) -- sparks, shockwave dust and its speed -- with its own effect (prototypes/effects.lua,
     -- shock_dust.lua; never the lighter version: it comes one at a time)
     local k = core / t.core_radius
-    a.crater_scale, a.sparks_radius = t.crater_scale * k, t.sparks_radius * k
+    a.crater_scale, a.sparks_radius = nil, t.sparks_radius * k -- (its crater: S.SLINGER.crater)
     a.shock_speed, a.shock_dust = t.shock_speed * k, math.floor(t.shock_dust * k + 0.5)
     a.effect = "iosys-impact-slinger-" .. size
     return a

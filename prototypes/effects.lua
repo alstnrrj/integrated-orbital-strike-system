@@ -254,7 +254,8 @@ local function impact(base, a, big, variant, extra)
     offset_deviation = { { -sp.radius, -sp.radius }, { sp.radius, sp.radius } },
   })
   -- cliffs are broken by the script, once the cliff explosives research is done
-  if extra and extra.crater then
+  if extra and extra.crater == false then -- (an asteroid: its crater is made by the script, scripts/crater.lua)
+  elseif extra and extra.crater then
     add({ type = "create-entity", entity_name = extra.crater, check_buildability = true })
   elseif big then
     -- the scattered explosions after the impact are made by the script (kinetic.lua)
@@ -335,15 +336,13 @@ do
 end
 
 -- The Asteroid Slinger's asteroids (S.SLINGER_SHOTS, 5단계 7): the tungsten rod's impact made as
--- large as their blast, each with its own crater, and the atomic bomb's screen whitening. One at a
+-- large as their blast (its crater: scripts/crater.lua), and the atomic bomb's screen whitening. One at a
 -- time, so the full version only. The pieces of the rock flying out: S.ASTEROID_PIECE .. material,
 -- the game's asteroid chunk pictures as stone particles (the script makes them, kinetic.lua).
 do
   for _, shot in ipairs(S.SLINGER_ORDER) do
     local a = S.AMMO[shot]
-    local cr = "iosys-slinger-crater-" .. a.asteroid
-    crater(cr, a.crater_scale)
-    data:extend({ impact(a.effect, a, true, nil, { crater = cr, screen = S.SLINGER.screen_flash[a.asteroid],
+    data:extend({ impact(a.effect, a, true, nil, { crater = false, screen = S.SLINGER.screen_flash[a.asteroid],
       sparks = { name = SPARKS[true].name, count = math.floor(SPARKS[true].count * a.core_radius / 10), radius = a.sparks_radius } }) })
   end
   local stone = data.raw["optimized-particle"] and data.raw["optimized-particle"]["big-rock-stone-particle-big"]

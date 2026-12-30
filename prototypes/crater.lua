@@ -1,58 +1,67 @@
--- Asteroid Slinger: the dry crater's floor and shade (scripts/reservoir.lua; user, 2026-12-09 .. 15).
--- The floor: a tile of ours for each planet with the look of a game tile (S.CRATER_FLOOR_SOURCE), as
--- shallow water to what stands on it -- walked and driven on, nothing built on it, no fluid to pump --
--- and landfill laid on it (the landfill item's tiles; no other item names it, so foundation is not).
--- No picture files of its own but the shade: one round picture laid on a crater (rendering).
+-- Asteroid Slinger: the crater an asteroid leaves (scripts/crater.lua; user, 2026-12-30): its pictures, the
+-- light of the hot ground, and (from data-final-fixes, once every mod has its tiles) the earth under each tile.
 local S = require("shared")
+local CR = S.SLINGER.crater
+local GFX = "__integrated-orbital-strike-system__/graphics/effects/impact-crater-"
 
--- (a layer no tile has yet, from the source's up: two tiles of one layer draw their edges at random)
-local used = {}
-local TILES = data.raw.tile or {}
-for _, t in pairs(TILES) do if t.layer then used[t.layer] = true end end
-local function free_layer(from)
-  for l = from, 255 do if not used[l] then used[l] = true; return l end end
-  for l = from, 1, -1 do if not used[l] then used[l] = true; return l end end
-  return from
+local out = {}
+for size, wh in pairs(CR.picture) do
+  out[#out + 1] = { type = "sprite", name = S.CRATER_PICTURE .. size, filename = GFX .. size .. ".png",
+    width = wh[1], height = wh[2], priority = "low" }
+  local hw = CR.heat.picture[size]
+  out[#out + 1] = { type = "sprite", name = S.CRATER_PICTURE .. size .. "-heat", filename = GFX .. size .. "-heat.png",
+    width = hw[1], height = hw[2], priority = "low" }
 end
 
--- (shown in Factoriopedia and with the game's special tiles, each named by its look; no pollution
--- taken up -- the source's was kept by mistake: user, 2026-12-15)
-local made = {}
-for at, key in ipairs(S.CRATER_FLOOR_ORDER) do
-  local name = S.CRATER_FLOOR[key]
-  local src = TILES[S.CRATER_FLOOR_SOURCE[key]] or TILES["volcanic-jagged-ground"] or TILES["dirt-1"]
+-- (the floors of the dry craters till 2026-12-30: S.CRATER_FLOOR, for test saves only; hidden)
+for key, name in pairs(S.CRATER_FLOOR) do
+  local src = data.raw.tile and (data.raw.tile[S.CRATER_FLOOR_SOURCE[key]] or data.raw.tile["dirt-1"])
   if src then
     local t = table.deepcopy(src)
     t.name = name
-    t.localised_name = { "tile-name." .. name }
-    t.localised_description = { "tile-description.iosys-crater-floor" }
-    t.absorptions_per_second = nil
-    t.autoplace = nil
-    t.minable = nil
-    t.placeable_by = nil
+    t.localised_name = src.localised_name or { "tile-name." .. src.name }
+    t.autoplace, t.minable, t.placeable_by, t.fluid = nil, nil, nil, nil
+    t.hidden, t.hidden_in_factoriopedia = true, true
     t.factoriopedia_alternative = nil
-    t.hidden_in_factoriopedia = nil
-    t.hidden = nil
-    t.subgroup = "special-tiles"
-    t.order = "z[iosys]-" .. at
-    t.fluid = nil
     t.can_be_part_of_blueprint = false
-    t.collision_mask = { layers = { water_tile = true, resource = true, floor = true } }
-    t.layer = free_layer(src.layer or 1)
-    made[#made + 1] = t
+    out[#out + 1] = t
   end
 end
-if made[1] then data:extend(made) end
+data:extend(out)
 
-data:extend({ {
-  type = "sprite", name = S.CRATER_SHADE,
-  filename = "__integrated-orbital-strike-system__/graphics/effects/crater-shade.png",
-  size = S.SLINGER.crater.shade.size,
-} })
-
--- landfill on it
-local landfill = (data.raw.item or {})["landfill"]
-local place = landfill and landfill.place_as_tile
-if place and place.tile_condition then
-  for _, t in ipairs(made) do place.tile_condition[#place.tile_condition + 1] = t.name end
+-- (pure, for the tests) The earth under a ground of this colour (0 .. 255): greens are plants, so brown earth;
+-- other hues duller; all drawn part of the way to a dark earth (tools/impact_crater_art.py soil).
+local M = {}
+function M.soil(r, g, b)
+  local v, low = math.max(r, g, b) / 255, math.min(r, g, b) / 255
+  local d = v - low
+  local h, sat = 0, v > 0 and d / v or 0
+  if d > 0 then
+    if r >= g and r >= b then h = ((g - b) / 255 / d) % 6
+    elseif g >= b then h = (b - r) / 255 / d + 2
+    else h = (r - g) / 255 / d + 4 end
+    h = h * 60
+  end
+  if h > 46 and h < 200 then h, sat, v = 28, 0.42, v * 0.95 end
+  sat = sat * 0.85
+  local c = v * sat
+  local x, m = c * (1 - math.abs((h / 60) % 2 - 1)), v - c
+  local i = math.floor(h / 60) % 6
+  local rgb = ({ [0] = { c, x, 0 }, { x, c, 0 }, { 0, c, x }, { 0, x, c }, { x, 0, c }, { c, 0, x } })[i]
+  local o = {}
+  for k = 1, 3 do o[k] = math.floor(0.62 * (rgb[k] + m) * 255 + 0.38 * 0.8 * CR.earth[k] + 0.5) end
+  return o
 end
+
+function M.build()
+  local colour = require("prototypes.shock_dust").colour
+  local soils = {}
+  for name, c in pairs(require("prototypes.crater_soil")) do soils[name] = c end
+  for name, t in pairs(data.raw.tile or {}) do
+    local c = not soils[name] and colour(t.map_color)
+    if c then soils[name] = M.soil(c[1] * 255, c[2] * 255, c[3] * 255) end
+  end
+  data:extend({ { type = "mod-data", name = S.CRATER_SOIL, data = soils } })
+end
+
+return M
