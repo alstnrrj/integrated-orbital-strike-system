@@ -536,7 +536,7 @@ function LK.tick(b, t, surface)
       lk.fdist = 0
       local pos = { x = b.x + (math.random() * 2 - 1) * r, y = b.y + (math.random() * 2 - 1) * r * SQ }
       if not U.is_liquid(surface, pos) then                    -- no fire on water
-        surface.create_entity({ name = "fire-flame", force = game.forces[b.force], position = pos })
+        surface.create_entity({ name = S.BEAM_FLAME, force = game.forces[b.force], position = pos })
       end
     end
   end

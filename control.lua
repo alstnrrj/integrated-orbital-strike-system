@@ -182,7 +182,8 @@ local function refresh_players()
 end
 
 -- Picker Dollies may not move the mod's buildings or the artificial leaves (U.block_dollies): told
--- when the game starts and each time it is loaded, as that mod keeps no list of its own in the save.
+-- when the mod comes into a save and when the mods change; that mod keeps the names in the save. Not in
+-- on_load: nothing in a save may change there (a player who joins would differ from the server).
 local function block_dollies()
   local names = R.names()
   for _, name in pairs(CH.leaf_names()) do names[#names + 1] = name end
@@ -201,11 +202,11 @@ end)
 
 script.on_load(function()
   EX.on_load()
-  block_dollies()
 end)
 
 script.on_configuration_changed(function()
   init_storage()
+  block_dollies()
   D.migrate()
   storage.due_sweep = true
   -- numbers kept on the cores may come from an older version

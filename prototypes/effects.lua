@@ -370,6 +370,8 @@ end
 -- The flames never spread.
 -- quiet_from: rings from this number outward make no ignite sound (every flame plays one when it
 -- appears, so a big accelerated impact would play over a hundred at once).
+-- They make no pollution (nor does any fire of the mod's): the little a flame makes, all taken in by the
+-- nests of its chunk, lets the server's chunk sleep while a game that joins wakes it: a desync.
 local function impact_fire(name, flame_base, radius, scale, quiet_from)
   local base = data.raw.fire["fire-flame"]
   local tiers = {
@@ -385,6 +387,7 @@ local function impact_fire(name, flame_base, radius, scale, quiet_from)
     flame.maximum_lifetime = t.life
     flame.initial_lifetime = t.life
     flame.maximum_spread_count = 0
+    flame.emissions_per_second = nil
     flame.spread_delay = 1000000
     flame.spawn_entity = nil
     if quiet_from and i >= quiet_from and flame.working_sound then
@@ -616,6 +619,14 @@ end
 -- (setting "iosys-strike-fire").
 ------------------------------------------------------------------------------------------------
 local base_flame = data.raw.fire["fire-flame"]
+-- What a C.H.E.L.I.O.S. beam leaves behind (scripts/beam_look.lua): the game's flame, without pollution.
+do
+  local flame = table.deepcopy(base_flame)
+  flame.name = S.BEAM_FLAME
+  flame.hidden = true
+  flame.emissions_per_second = nil
+  data:extend({ flame })
+end
 do
   for i, life in pairs(S.THUNDER.fire_lifetimes) do
     local flame = table.deepcopy(base_flame)
@@ -624,6 +635,7 @@ do
     flame.maximum_lifetime = life
     flame.initial_lifetime = life
     flame.maximum_spread_count = 0
+    flame.emissions_per_second = nil
     flame.spread_delay = 1000000
     flame.spawn_entity = nil
     data:extend({

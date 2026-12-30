@@ -8,6 +8,8 @@ Date: 2026-12-30
     - Impact rods now break cliffs without Cliff explosives research.
   Bugfixes:
     - Fixed C.H.E.L.I.O.S. photon condensers disabled by the circuit network showing as condensing or short of water.
+    - Fixed a multiplayer desync caused by strike fires near enemy nests.
+    - Fixed a crash while a C.H.E.L.I.O.S. beam was aiming.
 ---------------------------------------------------------------------------------------------------
 Version: 2.2.2
 Date: 2026-12-05

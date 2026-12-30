@@ -1358,7 +1358,7 @@ local function allocate_all()
           g.alloc = free
           -- (fewer cannons than its beams are made of: who hunts whom again)
           if free < demand(g) - 1e-9 and was ~= free then
-            if not hunt_regroup(g, t, surface, false) then end_task(t, "chelios-hunt-done"); g = nil end
+            if not hunt_regroup(g, t, surface, not g.firing) then end_task(t, "chelios-hunt-done"); g = nil end
           end
           go(e, g, free)
         end
