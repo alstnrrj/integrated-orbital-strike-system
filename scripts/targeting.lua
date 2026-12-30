@@ -325,7 +325,7 @@ function TG.update_hud(player)
         },
         {
           -- the Asteroid Slinger's catalyst put in the one dropped (kept with the player; user, 2026-12-15)
-          type = "sprite-button", name = "iosys_hud_catalyst", style = "iosys_quiet_frame_action_button", sprite = "item/" .. S.CATALYST,
+          type = "sprite-button", name = "iosys_hud_catalyst", style = "iosys_quiet_colour_action_button", sprite = "item/" .. S.CATALYST,
           visible = false,
           handler = { [defines.events.on_gui_click] = hud_handlers.catalyst },
         },

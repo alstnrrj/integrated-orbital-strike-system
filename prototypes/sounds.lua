@@ -28,3 +28,10 @@ data.raw["gui-style"]["default"]["iosys_quiet_frame_action_button"] = {
   parent = "frame_action_button",
   left_click_sound = "__core__/sound/silence-1sec.ogg",
 }
+-- (for a picture in colours: the game turns those of a white one round while it is on, green into purple)
+data.raw["gui-style"]["default"]["iosys_quiet_colour_action_button"] = {
+  type = "button_style",
+  parent = "iosys_quiet_frame_action_button",
+  invert_colors_of_picture_when_hovered_or_toggled = false,
+  invert_colors_of_picture_when_disabled = false,
+}

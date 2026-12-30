@@ -3048,7 +3048,7 @@ function SD.fire(order, target)
   local a = S.AMMO[order.ammo]
   if not (force and surface and a) then return false, "no-asteroid" end
   local list, short = picks(force, order.planet, a.asteroid, order.kind, order.catalyst)
-  if short then return false, short == "slinger-no-catalyst" and "no-catalyst" or "no-asteroid" end
+  if short then return false, short == "slinger-no-catalyst" and "no-catalyst" or "no-oxide" end
   local pick = list[1]
   if not pick then return false, "no-asteroid" end
   order.fell = pick.held.asteroid

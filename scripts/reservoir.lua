@@ -377,7 +377,10 @@ local function advance(job, surface, force)
     if job.ice then
       -- (only over the sea)
       local tile = surface.get_tile(x, y)
-      if tile.valid and U.tile_kind(tile) ~= "land" then tiles[#tiles + 1] = { name = job.names[band], position = { x, y } } end
+      if tile.valid and U.tile_kind(tile) ~= "land" then
+        tiles[#tiles + 1] = { name = job.names[3], position = { x, y } }
+        if band < 3 then job.rough[#job.rough + 1] = { name = job.names[band], position = { x, y } } end
+      end
     elseif not RS.as_deep(surface.get_tile(x, y), band, job.rank) then
       -- (a tile of liquid as deep already, or deeper, stays as it is -- the lake it was
       -- dropped in is made no shallower, only deeper; user, 2026-12-15)
@@ -436,11 +439,14 @@ function RS.tick(tick)
       -- (one tick files what stands there; then the steps)
       if not job.buckets and job.ice then
         job.buckets = {} -- (nothing there is in its way)
+        job.rough = {} -- (its rough middle, laid at the end and at once: the game puts its big pictures only
+        -- where many of one tile come together, and lays a grid of small ones otherwise)
       elseif not job.buckets then
         file(job, surface)
         CT.flooded(surface, job.x + 0.5, job.y + 0.5, RS.reach(cfg)) -- (craters of asteroids gone before)
       elseif advance(job, surface, force) then
-        if not job.ice then finish(job, surface) end
+        if not job.ice then finish(job, surface)
+        elseif job.rough[1] then surface.set_tiles(job.rough, true, false, true, true) end
         list[id] = nil
       end
     end
