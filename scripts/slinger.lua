@@ -2710,6 +2710,16 @@ local function chosen_kind(st, force, planet, size)
   return nil
 end
 local function shot_size(shot) return S.AMMO[shot] and S.AMMO[shot].asteroid end
+-- On the planet of ice the catalyst goes only into the oxide ones (S.SLINGER.ice; user, 2026-12-30): with it,
+-- "any" there means any of those.
+local function wants_catalyst(st, force, size, planet)
+  if not (st and st.slinger_catalyst and CT.need[size] ~= nil and U.researched(force, S.TECH_CATALYST)) then return false end
+  local k = st.slinger_kind
+  return not (planet == C.ice.planet and k and k ~= C.ice.kind)
+end
+local function falls(planet, kind, catalyst)
+  return kind or (catalyst and planet == C.ice.planet and C.ice.kind) or nil
+end
 
 function SD.cycle_kind(st, player, dir)
   local planet = U.surface_planet(player.surface)
@@ -2725,7 +2735,7 @@ function SD.chosen(st, player, shot)
   local planet = U.surface_planet(player.surface)
   local size = shot_size(shot)
   local k = chosen_kind(st, player.force, planet, size)
-  local nxt = planet and held_over(player.force, planet, size, k)[1]
+  local nxt = planet and held_over(player.force, planet, size, falls(planet, k, wants_catalyst(st, player.force, size, planet)))[1]
   -- (none held: the kind waited for, or the size's own)
   local name = nxt and nxt.held.asteroid or (k and name_of(size, k))
   local icon = name and ("[entity=" .. name .. "]") or SD.ICON[shot]
@@ -2736,7 +2746,7 @@ function SD.next_name(st, player, shot)
   local planet = U.surface_planet(player.surface)
   local size = shot_size(shot)
   local k = chosen_kind(st, player.force, planet, size)
-  local nxt = planet and held_over(player.force, planet, size, k)[1]
+  local nxt = planet and held_over(player.force, planet, size, falls(planet, k, wants_catalyst(st, player.force, size, planet)))[1]
   return nxt and nxt.held.asteroid or (k and name_of(size, k)) or nil
 end
 -- A kind by name (nil: any).
@@ -2749,45 +2759,58 @@ end
 -- Whether the size chosen can be dropped over the planet now: nil, or what to tell the player.
 -- The catalyst put in (user, 2026-12-15): the designator's button (st.slinger_catalyst, kept with the
 -- player), once researched, for the big and the huge ones.
-function SD.catalyst_state(st, force)
+-- (planet: where the player is; not usable for another kind than oxide on the planet of ice)
+function SD.catalyst_state(st, force, planet)
   local shown = U.researched(force, S.TECH_CATALYST)
-  local usable = shown and CT.need[shot_size(SD.shot(st))] ~= nil
+  local size = shot_size(SD.shot(st))
+  local usable = shown and CT.need[size] ~= nil
+  if usable and planet == C.ice.planet then
+    local k = chosen_kind(st, force, planet, size)
+    usable = k == nil or k == C.ice.kind
+  end
   return shown, usable, st.slinger_catalyst == true
 end
-local function wants_catalyst(st, force, size)
-  return (st and st.slinger_catalyst and CT.need[size] ~= nil and U.researched(force, S.TECH_CATALYST)) or false
-end
 -- (how long till it lands: the flow first when the catalyst is put in)
-function SD.land_seconds(st, force)
+function SD.land_seconds(st, force, planet)
   local size = shot_size(SD.shot(st))
-  local flow = wants_catalyst(st, force, size) and CT.flow[size] or 0
+  local flow = wants_catalyst(st, force, size, planet) and CT.flow[size] or 0
   return math.floor((C.flight + flow) / 60 + 0.5)
 end
 -- Those of held_over that may fall: with the catalyst, only of docks that hold enough of it. Second:
--- whether there were some but none with enough.
+-- what to tell when there were some but none that may (no oxide one on the planet of ice; not enough catalyst).
 local function picks(force, planet, size, kind, catalyst)
-  local list = held_over(force, planet, size, kind)
+  local list = held_over(force, planet, size, falls(planet, kind, catalyst))
+  if catalyst and not list[1] and planet == C.ice.planet and held_over(force, planet, size, kind)[1] then
+    return list, "slinger-ice-oxide"
+  end
   if not catalyst then return list, false end
   local out = {}
   for _, o in ipairs(list) do
     if SL.catalyst_of(o.dock) >= CT.need[size] then out[#out + 1] = o end
   end
-  return out, list[1] ~= nil and out[1] == nil
+  return out, list[1] ~= nil and out[1] == nil and "slinger-no-catalyst"
 end
 
 function SD.can_fire(player, planet, shot, st)
   local a = S.AMMO[shot]
   if not a then return { "iosys-msg.slinger-none", "?" } end
   local k = st and chosen_kind(st, player.force, planet, a.asteroid)
-  local list, short = picks(player.force, planet, a.asteroid, k, wants_catalyst(st, player.force, a.asteroid))
-  if short then return { "iosys-msg.slinger-no-catalyst" } end
+  local list, short = picks(player.force, planet, a.asteroid, k, wants_catalyst(st, player.force, a.asteroid, planet))
+  if short then return { "iosys-msg." .. short } end
   if not list[1] then return { "iosys-msg.slinger-none", SD.size_name(shot) } end
   return nil
 end
--- (asked for twice: one the catalyst is put in -- its reservoir)
-function SD.twice(st, player, shot)
+-- (asked for twice: one the catalyst is put in -- its reservoir; on the planet of ice one that breaks the
+-- ice, not one that makes some)
+function SD.twice(st, player, shot, surface, target)
   local a = S.AMMO[shot]
-  return (a and wants_catalyst(st, player.force, a.asteroid)) or false
+  if not a then return false end
+  local planet = U.surface_planet(surface or player.surface)
+  local catalyst = wants_catalyst(st, player.force, a.asteroid, planet)
+  if planet == C.ice.planet then
+    return not catalyst and target ~= nil and U.ground_under(surface, target, C.left.body[a.asteroid] or 1) == "land"
+  end
+  return catalyst
 end
 -- (the circle shown then: the reservoir's)
 function SD.confirm_radius(st)
@@ -2841,9 +2864,9 @@ end
 function SD.on_point(player, surface, planet, target, shot, st)
   local a = S.AMMO[shot]
   if not a then return nil end
-  local catalyst = wants_catalyst(st, player.force, a.asteroid)
+  local catalyst = wants_catalyst(st, player.force, a.asteroid, planet)
   local list, short = picks(player.force, planet, a.asteroid, st and chosen_kind(st, player.force, planet, a.asteroid), catalyst)
-  if short then return { "iosys-msg.slinger-no-catalyst" } end
+  if short then return { "iosys-msg." .. short } end
   if not list[1] then return { "iosys-msg.slinger-none", SD.size_name(shot) } end
   if catalyst then return nil, SL.infuse(list[1], player.force, player.index, surface, target, shot) end
   return nil, SL.let_fall(list[1], player.force, player.index, surface, target, shot)
@@ -2982,7 +3005,7 @@ function SL.let_fall(pick, force, by, surface, target, shot, catalyst, warn)
     catalyst = catalyst or nil, -- (the catalyst was put in: SL.infuse)
   }
   -- (a reservoir to come: its ground made by the time it lands, scripts/reservoir.lua)
-  if catalyst then
+  if catalyst or U.surface_planet(surface) == C.ice.planet then
     local cfg = C.reservoir[a.asteroid] or C.reservoir
     surface.request_to_generate_chunks(target, math.ceil((cfg.radius + cfg.rough) / 32) + 1)
   end
@@ -3013,7 +3036,7 @@ function SD.init_order(order, player, force, shot)
   -- (what it shows in the queue: the asteroid waited for, any: none)
   order.asteroid = order.kind and name_of(size, order.kind) or nil
   -- (with the catalyst, as the designator's button was when it was ordered)
-  order.catalyst = wants_catalyst(st, force, size) or nil
+  order.catalyst = wants_catalyst(st, force, size, order.planet) or nil
 end
 
 -- (nothing held over the planet: none of its orders is looked at)
@@ -3025,7 +3048,7 @@ function SD.fire(order, target)
   local a = S.AMMO[order.ammo]
   if not (force and surface and a) then return false, "no-asteroid" end
   local list, short = picks(force, order.planet, a.asteroid, order.kind, order.catalyst)
-  if short then return false, "no-catalyst" end
+  if short then return false, short == "slinger-no-catalyst" and "no-catalyst" or "no-asteroid" end
   local pick = list[1]
   if not pick then return false, "no-asteroid" end
   order.fell = pick.held.asteroid
@@ -3102,7 +3125,7 @@ function SL.missing_craters()
       st.left[n] = rec
       rec.mark, rec.under = nil, nil
       if not rec.crater and not U.is_liquid(surface, e.position) then
-        rec.crater = CRT.make(surface, e.position, size_of(e.name:sub(#S.ASTEROID_LEFT + 1)), e)
+        rec.crater = CRT.make(surface, e.position, size_of(S.left_asteroid(e.name)), e)
       end
     end
   end

@@ -4,6 +4,8 @@
 -- asteroid sinks out of reach. (Until 2026-12-30 a dry crater was dug on a planet of water.)
 -- What stands where it comes is destroyed (it dies, so kill records and other mods know), and
 -- what is left over -- ghosts, remains, items on the ground, ore, cliffs, decoratives -- is cleared.
+-- On Aquilo (S.SLINGER.ice) any asteroid breaks the ice that way, with no catalyst; an oxide one with it
+-- makes ice instead: on the sea there, from the middle out, what is ice or built on left as it is.
 -- A planet with no liquid of its own gets none: only the impact. Nor does a place within
 -- S.SLINGER.crater.spawn tiles of where players start (the map setting S.CRATER_SPAWN_GUARD).
 --
@@ -12,7 +14,7 @@
 -- round the impact.
 --
 -- storage.reservoirs = { [id] = job }: job = { surface_index, x, y, size, phases, start_tick, strike,
---   (once begun) xs, ys, bands, names, per, steps, step, buckets, kills }
+--   ice = it makes ice, sinks = nothing is left of it whatever comes (on Aquilo), (once begun) xs, ys, bands, names, per, steps, step, buckets, kills }
 local S = require("shared")
 local U = require("scripts.util")
 local CT = require("scripts.crater")
@@ -20,6 +22,7 @@ local CT = require("scripts.crater")
 local RS = {}
 local C = S.SLINGER.reservoir
 local CR = S.SLINGER.crater
+local C_ICE = S.SLINGER.ice
 
 function RS.cfg(size) return size == "big" and C.big or size == "medium" and C.medium or C end
 
@@ -174,6 +177,12 @@ end
 ------------------------------------------------------------------------------------------------
 -- Filling it
 ------------------------------------------------------------------------------------------------
+-- Whether a strike landed on the planet of ice, where every asteroid comes here (control.lua K.on_left).
+function RS.on_ice(strike)
+  local surface = game.surfaces[strike.surface_index]
+  return surface ~= nil and surface.planet ~= nil and surface.planet.name == C_ICE.planet
+end
+
 -- An asteroid with the catalyst landed (scripts/kinetic.lua K.impact): its reservoir begins
 -- after its delay.
 function RS.start(strike)
@@ -186,10 +195,15 @@ function RS.start(strike)
   local l = liquids_of(planet)
   local x, y = math.floor(strike.position.x), math.floor(strike.position.y)
   local cfg = RS.cfg(size)
-  local guarded = l and sized and not storage.uninstall and RS.guarded(surface, x + 0.5, y + 0.5, cfg)
+  local icy = RS.on_ice(strike)
+  local ice = (icy and strike.catalyst and tostring(strike.asteroid):find(C_ICE.kind, 1, true) ~= nil) or nil
+  -- (in the sea there: it sinks)
+  if icy and not ice and strike.ground ~= "land" then return end
+  local guarded = l and sized and not ice and not storage.uninstall and RS.guarded(surface, x + 0.5, y + 0.5, cfg)
   if guarded then tell(strike, { "iosys-msg.crater-spawn" }) end
   if not l or guarded or storage.uninstall or not sized then
     -- (none: left as any asteroid is, by the ground it landed on)
+    if icy then return end
     if RS.on_strike_left then RS.on_strike_left(strike)
     elseif RS.on_left then RS.on_left(surface, strike.position, strike, false) end
     return
@@ -199,7 +213,7 @@ function RS.start(strike)
   local tau = 2 * math.pi
   storage.reservoirs[storage.next_reservoir] = {
     surface_index = strike.surface_index,
-    x = x, y = y, size = size,
+    x = x, y = y, size = size, ice = ice, sinks = icy or nil,
     phases = { math.random() * tau, math.random() * tau, math.random() * tau },
     start_tick = game.tick + cfg.delay,
     bins = {}, row = -RS.reach(cfg), -- (its shape, worked out a few rows a tick while it waits)
@@ -234,7 +248,13 @@ local function begin(job, surface)
   local cfg = RS.cfg(job.size)
   local o = job.order
   if not o then
-    local tiles = RS.tiles_for(surface, job.x + 0.5, job.y + 0.5)
+    local tiles
+    if job.ice then
+      tiles = C_ICE.tiles
+      for _, n in ipairs(tiles) do if not prototypes.tile[n] then return false end end
+    else
+      tiles = RS.tiles_for(surface, job.x + 0.5, job.y + 0.5)
+    end
     if not tiles then return false end
     o = { k = 0, last = math.floor(2 * RS.reach(cfg) * BIN), made = {}, xs = {}, ys = {}, bands = {}, names = tiles }
     job.order = o
@@ -243,7 +263,8 @@ local function begin(job, surface)
   local bins, made, xs, ys, bands, cx, cy = job.bins, o.made, o.xs, o.ys, o.bands, job.x, job.y
   local floor, n = math.floor, #xs
   for k = o.k, math.min(o.k + BINS - 1, o.last) do
-    local b = bins[k]
+    local at = job.ice and o.last - k or k -- (ice: from the middle out)
+    local b = bins[at]
     if b then
       for i = 1, #b, 3 do
         local x, y = cx + b[i], cy + b[i + 1]
@@ -253,14 +274,14 @@ local function begin(job, surface)
         if m == nil then m = surface.is_chunk_generated({ cxk, cyk }); made[ck] = m end
         if m then n = n + 1; xs[n], ys[n], bands[n] = x, y, b[i + 2] end
       end
-      bins[k] = nil
+      bins[at] = nil
     end
   end
   o.k = o.k + BINS
   if o.k <= o.last then return nil end
   job.bins, job.order = nil, nil
   if n == 0 then return false end
-  local tiles, per = o.names, math.ceil(n / cfg.fill)
+  local tiles, per = o.names, math.ceil(n / (job.ice and C_ICE.fill[job.size] or cfg.fill))
   job.xs, job.ys, job.bands, job.names = xs, ys, bands, tiles
   job.per, job.steps, job.step, job.kills = per, math.ceil(n / per), 0, 0
   job.nameset = { [tiles[1]] = true, [tiles[2]] = true, [tiles[3]] = true }
@@ -353,13 +374,17 @@ local function advance(job, surface, force)
   local first = (job.step - 1) * job.per + 1
   for i = first, math.min(job.step * job.per, #job.xs) do
     local x, y, band = job.xs[i], job.ys[i], job.bands[i]
-    if not RS.as_deep(surface.get_tile(x, y), band, job.rank) then
+    if job.ice then
+      -- (only over the sea)
+      local tile = surface.get_tile(x, y)
+      if tile.valid and U.tile_kind(tile) ~= "land" then tiles[#tiles + 1] = { name = job.names[band], position = { x, y } } end
+    elseif not RS.as_deep(surface.get_tile(x, y), band, job.rank) then
       -- (a tile of liquid as deep already, or deeper, stays as it is -- the lake it was
       -- dropped in is made no shallower, only deeper; user, 2026-12-15)
       tiles[#tiles + 1] = { name = job.names[band], position = { x, y } }
     end
   end
-  if tiles[1] then surface.set_tiles(tiles, true, true, true, true) end
+  if tiles[1] then surface.set_tiles(tiles, true, not job.ice, true, true) end
   -- what those that died left behind
   if died then
     clear_in(surface, job, { { died[1] - 1, died[2] - 1 }, { died[3] + 1, died[4] + 1 } })
@@ -405,15 +430,17 @@ function RS.tick(tick)
       if begin(job, surface) == false then
         -- (no liquid there: the asteroid left where it landed, as a big one)
         list[id] = nil
-        if RS.on_left then RS.on_left(surface, { x = job.x + 0.5, y = job.y + 0.5 }, job.strike, false) end
+        if RS.on_left and not job.sinks then RS.on_left(surface, { x = job.x + 0.5, y = job.y + 0.5 }, job.strike, false) end
       end
     elseif tick >= job.start_tick then
       -- (one tick files what stands there; then the steps)
-      if not job.buckets then
+      if not job.buckets and job.ice then
+        job.buckets = {} -- (nothing there is in its way)
+      elseif not job.buckets then
         file(job, surface)
         CT.flooded(surface, job.x + 0.5, job.y + 0.5, RS.reach(cfg)) -- (craters of asteroids gone before)
       elseif advance(job, surface, force) then
-        finish(job, surface)
+        if not job.ice then finish(job, surface) end
         list[id] = nil
       end
     end

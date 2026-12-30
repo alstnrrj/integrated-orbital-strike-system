@@ -202,6 +202,13 @@ return function()
         if not next(e.emissions_per_second) then e.emissions_per_second = nil end
       end
       list[#list + 1] = e
+      -- (partly melted by the C.H.E.L.I.O.S. beam: the script draws it, scripts/melt.lua)
+      local m = table.deepcopy(e)
+      m.name = S.ASTEROID_MELT .. name
+      m.hidden = true
+      m.pictures = nil
+      m.picture = { filename = "__core__/graphics/empty.png", size = 1 }
+      list[#list + 1] = m
     end
   end
   if list[1] then data:extend(list) end

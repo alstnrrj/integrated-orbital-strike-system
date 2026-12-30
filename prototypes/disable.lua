@@ -108,6 +108,11 @@ if not chelios then
   })
 end
 
+-- melting an asteroid takes both: the beam and the asteroid siege cannon
+if not (chelios and data.raw.technology[S.TECH_SLINGER]) then
+  drop({ { "technology", S.TECH_MELT }, { "item", S.ASTEROID_HEATED }, { "tips-and-tricks-item", S.TIPS.melt } })
+end
+
 -- nothing that kills: no predictive strike, so nothing for the broadening perspectives research to lead to
 -- (the predictive strike tip goes with its research: a tip may not wait for a research not there)
 if not (kinetic or thunder) then

@@ -402,7 +402,7 @@ function SD.hud(st, ready, tail, player)
     { "iosys-gui.hud-slinger-2", S.count_text(ready) },
     { "", SD.size_name(shot), " · ", kind, "\n", { "iosys-gui.hud-tip-point" }, "\n", { "iosys-gui.hud-tip-slinger-size" },
       "\n", { "iosys-gui.hud-tip-slinger-kind" }, "\n",
-      { "iosys-gui.hud-tip-slinger", tostring(SD.land_seconds and player and SD.land_seconds(st, player.force) or 30) } }
+      { "iosys-gui.hud-tip-slinger", tostring(SD.land_seconds and player and SD.land_seconds(st, player.force, player.surface.planet and player.surface.planet.name) or 30) } }
 end
 
 return W

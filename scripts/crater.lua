@@ -135,6 +135,26 @@ function CT.make(surface, pos, size, entity, strike)
   return id
 end
 
+-- Hot again (melted by a beam, scripts/melt.lua): as hot as level (0 .. 1) of just fallen, cooling from there.
+function CT.reheat(id, level)
+  local c = storage.impact_craters and storage.impact_craters[id]
+  local surface = c and game.surfaces[c.si]
+  if not surface then return end
+  local start = game.tick - math.floor((1 - level) * CR.heat.ticks)
+  if not (c.heat and c.heat.valid) then
+    local h = 32 / CR.heat.px
+    c.heat = rendering.draw_sprite({ sprite = S.CRATER_PICTURE .. c.size .. "-heat", surface = surface, target = { x = c.x, y = c.y },
+      x_scale = h, y_scale = h, tint = { 0, 0, 0, 0 }, render_layer = "ground-layer-5", light_mode = "glow" })
+    c.start = start
+  elseif c.start < start then
+    c.start = start
+  end
+  local k = math.max(0, 1 - (game.tick - c.start) / CR.heat.ticks) ^ CR.heat.curve
+  c.heat.color = CT.heat_color(k, CR.heat.ground)
+  if c.rock and c.rock.valid then c.rock.color = CT.heat_color(k, CR.heat.rock) end
+  look_at(c, game.tick + CR.heat.every)
+end
+
 -- The asteroid of a crater is gone: it goes too, in its time; at once where the ground is liquid now.
 function CT.asteroid_gone(id)
   local c = storage.impact_craters and storage.impact_craters[id]

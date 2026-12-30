@@ -46,6 +46,8 @@ data:extend({
 if data.raw.technology[S.TECH_SLINGER] then
   data:extend({ tip("slinger", "d-d", "[item=" .. S.GRAPPLER .. "]", S.TECH_SLINGER, 1) })
 end
+-- (melting what it leaves: only with C.H.E.L.I.O.S. too, prototypes/disable.lua)
+data:extend({ tip("melt", "d-d-a", "[entity=iron-ore]", S.TECH_MELT, 2) })
 if data.raw.technology[S.TECH_CATALYST] then
-  data:extend({ tip("crater", "d-d-a", "[item=" .. S.CATALYST .. "]", S.TECH_CATALYST, 2) })
+  data:extend({ tip("crater", "d-d-b", "[item=" .. S.CATALYST .. "]", S.TECH_CATALYST, 2) })
 end

@@ -360,9 +360,9 @@ do
   } })
 end
 
-local CATALYST_ICON = { { icon = "__integrated-orbital-strike-system__/graphics/icons/promethium-catalyst.png", icon_size = 64 } }
+local CATALYST_ICON = { { icon = "__integrated-orbital-strike-system__/graphics/icons/tritium-catalyst.png", icon_size = 64 } }
 data:extend({
-  -- The promethium catalyst (user, 2026-12-10): charged into the grapplers, it draws out the asteroid's
+  -- The tritium catalyst (user, 2026-12-10): charged into the grapplers, it draws out the asteroid's
   -- own power when it is let go (the crater: docs/todo.md). Ten to a stack, as a grappler's hidden box holds.
   {
     type = "item", name = S.CATALYST, icons = CATALYST_ICON,
@@ -391,7 +391,6 @@ data:extend({
     subgroup = "aquilo-processes", order = "z[iosys]-a[catalyst]",
     energy_required = 10,
     ingredients = {
-      { type = "item", name = "promethium-asteroid-chunk", amount = 5 },
       { type = "item", name = "nuclear-fuel", amount = 1 },
       { type = "item", name = "lithium-plate", amount = 2 },
       { type = "fluid", name = "fluoroketone-cold", amount = 50 },
@@ -420,13 +419,13 @@ data:extend({
       time = 60,
     },
   },
-  -- The promethium catalyst (user, 2026-12-15; the huge ones' own research till then): after promethium
+  -- The tritium catalyst (user, 2026-12-15; the huge ones' own research till then): after promethium
   -- (2026-12-06: it makes water tiles, so it comes last). Every science pack.
   -- Its icon: tools/catalyst_tech_icon.py A; the item's: tools/catalyst_icon.py (credits.txt).
   {
     type = "technology",
     name = S.TECH_CATALYST,
-    icon = "__integrated-orbital-strike-system__/graphics/technology/promethium-catalyst.png",
+    icon = "__integrated-orbital-strike-system__/graphics/technology/tritium-catalyst.png",
     icon_size = 256,
     effects = {
       { type = "unlock-recipe", recipe = S.CATALYST },
@@ -437,14 +436,14 @@ data:extend({
       { type = "nothing", effect_description = { "modifier-description.iosys-catalyst-crater" },
         icon = "__space-age__/graphics/icons/huge-metallic-asteroid.png", icon_size = 64 },
     },
-    prerequisites = { S.TECH_SLINGER, "promethium-science-pack" },
+    prerequisites = { S.TECH_SLINGER, "cryogenic-science-pack" },
     unit = {
-      count = 3000,
+      count = 2000,
       ingredients = {
-        { "automation-science-pack", 1 }, { "logistic-science-pack", 1 }, { "military-science-pack", 1 },
-        { "chemical-science-pack", 1 }, { "production-science-pack", 1 }, { "utility-science-pack", 1 },
-        { "space-science-pack", 1 }, { "metallurgic-science-pack", 1 }, { "electromagnetic-science-pack", 1 },
-        { "agricultural-science-pack", 1 }, { "cryogenic-science-pack", 1 }, { "promethium-science-pack", 1 },
+        { "automation-science-pack", 1 }, { "logistic-science-pack", 1 }, { "chemical-science-pack", 1 },
+        { "production-science-pack", 1 }, { "utility-science-pack", 1 }, { "space-science-pack", 1 },
+        { "metallurgic-science-pack", 1 }, { "agricultural-science-pack", 1 }, { "electromagnetic-science-pack", 1 },
+        { "cryogenic-science-pack", 1 },
       },
       time = 60,
     },

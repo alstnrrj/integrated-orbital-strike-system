@@ -125,7 +125,7 @@ S.TIPS = {
   chelios = "iosys-tips-chelios",
   status = "iosys-tips-status", chelios_leaf = "iosys-tips-chelios-leaf", chelios_beam = "iosys-tips-chelios-beam",
   chelios_build = "iosys-tips-chelios-build", chelios_overclock = "iosys-tips-chelios-overclock",
-  crater = "iosys-tips-crater", slinger = "iosys-tips-slinger",
+  crater = "iosys-tips-crater", slinger = "iosys-tips-slinger", melt = "iosys-tips-melt",
 }
 
 -- Automatic strikes of the gazer (scripts/gazer_auto.lua): like the vanilla artillery, it fires
@@ -350,6 +350,11 @@ S.ICE_THROWN = "iosys-ice-thrown"
 S.TECH_EVAPORATE = "iosys-ore-evaporation-experiment"
 S.ORE_HEATED = "iosys-ore-heated"
 S.EVAPORATE_SECONDS = 10
+-- Asteroid melting (C.H.E.L.I.O.S. with the asteroid siege cannon, scripts/melt.lua): completes when beams
+-- have stood on an asteroid left in the ground for S.MELT_SECONDS seconds, counted the same way.
+S.TECH_MELT = "iosys-asteroid-melting"
+S.ASTEROID_HEATED = "iosys-asteroid-heated"
+S.MELT_SECONDS = 10
 -- Second sun (C.H.E.L.I.O.S., scripts/sun.lua): a condenser in a planet's orbit spreads its photons
 -- over the planet's night side; while one is up the planet is always day (LuaSurface.always_day).
 S.TECH_SUN = "iosys-second-sun"
@@ -553,11 +558,11 @@ S.GRAPPLER_CATEGORY = "iosys-asteroid-grappler"
 S.GRAPPLER_MASS = "iosys-held-asteroid-mass-"     -- + the asteroid's name: the foundation again, heavier by that asteroid
 S.FOUNDATION = "space-platform-foundation"        -- the only tile swapped for those
 S.TECH_SLINGER = "iosys-asteroid-slinger"
--- The promethium catalyst's research (2026-12-15; till then "iosys-asteroid-slinger-huge", the huge ones' own:
+-- The tritium catalyst's research (2026-12-15; till then "iosys-asteroid-slinger-huge", the huge ones' own:
 -- they need no research now). Its item and recipe: S.CATALYST. Till the crater is made (docs/todo.md), a
 -- huge one leaves its reservoir once this is researched.
-S.TECH_CATALYST = "iosys-promethium-catalyst"
-S.CATALYST = "iosys-promethium-catalyst"
+S.TECH_CATALYST = "iosys-tritium-catalyst"
+S.CATALYST = "iosys-tritium-catalyst"
 -- (the hidden box over each grappler the catalyst is charged into, by inserter: scripts/slinger.lua)
 S.CATALYST_BOX = "iosys-grappler-catalyst-box"
 -- The crater an asteroid leaves on ground (user, 2026-12-30; scripts/crater.lua): its pictures (+ size, and
@@ -727,6 +732,11 @@ S.SLINGER = {
     big = { radius = 25, rough = 1.5, edge = 2, mid = 4, delay = 60, fill = 3 * 60 },
     -- (a medium one's, 2026-12-15: as wide as an atomic bomb's lava on Vulcanus)
     medium = { radius = 12, rough = 0.75, edge = 1.5, mid = 3, delay = 60, fill = 90 } },
+  -- The planet of ice over a sea (user, 2026-12-30): any asteroid breaks the ice there into a reservoir, with
+  -- no catalyst, and sinks, as it does in the sea. The catalyst goes only into one of kind there: its
+  -- broken ice covers the sea, as wide as a reservoir, with ice to stand on, filled from the middle out in fill ticks.
+  ice = { planet = "aquilo", kind = "oxide", tiles = { "ice-rough", "ice-rough", "ice-smooth" },
+    fill = { medium = 15, big = 30, huge = 60 } },
   -- The crater on ground (scripts/crater.lua; its pictures: tools/impact_crater_export.py): its rim's radius
   -- in tiles, the pictures' pixels a tile and sizes, their own earth (0 .. 255) and how many times brighter
   -- they are than it. stay: ticks it lies on after its asteroid is gone, the last fade of them fading.
@@ -761,6 +771,18 @@ S.SLINGER = {
     stone = 10,                 -- (an asteroid with no chunk: this much stone for each)
     -- (its body: the tiles within this of where it lands say what it landed on -- U.ground_under)
     body = { medium = 1, big = 2, huge = 4.5 },
+  },
+  -- Melted by the C.H.E.L.I.O.S. beam into an ore patch (scripts/melt.lua; user, 2026-12-30): the photons it
+  -- takes, the patch's width in tiles, its weight (S.SLINGER.mass_of) for each piece of ore, and the ore by
+  -- what it is made of (one for each asteroid, with its chance; any other: other). Its picture shrinks by
+  -- shrink and flattens by sink on the way.
+  melt = {
+    photons = { medium = 250, big = 1000, huge = 4000 },
+    width = { medium = 9, big = 18, huge = 25 },
+    per = 2,
+    ores = { metallic = { { "iron-ore", 0.7 }, { "copper-ore", 0.3 } }, carbonic = { { "coal", 1 } }, oxide = { { "calcite", 1 } } },
+    other = "stone",
+    shrink = 0.55, sink = 0.25,
   },
   -- The grappler's look (5단계 1, tools/grappler_export.py): the collector's pictures in body grey, its
   -- plates (graphics/entity/grappler) in plate blue, the tungsten cover over them. Its status lamp
@@ -883,7 +905,7 @@ S.SLINGER = {
   -- boxes are shut. A medium one too (the same day): a small crater, no cliffs.
   catalyst = { need = { medium = 1, big = 2, huge = 10 }, flow = { medium = 120, big = 180, huge = 300 }, box = 10,
     cap = { medium = 5, big = 10, huge = 30 },
-    color = { 1, 0.27, 0.47 }, dot_ticks = 40 },
+    color = { 0.35, 1, 0.3 }, dot_ticks = 40 },
   drop = { open = 15, sink = 480, small = 0.3, dark = 0.35, fade = 0.55, spin = 0,
     retract = { 24, 84 } }, -- (the arms coming back: the collector's sound as they start, user 2026-12-07)
 }
@@ -914,6 +936,12 @@ S.ASTEROID_SMOKE = "iosys-asteroid-smoke-"        -- + size .. "-" .. strength: 
 S.ASTEROID_LEFT = "iosys-asteroid-left-"          -- + asteroid name: the asteroid left in the ground (S.SLINGER.left)
 -- Whether an entity name is an asteroid left in the ground .
 function S.is_left(name) return name:sub(1, #S.ASTEROID_LEFT) == S.ASTEROID_LEFT end
+S.ASTEROID_MELT = S.ASTEROID_LEFT .. "melting-"   -- + asteroid name: the same, partly melted (no picture: scripts/melt.lua)
+-- (the asteroid one left in the ground was)
+function S.left_asteroid(name)
+  if name:sub(1, #S.ASTEROID_MELT) == S.ASTEROID_MELT then return name:sub(#S.ASTEROID_MELT + 1) end
+  return name:sub(#S.ASTEROID_LEFT + 1)
+end
 -- The shots: the size held, dropped. Their impact is the tungsten rod's for now (its effects and
 -- sounds), wider and harder: medium x1.5, big x3 of its damage (user, 2026-12-06). Cliffs are left.
 S.SLINGER_SHOTS = { medium = "iosys-slinger-medium", big = "iosys-slinger-large", huge = "iosys-slinger-huge" }

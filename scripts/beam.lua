@@ -32,6 +32,7 @@
 --     targets = { { e, su } ... } (a hunt's), total, next_assign, lifted (why it waits), begun,
 --     evap = { box, left, kept, next } (a sweep over resources its player evaporates: the box
 --     around them, how many are left, how many the drills keep, when it may look again),
+--     melt = true (a hunt of asteroids left in the ground, to melt them: scripts/melt.lua),
 --     marks (its position warning: render objects), marks_wp (the sweep's way drawn from there) }
 local S = require("shared")
 local U = require("scripts.util")
@@ -42,6 +43,7 @@ local AC = require("scripts.achievements")
 local G = require("scripts.gazer")
 local LK = require("scripts.beam_look")
 local EV = require("scripts.evaporate")
+local ML = require("scripts.melt")
 local LN = require("scripts.link")
 
 local BM = {}
@@ -844,6 +846,7 @@ end
 -- too few; 0 when nothing gets through. A demolisher always gets all of them: it heals fast (2400 to
 -- 24000 a second), which the sum below leaves out, so fewer near its end would let it heal back.
 function BM.cannons_for(t, per_cannon, bonus, most)
+  if t.melt then return most end -- (one asteroid after the other, with all of them)
   local proto = t.su and t.su.prototype or t.e.prototype
   local health = t.su and (t.su.health or 0) or (t.e.health or 0)
   local per_second = 60 / C.beam_pulse
@@ -910,6 +913,8 @@ function BM.assign(targets, avail, per_cannon, bonus, from, rest)
   end
   return out
 end
+
+local function hunt_done(task) return task.melt and "chelios-melt-all-done" or "chelios-hunt-done" end
 
 -- Hunts with the group's cannons: keeps the beams that go on as they were, aims the others again
 -- (a beam as wide as before goes to its new enemy; another comes down at once in the place of one
@@ -1166,12 +1171,20 @@ function BM.order(player, surface, planet, area, mode, start, given)
     if not list[1] then
       if left_out > 0 then return nil, "chelios-hunt-needs-predict" end
       -- no enemy there, evaporation on: the resources in it evaporated instead (a sweep over them)
-      local n, box, kept = 0, nil, nil
-      if BM.evaporates(player) then n, box, kept = EV.survey(player.force, surface, task.area) end
-      if n == 0 then return nil, "no-targets" end
-      task.kind = "sweep"
-      task.evap = { box = box, left = n, kept = kept }
-      note = { "chelios-hunt-evap", n }
+      -- (asteroids left in the ground first, and only those: melted into ore; user, 2026-12-30)
+      local on = BM.evaporates(player)
+      local rocks = on and ML.researched(player.force) and ML.targets(player.force, surface, task.area) or {}
+      if rocks[1] then
+        task.melt, task.targets, task.total = true, rocks, #rocks
+        note = { "chelios-hunt-melt", #rocks }
+      else
+        local n, box, kept = 0, nil, nil
+        if on then n, box, kept = EV.survey(player.force, surface, task.area) end
+        if n == 0 then return nil, "no-targets" end
+        task.kind = "sweep"
+        task.evap = { box = box, left = n, kept = kept }
+        note = { "chelios-hunt-evap", n }
+      end
     else
       task.targets, task.total = list, #list
       if left_out > 0 then note = { "chelios-hunt-left-out", left_out } end
@@ -1241,7 +1254,7 @@ local function begin(task, surface, left)
     end
     aim_parts(g, surface)
   else
-    if not hunt_regroup(g, task, surface, true) then end_task(task, "chelios-hunt-done"); return nil end
+    if not hunt_regroup(g, task, surface, true) then end_task(task, hunt_done(task)); return nil end
   end
   storage.beams[g.key] = g
   BM.draw_marks(task, true)
@@ -1361,7 +1374,7 @@ local function allocate_all()
           g.alloc = free
           -- (fewer cannons than its beams are made of: who hunts whom again)
           if free < demand(g) - 1e-9 and was ~= free then
-            if not hunt_regroup(g, t, surface, not g.firing) then end_task(t, "chelios-hunt-done"); g = nil end
+            if not hunt_regroup(g, t, surface, not g.firing) then end_task(t, hunt_done(t)); g = nil end
           end
           go(e, g, free)
         end
@@ -1949,6 +1962,7 @@ function BM.pulse(g, surface)
   -- fired by hand (not a hunt): the resources under it evaporate, if its player has that on (a
   -- sweep's as it was ordered, and only those in its area)
   local stood = false
+  local warmed, melted -- (an asteroid left in the ground: scripts/melt.lua)
   local evap, evap_area
   if g.task then
     evap, evap_area = g.task.evap ~= nil, g.task.area
@@ -1975,14 +1989,24 @@ function BM.pulse(g, surface)
     AC.beam_dealing = nil
     kills, dealt = kills + kp, dealt + dp
     if BM.on_hit then BM.on_hit(g, died) end
-    if g.mode ~= "hunt" then
+    local melts = g.task and g.task.melt
+    if g.mode ~= "hunt" or melts then
       -- (by the photons it takes: its strength times its width)
-      local _, on = EV.hit(force, surface, { x = p.x, y = p.y }, R, n * thirst(p.k) * (1 + bonus), evap, evap_area, p)
-      stood = stood or on
+      local at, power = { x = p.x, y = p.y }, n * thirst(p.k) * (1 + bonus)
+      -- (an asteroid under it first: the ore round it is left alone meanwhile; an area strike melts none)
+      local state, ore = ML.hit(force, surface, at, R, power, melts or (g.mode == "hold" and evap))
+      if state == "stood" then warmed = true elseif state == "done" then melted = ore end
+      if g.mode ~= "hunt" and state ~= "melting" and state ~= "done" then
+        local _, on = EV.hit(force, surface, at, R, power, evap, evap_area, p)
+        stood = stood or on
+      end
     end
   end
   if stood then EV.count(force, surface, C.beam_pulse) end
+  if warmed then ML.count(force, surface, C.beam_pulse) end
   record(g, shares, total, kills, dealt)
+  -- (held on the asteroid until it was ore: it goes out, or it would evaporate that at once)
+  if melted and g.mode == "hold" then stop(g, "chelios-melt-done", { "entity-name." .. melted }) end
 end
 
 -- The ground around the beams in sight (the button is held down, so the player cannot light it):
@@ -2219,7 +2243,7 @@ local function step(g, tick)
         if not gone then task.next_assign = tick + C.hunt_every end
       end
       if gone and tick >= (task.next_assign or 0) then
-        if not hunt_regroup(g, task, surface, false) then end_task(task, "chelios-hunt-done"); return end
+        if not hunt_regroup(g, task, surface, false) then end_task(task, hunt_done(task)); return end
       end
       if task.fired % 60 == 0 then check_stall(g, task, tick) end
     end
@@ -2230,9 +2254,22 @@ local function step(g, tick)
     end
     if done then end_task(task, "chelios-sweep-done"); return end
     -- (a sweep over resources has no longest time: it ends with them, or with the photons)
-    if task.fired >= C.task_max_ticks and not task.evap and not task.auto then end_task(task, "chelios-task-time", math.floor(C.task_max_ticks / 3600)); return end
+    if task.fired >= C.task_max_ticks and not task.evap and not task.melt and not task.auto then end_task(task, "chelios-task-time", math.floor(C.task_max_ticks / 3600)); return end
   elseif tick >= g.ends then
     stop(g, "chelios-beam-time")
+  end
+end
+
+-- An asteroid began to melt, another entity now: the strikes that hunt it go on with that.
+ML.on_swap = function(old, new)
+  for _, list in pairs(storage.beam_tasks or {}) do
+    for _, t in ipairs(list) do
+      local mine = false
+      for _, q in ipairs(t.melt and t.targets or {}) do
+        if q.e == old then q.e, mine = new, true end
+      end
+      if mine and storage.beams[task_key(t)] then BM.draw_marks(t, true) end
+    end
   end
 end
 

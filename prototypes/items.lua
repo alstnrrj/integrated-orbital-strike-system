@@ -314,6 +314,18 @@ data:extend({
     hidden_in_factoriopedia = true,
     auto_recycle = false,
   },
+  -- A second a C.H.E.L.I.O.S. beam stood on an asteroid left in the ground: only counted, for the asteroid
+  -- melting (scripts/melt.lua).
+  {
+    type = "item",
+    name = S.ASTEROID_HEATED,
+    icon = "__space-age__/graphics/icons/big-metallic-asteroid.png",
+    icon_size = 64,
+    stack_size = 1,
+    hidden = true,
+    hidden_in_factoriopedia = true,
+    auto_recycle = false,
+  },
   -- Fish released on a planet other than Nauvis: never exists as an item, only counted for
   -- the broadening perspectives research (scripts/fish.lua).
   {

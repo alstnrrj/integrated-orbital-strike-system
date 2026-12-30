@@ -144,6 +144,19 @@ data:extend({
     prerequisites = { S.TECH_CHELIOS },
     research_trigger = { type = "craft-item", item = S.ORE_HEATED, count = S.EVAPORATE_SECONDS },
   },
+  -- Asteroid melting (C.H.E.L.I.O.S. and the asteroid siege cannon): completes when beams have stood on an
+  -- asteroid left in the ground for S.MELT_SECONDS seconds. (Its picture: the game's icons, for now.)
+  {
+    type = "technology",
+    name = S.TECH_MELT,
+    icons = {
+      { icon = "__space-age__/graphics/icons/big-metallic-asteroid.png", icon_size = 64 },
+      { icon = "__base__/graphics/icons/signal/signal-fire.png", icon_size = 64, scale = 0.5, shift = { 32, 32 } },
+    },
+    effects = { note("__base__/graphics/icons/signal/signal-fire.png", 64, "iosys-asteroid-melt") },
+    prerequisites = { S.TECH_SLINGER, S.TECH_EVAPORATE },
+    research_trigger = { type = "craft-item", item = S.ASTEROID_HEATED, count = S.MELT_SECONDS },
+  },
   -- Afraid of the dark (C.H.E.L.I.O.S.): a moment of night on a freezing planet without night vision
   -- (scripts/dark.lua) gives the idea of the second sun.
   {
@@ -381,6 +394,7 @@ if settings.startup[S.SETTING_TRIGGER_PACKS] and settings.startup[S.SETTING_TRIG
     [S.TECH_CAPTURE] = { 1500, { MIL, UTI, ELE } },
     [S.TECH_ANOMALY] = { 1750, { MIL, UTI, MET, ELE } },
     [S.TECH_EVAPORATE] = { 1500, { MIL, UTI, AGR } },
+    [S.TECH_MELT] = { 1500, { MIL, UTI, MET, ELE, AGR } },
     [S.TECH_MOVEMENT] = { 1500, { MIL, UTI, MET, ELE, AGR } },
     [S.TECH_DARK] = { 1500, { MIL, PRO, UTI, MET, ELE, AGR, CRY } },
   }

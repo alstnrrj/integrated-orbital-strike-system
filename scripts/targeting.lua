@@ -247,6 +247,14 @@ end
 -- ore cracking (while it is chosen, after the same research), the
 -- controls ("?": its tooltip, and a click shows them under the lines or hides them; kept per player,
 -- shown at first) and the camera.
+local function evap_tip(force)
+  local tip = { "", { "iosys-gui.beam-evaporate" }, "\n", { "iosys-gui.beam-evaporate-tooltip" } }
+  if U.researched(force, S.TECH_MELT) then
+    tip[#tip + 1] = "\n"
+    tip[#tip + 1] = { "iosys-gui.beam-melt-tooltip" }
+  end
+  return tip
+end
 local HELP_GREY = { 0.72, 0.72, 0.72 }
 -- Room for the lines beside the buttons: the width inside the HUD (as the camera's) less its handle
 -- (10 and its margin 4) and the row's spacing, then less each button shown with its spacing.
@@ -296,7 +304,7 @@ function TG.update_hud(player)
         },
         {
           type = "sprite-button", name = "iosys_hud_evaporate", style = "iosys_quiet_frame_action_button", sprite = "virtual-signal/signal-fire",
-          tooltip = { "", { "iosys-gui.beam-evaporate" }, "\n", { "iosys-gui.beam-evaporate-tooltip" } },
+          tooltip = evap_tip(player.force),
           visible = false,
           handler = { [defines.events.on_gui_click] = hud_handlers.evaporate },
         },
@@ -356,6 +364,7 @@ function TG.update_hud(player)
   if evap.style.name ~= "frame_action_button" then evap.style = "frame_action_button" end
   evap.visible = W.get(weapon_of(st, player.force)).kind == "beam" and BM.researched_evaporation(player.force)
   evap.toggled = st.evaporate == true
+  if evap.visible then evap.tooltip = evap_tip(player.force) end -- (its line about asteroids: once researched)
   -- ore cracking: with K.O.M.E.T. chosen, after the evaporation research
   local crack = row.iosys_hud_crack
   crack.visible = weapon_of(st, player.force) == "kinetic" and EV.crack_unlocked(player.force)
@@ -379,7 +388,7 @@ function TG.update_hud(player)
   local cat = row.iosys_hud_catalyst
   local sdef = W.get("slinger")
   local shown, usable, on = false, false, false
-  if weapon_of(st, player.force) == "slinger" and sdef and sdef.catalyst_state then shown, usable, on = sdef.catalyst_state(st, player.force) end
+  if weapon_of(st, player.force) == "slinger" and sdef and sdef.catalyst_state then shown, usable, on = sdef.catalyst_state(st, player.force, U.surface_planet(player.surface)) end
   cat.visible = shown
   if shown then
     cat.enabled = usable
@@ -387,6 +396,9 @@ function TG.update_hud(player)
     cat.tooltip = { "", { "iosys-gui.slinger-catalyst" }, "\n", { on and "iosys-gui.slinger-catalyst-on" or "iosys-gui.slinger-catalyst-off" },
       "\n", { "iosys-gui.slinger-catalyst-tip", tostring(S.SLINGER.catalyst.need.medium), tostring(S.SLINGER.catalyst.need.big),
         tostring(S.SLINGER.catalyst.need.huge) } }
+    if U.surface_planet(player.surface) == S.SLINGER.ice.planet then
+      cat.tooltip = { "", cat.tooltip, "\n", { "iosys-gui.slinger-catalyst-ice" } }
+    end
   end
   row.iosys_hud_cam_toggle.caption = st.cam_closed and "▼" or "▲"
   -- the lines wrap where the buttons begin (a long line would push them out of the HUD)
@@ -1418,7 +1430,7 @@ function TG.on_select(event)
     else
       local msg = def.can_fire and def.can_fire(player, planet, shot, st)
       -- (a crater or reservoir, asked for twice: with the catalyst put in, scripts/slinger.lua)
-      local twice = def.twice and def.twice(st, player, shot)
+      local twice = def.twice and def.twice(st, player, shot, surface, target)
       if msg and def.init_order and O.queue_allowed(player.force, player) then
         -- (none held: it waits in the queue for one, as an order of this one target)
         local at = target

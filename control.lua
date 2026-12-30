@@ -101,7 +101,7 @@ K.on_landed = AC.rod_impact
 K.on_reservoir = RS.start
 RS.on_kills = K.record_kills
 -- (the asteroid left in the ground: S.SLINGER.left; and gone again, with what was kept for it)
-K.on_left = function(strike) SL.leave_strike(strike) end
+K.on_left = function(strike) if RS.on_ice(strike) then RS.start(strike) else SL.leave_strike(strike) end end
 RS.on_left = SL.leave_crater
 RS.on_strike_left = SL.leave_strike
 script.on_event(defines.events.on_object_destroyed, function(e) SL.left_gone(e.registration_number) end)
@@ -787,7 +787,7 @@ local function on_research(e)
       GUI.update_button(player)
     end
   elseif name == S.TECH_QUEUE or name == S.TECH_RED or name == S.TECH_AUTO or name == S.TECH_PREDICT
-    or name == S.TECH_EVAPORATE then
+    or name == S.TECH_EVAPORATE or name == S.TECH_MELT then
     for _, player in pairs(e.research.force.players) do
       GUI.refresh(player)
       TG.update_hud(player)

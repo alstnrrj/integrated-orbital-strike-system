@@ -887,7 +887,7 @@ local function view_queue(content, player)
         tbl.add({ type = "label", caption = S.weapon_icon("chelios"), tooltip = S.weapon_name("chelios") })
         if t.kind == "hunt" then
           local left, total = BM.hunt_left(t)
-          tbl.add({ type = "label", caption = { "iosys-gui.chelios-task-hunt", left, total } })
+          tbl.add({ type = "label", caption = { t.melt and "iosys-gui.chelios-task-melt" or "iosys-gui.chelios-task-hunt", left, total } })
         elseif t.evap then
           tbl.add({ type = "label", caption = { "iosys-gui.chelios-task-evap", t.evap.left } })
         else
