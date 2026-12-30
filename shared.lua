@@ -61,6 +61,7 @@ S.CHAIN_BEAM_RED = "iosys-thunder-chain-beam-red"
 S.ACCEL_BEAM = "iosys-accel-arc"
 S.ACCEL_BEAM_RED = "iosys-accel-arc-red"
 S.THUNDER_FIRE = "iosys-impact-fire-thunder"
+S.BEAM_FLAME = "iosys-beam-flame"
 S.THUNDER_DISPLAY = "iosys-orbital-thunderstrike"  -- display-only ammo item for the bonus window
 S.RED_DISPLAY = "iosys-orbital-red-sprite"         -- the same for red sprites
 S.NO_TARGET = "iosys-no-target"   -- trigger target type no entity has; keeps the bombarder from aiming on its own
