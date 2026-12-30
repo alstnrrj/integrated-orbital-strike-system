@@ -62,6 +62,7 @@ S.ACCEL_BEAM = "iosys-accel-arc"
 S.ACCEL_BEAM_RED = "iosys-accel-arc-red"
 S.THUNDER_FIRE = "iosys-impact-fire-thunder"
 S.BEAM_FLAME = "iosys-beam-flame"
+S.BEAM_TREE_FLAME = "iosys-beam-flame-on-tree"      -- what it spreads to trees
 S.THUNDER_DISPLAY = "iosys-orbital-thunderstrike"  -- display-only ammo item for the bonus window
 S.RED_DISPLAY = "iosys-orbital-red-sprite"         -- the same for red sprites
 S.NO_TARGET = "iosys-no-target"   -- trigger target type no entity has; keeps the bombarder from aiming on its own
@@ -351,11 +352,11 @@ S.EVAPORATE_SECONDS = 10
 -- Second sun (C.H.E.L.I.O.S., scripts/sun.lua): a condenser in a planet's orbit spreads its photons
 -- over the planet's night side; while one is up the planet is always day (LuaSurface.always_day).
 S.TECH_SUN = "iosys-second-sun"
--- Afraid of the dark (C.H.E.L.I.O.S., scripts/dark.lua): someone of the force spent a whole night on
--- Aquilo (dusk to dawn) without night vision equipment in their armor; it leads to the second sun.
--- A night spent before its prerequisite is kept and completes it when that is done.
+-- Afraid of the dark (C.H.E.L.I.O.S., scripts/dark.lua): someone of the force was out in the dark
+-- of night on a freezing planet without night vision equipment in their armor; it leads to the second sun.
+-- A night seen before its prerequisite is kept and completes it when that is done.
 S.TECH_DARK = "iosys-afraid-of-the-dark"
-S.DARK_PLANET = "aquilo"
+S.DARK_PLANET = "aquilo" -- (the picture of its condition)
 -- Startup setting: the researches finished by a condition become science pack researches
 -- (prototypes/technologies.lua, S.TRIGGER_AS_PACKS); the scripts then stop counting their conditions.
 S.SETTING_TRIGGER_PACKS = "iosys-trigger-research-packs"
