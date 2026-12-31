@@ -1,13 +1,15 @@
 -- The crater an asteroid of the siege cannon leaves where it lands on ground (user, 2026-12-30): one
 -- picture of our own by size (tools/impact_crater_export.py), drawn over the floor and under the ore, in
 -- the colour of the earth under the tiles round it. Nothing of the ground itself is changed.
--- Just fallen, the earth and the asteroid glow, and cool within a minute (an icy one does not).
+-- Just fallen, the earth and the asteroid glow; the earth cools within a minute, the asteroid slower (an
+-- icy one does not glow).
 -- It lies there as long as the asteroid does; that gone (or none left): S.SLINGER.crater.stay ticks
 -- more, fading over the last of them.
 --
 -- storage.impact_craters = { [id] = { si, x, y, size, sprite, tint = { r, g, b }, entity = the asteroid left,
---   heat, rock = the glows, start = tick it fell, gone = tick its asteroid was gone, at = the tick to look
---   at it next (nil: nothing to do) } }
+--   heat, rock = the glows (of the earth, of the asteroid), hot = whether rock is its own light picture,
+--   up = the picture lies above the spot (CR.up), start, rock_start = tick each was hottest,
+--   gone = tick its asteroid was gone, at = the tick to look at it next (nil: nothing to do) } }
 -- storage.impact_crater_at: the soonest of those (nil: none) -- nothing else is done till then.
 local S = require("shared")
 local U = require("scripts.util")
@@ -95,6 +97,49 @@ function CT.heat_color(k, c)
   return { c[1] * k, c[2] * k ^ 1.6, c[3] * k ^ 2.4, 0 }
 end
 
+-- Where its picture lies: above the spot, its floor round it.
+local function spot(c) return { x = c.x, y = c.y - CR.rim[c.size] * CR.up } end
+
+-- The light of a hot asteroid drawn as sprite, and whether it is a picture of its own.
+function CT.rock_sprite(sprite)
+  local hot = sprite .. "-heat"
+  if helpers.is_valid_sprite_path(hot) then return hot, true end
+  return sprite, false
+end
+
+local function show_rock(c, tick)
+  local R = CR.heat.rock
+  local k = 1 - (tick - (c.rock_start or c.start)) / R.ticks[c.size]
+  if k <= 0 then return false end
+  if c.hot then
+    k = k ^ R.curve
+    local color = CT.heat_color(k, CR.heat.ground)
+    color[4] = R.cover * k
+    c.rock.color = color
+  else
+    c.rock.color = CT.heat_color(k ^ CR.heat.curve, R.plain)
+  end
+  return true
+end
+
+local function show_ground(c, tick)
+  local k = 1 - (tick - c.start) / CR.heat.ticks
+  if k <= 0 then return false end
+  c.heat.color = CT.heat_color(k ^ CR.heat.curve, CR.heat.ground)
+  return true
+end
+
+-- Those drawn before the pictures were moved up (test saves).
+function CT.settle()
+  for _, c in pairs(storage.impact_craters or {}) do
+    if not c.up then
+      c.up = true
+      if c.sprite and c.sprite.valid then c.sprite.target = spot(c) end
+      if c.heat and c.heat.valid then c.heat.target = spot(c) end
+    end
+  end
+end
+
 -- A crater of the size at pos. entity: the asteroid left in it (nil: none); strike: how it looked (nil: one
 -- cold already). Returns its id.
 function CT.make(surface, pos, size, entity, strike)
@@ -109,9 +154,10 @@ function CT.make(surface, pos, size, entity, strike)
   local id = storage.next_impact_crater + 1
   storage.next_impact_crater = id
   local tint = CT.tint_of(CT.earth_at(surface, pos, size))
-  local target, k = { x = pos.x, y = pos.y }, 32 / CR.px[size]
+  local k = 32 / CR.px[size]
+  local target = spot({ x = pos.x, y = pos.y, size = size })
   local c = {
-    si = surface.index, x = pos.x, y = pos.y, size = size, tint = tint, entity = entity, start = game.tick,
+    si = surface.index, x = pos.x, y = pos.y, size = size, tint = tint, entity = entity, start = game.tick, up = true,
     sprite = rendering.draw_sprite({ sprite = S.CRATER_PICTURE .. size, surface = surface, target = target,
       x_scale = k, y_scale = k, tint = { tint[1], tint[2], tint[3], 1 }, render_layer = "ground-layer-4" }),
   }
@@ -125,8 +171,11 @@ function CT.make(surface, pos, size, entity, strike)
       local own = S.HELD_SPRITE .. name .. "-" .. (strike.look or 1)
       if not helpers.is_valid_sprite_path(own) then own = S.HELD_SPRITE .. name end
       if helpers.is_valid_sprite_path(own) then
-        c.rock = rendering.draw_sprite({ sprite = own, surface = surface, target = target,
-          tint = CT.heat_color(1, CR.heat.rock), render_layer = "higher-object-under", light_mode = "glow" })
+        local hot
+        hot, c.hot = CT.rock_sprite(own)
+        c.rock = rendering.draw_sprite({ sprite = hot, surface = surface, target = { x = pos.x, y = pos.y },
+          tint = { 0, 0, 0, 0 }, render_layer = "higher-object-under", light_mode = "glow" })
+        show_rock(c, game.tick)
       end
     end
     look_at(c, game.tick + CR.heat.every)
@@ -143,15 +192,17 @@ function CT.reheat(id, level)
   local start = game.tick - math.floor((1 - level) * CR.heat.ticks)
   if not (c.heat and c.heat.valid) then
     local h = 32 / CR.heat.px
-    c.heat = rendering.draw_sprite({ sprite = S.CRATER_PICTURE .. c.size .. "-heat", surface = surface, target = { x = c.x, y = c.y },
+    c.heat = rendering.draw_sprite({ sprite = S.CRATER_PICTURE .. c.size .. "-heat", surface = surface, target = spot(c),
       x_scale = h, y_scale = h, tint = { 0, 0, 0, 0 }, render_layer = "ground-layer-5", light_mode = "glow" })
     c.start = start
   elseif c.start < start then
     c.start = start
   end
-  local k = math.max(0, 1 - (game.tick - c.start) / CR.heat.ticks) ^ CR.heat.curve
-  c.heat.color = CT.heat_color(k, CR.heat.ground)
-  if c.rock and c.rock.valid then c.rock.color = CT.heat_color(k, CR.heat.rock) end
+  show_ground(c, game.tick)
+  if c.rock and c.rock.valid then
+    c.rock_start = math.max(c.rock_start or c.start, game.tick - math.floor((1 - level) * CR.heat.rock.ticks[c.size]))
+    show_rock(c, game.tick)
+  end
   look_at(c, game.tick + CR.heat.every)
 end
 
@@ -178,14 +229,9 @@ local function step(id, c, tick)
   c.at = nil
   if not (c.sprite and c.sprite.valid) then CT.remove(id) return end -- (its surface gone)
   if c.heat or c.rock then
-    local k = 1 - (tick - c.start) / CR.heat.ticks
-    if k <= 0 then
-      kill(c.heat); kill(c.rock)
-      c.heat, c.rock = nil, nil
-    else
-      k = k ^ CR.heat.curve
-      if c.heat and c.heat.valid then c.heat.color = CT.heat_color(k, CR.heat.ground) end
-      if c.rock and c.rock.valid then c.rock.color = CT.heat_color(k, CR.heat.rock) end
+    if c.heat and not (c.heat.valid and show_ground(c, tick)) then kill(c.heat); c.heat = nil end
+    if c.rock and not (c.rock.valid and show_rock(c, tick)) then kill(c.rock); c.rock = nil end
+    if c.heat or c.rock then
       look_at(c, tick + CR.heat.every)
       return
     end

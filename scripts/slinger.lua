@@ -3131,6 +3131,7 @@ function SL.leave_crater(surface, pos, strike) return SL.leave(surface, pos, str
 
 -- Asteroids left before they had craters of our own (saves made till 2026-12-30): one each, cold.
 function SL.missing_craters()
+  CRT.settle()
   local st = storage.slinger
   if not st then return end
   local names = {}

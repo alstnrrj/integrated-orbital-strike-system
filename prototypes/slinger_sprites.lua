@@ -70,6 +70,14 @@ for name, a in pairs(data.raw.asteroid or {}) do
           keys[#keys + 1] = baked.key .. "@" .. (q - 1)
           sprites[#sprites + 1] = sprite(S.HELD_SPRITE .. name .. "-" .. #keys, tex, file)
           if #keys == 1 then sprites[#sprites + 1] = sprite(S.HELD_SPRITE .. name, tex, file) end
+          -- (the light of it hot, half as large: scripts/crater.lua; an icy one has none)
+          if not name:find("oxide", 1, true) and not baked.key:find("oxide", 1, true) then
+            local hot = sprite(S.HELD_SPRITE .. name .. "-" .. #keys .. "-heat", tex, (file:gsub("/asteroid%-held/", "/asteroid-heat/")))
+            hot.size = tex.size and (type(tex.size) == "table" and { tex.size[1] / 2, tex.size[2] / 2 } or tex.size / 2)
+            hot.width, hot.height = tex.width and tex.width / 2, tex.height and tex.height / 2
+            hot.scale, hot.tint = hot.scale * 2, nil
+            sprites[#sprites + 1] = hot
+          end
         end
       end
     end

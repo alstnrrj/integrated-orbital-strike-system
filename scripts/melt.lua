@@ -164,7 +164,9 @@ local function look(rec, e)
   local c = rec.crater and storage.impact_craters[rec.crater]
   if c then
     if not (c.rock and c.rock.valid) then
-      c.rock = rendering.draw_sprite({ sprite = m.name, surface = e.surface, target = { entity = e, offset = { 0, dy } },
+      local hot
+      hot, c.hot = CT.rock_sprite(m.name)
+      c.rock = rendering.draw_sprite({ sprite = hot, surface = e.surface, target = { entity = e, offset = { 0, dy } },
         tint = { 0, 0, 0, 0 }, render_layer = "higher-object-under", light_mode = "glow" })
     end
     put(c.rock, 0, dy)
@@ -200,7 +202,7 @@ local function begin(e)
   if c then
     c.entity = new
     if c.rock and c.rock.valid then c.rock.destroy() end
-    c.rock = nil
+    c.rock, c.rock_start = nil, nil
   end
   st.left[number] = nil
   st.left[script.register_on_object_destroyed(new)] = rec

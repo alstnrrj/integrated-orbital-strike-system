@@ -742,7 +742,9 @@ S.SLINGER = {
   -- they are than it. stay: ticks it lies on after its asteroid is gone, the last fade of them fading.
   -- heat: the light just after the fall, cooling over ticks. spawn: no reservoir within that many tiles
   -- of where a force of players starts (the map setting S.CRATER_SPAWN_GUARD).
-  crater = { spawn = 32,
+  -- up: the picture lies this much of its rim's radius above the spot, so its floor -- seen from the south,
+  -- drawn below -- is round the asteroid (tools/impact_crater_art.py cool).
+  crater = { spawn = 32, up = 0.07,
     rim = { medium = 11, big = 22.5, huge = 31.5 },
     px = { medium = 32, big = 16, huge = 16 },
     picture = { medium = { 1456, 1244 }, big = { 1522, 1340 }, huge = { 2160, 1782 } },
@@ -750,7 +752,11 @@ S.SLINGER = {
     stay = 10 * 3600, fade = 30 * 60, fade_every = 15,
     heat = { ticks = 3600, every = 10, curve = 1.5, px = 8,
       picture = { medium = { 120, 96 }, big = { 246, 218 }, huge = { 322, 280 } },
-      ground = { 1, 1, 1 }, rock = { 1, 0.46, 0.14 } },
+      ground = { 1, 1, 1 },
+      -- the asteroid's own light, slower (user, 2026-12-31): a picture for each look (graphics/entity/
+      -- asteroid-heat, S.HELD_SPRITE .. look .. "-heat"), covering that much of its cold colours; one with
+      -- none (another mod's): its own picture again in plain
+      rock = { ticks = { medium = 5400, big = 7200, huge = 10800 }, curve = 1.2, cover = 0.5, plain = { 1, 0.46, 0.14 } } },
   },
   confirm_ticks = 5 * 60,
   confirm_distance = 5,
