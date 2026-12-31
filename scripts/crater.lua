@@ -8,7 +8,7 @@
 --
 -- storage.impact_craters = { [id] = { si, x, y, size, sprite, tint = { r, g, b }, entity = the asteroid left,
 --   heat, rock = the glows (of the earth, of the asteroid), hot = whether rock is its own light picture,
---   up = the picture lies above the spot (CR.up), start, rock_start = tick each was hottest,
+--   up = how far above the spot the picture lies (CR.up), start, rock_start = tick each was hottest,
 --   gone = tick its asteroid was gone, at = the tick to look at it next (nil: nothing to do) } }
 -- storage.impact_crater_at: the soonest of those (nil: none) -- nothing else is done till then.
 local S = require("shared")
@@ -97,8 +97,10 @@ function CT.heat_color(k, c)
   return { c[1] * k, c[2] * k ^ 1.6, c[3] * k ^ 2.4, 0 }
 end
 
--- Where its picture lies: above the spot, its floor round it.
+-- Where its picture lies: above the spot, so that the asteroid is seen on the middle of its floor.
 local function spot(c) return { x = c.x, y = c.y - CR.rim[c.size] * CR.up } end
+-- Where its glow lies: round the asteroid.
+local function glow_spot(c) return { x = c.x, y = c.y - CR.rim[c.size] * CR.heat.up } end
 
 -- The light of a hot asteroid drawn as sprite, and whether it is a picture of its own.
 function CT.rock_sprite(sprite)
@@ -129,13 +131,13 @@ local function show_ground(c, tick)
   return true
 end
 
--- Those drawn before the pictures were moved up (test saves).
+-- Those drawn when the pictures lay elsewhere (test saves).
 function CT.settle()
   for _, c in pairs(storage.impact_craters or {}) do
-    if not c.up then
-      c.up = true
+    if c.up ~= CR.up then
+      c.up = CR.up
       if c.sprite and c.sprite.valid then c.sprite.target = spot(c) end
-      if c.heat and c.heat.valid then c.heat.target = spot(c) end
+      if c.heat and c.heat.valid then c.heat.target = glow_spot(c) end
     end
   end
 end
@@ -157,7 +159,7 @@ function CT.make(surface, pos, size, entity, strike)
   local k = 32 / CR.px[size]
   local target = spot({ x = pos.x, y = pos.y, size = size })
   local c = {
-    si = surface.index, x = pos.x, y = pos.y, size = size, tint = tint, entity = entity, start = game.tick, up = true,
+    si = surface.index, x = pos.x, y = pos.y, size = size, tint = tint, entity = entity, start = game.tick, up = CR.up,
     sprite = rendering.draw_sprite({ sprite = S.CRATER_PICTURE .. size, surface = surface, target = target,
       x_scale = k, y_scale = k, tint = { tint[1], tint[2], tint[3], 1 }, render_layer = "ground-layer-4" }),
   }
@@ -165,7 +167,7 @@ function CT.make(surface, pos, size, entity, strike)
   local name = strike and strike.asteroid
   if name and not name:find("oxide", 1, true) then
     local h = 32 / CR.heat.px
-    c.heat = rendering.draw_sprite({ sprite = S.CRATER_PICTURE .. size .. "-heat", surface = surface, target = target,
+    c.heat = rendering.draw_sprite({ sprite = S.CRATER_PICTURE .. size .. "-heat", surface = surface, target = glow_spot(c),
       x_scale = h, y_scale = h, tint = CT.heat_color(1, CR.heat.ground), render_layer = "ground-layer-5", light_mode = "glow" })
     if entity then
       local own = S.HELD_SPRITE .. name .. "-" .. (strike.look or 1)
@@ -192,7 +194,7 @@ function CT.reheat(id, level)
   local start = game.tick - math.floor((1 - level) * CR.heat.ticks)
   if not (c.heat and c.heat.valid) then
     local h = 32 / CR.heat.px
-    c.heat = rendering.draw_sprite({ sprite = S.CRATER_PICTURE .. c.size .. "-heat", surface = surface, target = spot(c),
+    c.heat = rendering.draw_sprite({ sprite = S.CRATER_PICTURE .. c.size .. "-heat", surface = surface, target = glow_spot(c),
       x_scale = h, y_scale = h, tint = { 0, 0, 0, 0 }, render_layer = "ground-layer-5", light_mode = "glow" })
     c.start = start
   elseif c.start < start then

@@ -36,6 +36,10 @@ Sounds:
   - sound/gazer-scan.ogg (L.U.M.E.N. scan): cut from Factorio's radar sound by Wube Software
   - sound/chelios-beam-impact.ogg (C.H.E.L.I.O.S. beam coming down): the first 1.2 s of Factorio's atomic bomb explosion sound by Wube Software, faded out
   - sound/asteroid-fall-medium.ogg, -big.ogg, -huge.ogg (orbital asteroid siege cannon's asteroid falling): Factorio's rocket launch sound by Wube Software, lower, muffled and rising
+  - sound/asteroid-impact-medium.ogg, -big.ogg, -huge.ogg (the asteroid landing): Factorio's atomic bomb, large explosion and concrete explosion sounds by Wube Software, lower and mixed, with a low tone made for this mod
+
+The asteroids held, falling and left in the ground (graphics/entity/asteroid-held/, asteroid-fall/) and their glow as they
+cool (graphics/entity/asteroid-heat/) are made from Factorio's asteroid pictures by Wube Software.
 
 Achievement icons (graphics/achievements/) use pictures from Factorio by Wube Software:
   - the copper and gold gear frames, taken from Factorio's achievement pictures (the gold one recoloured)

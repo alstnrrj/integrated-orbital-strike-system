@@ -806,8 +806,8 @@ do
     end
     list[#list + 1] = { type = "sound", name = SL.sound_fall .. size, filename = SND .. "asteroid-fall-" .. size .. ".ogg",
       volume = 1.0, category = "game-effect" }
+    list[#list + 1] = { type = "sound", name = SL.sound_impact .. size, filename = SND .. "asteroid-impact-" .. size .. ".ogg",
+      volume = 1.0, category = "game-effect" }
   end
-  list[#list + 1] = { type = "sound", name = SL.sound_impact, filename = "__base__/sound/fight/nuclear-explosion-1.ogg",
-    speed = 0.8, volume = 1.0, category = "game-effect" }
   data:extend(list)
 end

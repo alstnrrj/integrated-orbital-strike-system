@@ -701,9 +701,11 @@ S.SLINGER = {
   smoke_levels = 5,
   smoke_color = { 0.16, 0.15, 0.14, 0.5 },
   -- its sounds (tools/asteroid_fall_sound.py): the rocket launch's, lower and muffled, rising as it comes
-  -- down (sound/asteroid-fall-<size>.ogg, as long as it is seen), and the atomic bomb's, lower, as it lands
+  -- down (sound/asteroid-fall-<size>.ogg, as long as it is seen); as it lands
+  -- (tools/asteroid_impact_sound.py; user, 2026-12-31) sound/asteroid-impact-<size>.ogg: the atomic bomb's,
+  -- a heavy blow and the ground breaking, lower for larger ones
   sound_fall = "iosys-asteroid-fall-sound-",
-  sound_impact = "iosys-asteroid-impact",
+  sound_impact = "iosys-asteroid-impact-",
   -- Where it lands (5단계 7): the whole screen whitened, as the atomic bomb's (big as the bomb's:
   -- strength 6, 1 s, full within 200 tiles, seen within 800), at the "impact screen flash" setting's
   -- strength ("normal": as here, "weak": weak times it, "none": none); and pieces of the rock flying
@@ -744,13 +746,13 @@ S.SLINGER = {
   -- of where a force of players starts (the map setting S.CRATER_SPAWN_GUARD).
   -- up: the picture lies this much of its rim's radius above the spot, so its floor -- seen from the south,
   -- drawn below -- is round the asteroid (tools/impact_crater_art.py cool).
-  crater = { spawn = 32, up = 0.07,
+  crater = { spawn = 32, up = 0.133,
     rim = { medium = 11, big = 22.5, huge = 31.5 },
     px = { medium = 32, big = 16, huge = 16 },
     picture = { medium = { 1456, 1244 }, big = { 1522, 1340 }, huge = { 2160, 1782 } },
     earth = { 88, 69, 50 }, bright = 1.7,
     stay = 10 * 3600, fade = 30 * 60, fade_every = 15,
-    heat = { ticks = 3600, every = 10, curve = 1.5, px = 8,
+    heat = { up = 0.07, ticks = 3600, every = 10, curve = 1.5, px = 8,
       picture = { medium = { 120, 96 }, big = { 246, 218 }, huge = { 322, 280 } },
       ground = { 1, 1, 1 },
       -- the asteroid's own light, slower (user, 2026-12-31): a picture for each look (graphics/entity/
@@ -969,7 +971,7 @@ do
     a.streak_tint = { 1, 0.6, 0.3, 1 }
     a.glow_color = { 1, 0.55, 0.25 }
     a.sound_fall = nil            -- (no rod whoosh: it falls slowly, in fire -- its own, scripts/fx.lua)
-    a.sound_impact = S.SLINGER.sound_impact -- (2026-12-10: its own, for everyone, without the rod's echo)
+    a.sound_impact = S.SLINGER.sound_impact .. size -- (2026-12-10: its own, for everyone, without the rod's echo)
     a.sound_echo = nil
     a.asteroid = size
     -- 5단계 7 (user, 2026-12-06): the tungsten rod's impact made as large as its blast (core / the rod's
