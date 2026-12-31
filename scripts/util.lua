@@ -73,16 +73,17 @@ function U.surface_planet(surface)
 end
 
 -- A player's view goes to a place they clicked for. With GUI Unifyer (the same for everyone in a game) a
--- moment later (U.look_tick), not in the click's own tick: it counts what happens within its 6 ticks, and two at once (the click and the change
--- of surface) leave its count stuck on the server, so whoever joins later desyncs.
-local LOOK_DELAY = 12
+-- moment later (U.look_tick), not in the click's own tick: it counts what happens and looks at the count
+-- every 6 ticks, and two at once (the click and the change of surface) leave the count stuck on the
+-- server, so whoever joins later desyncs. The tick after its next look: 1 to 7 ticks.
+local LOOK_EVERY = 6
 local function look(player, surface, position)
   pcall(player.set_controller, { type = defines.controllers.remote, surface = surface, position = position })
 end
 function U.look_at(player, surface, position)
   if not script.active_mods["GUI_Unifyer"] then return look(player, surface, position) end
   storage.looks = storage.looks or {}
-  storage.looks[player.index] = { surface = surface.index, position = position, at = game.tick + LOOK_DELAY }
+  storage.looks[player.index] = { surface = surface.index, position = position, at = (math.floor(game.tick / LOOK_EVERY) + 1) * LOOK_EVERY + 1 }
 end
 function U.look_tick(tick)
   for index, l in pairs(storage.looks) do
