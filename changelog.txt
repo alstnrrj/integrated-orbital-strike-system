@@ -1,4 +1,9 @@
 ---------------------------------------------------------------------------------------------------
+Version: 2.2.4
+Date: 2026-12-31
+  Bugfixes:
+    - Fixed a multiplayer desync with GUI Unifyer caused by the mod's first research completing.
+---------------------------------------------------------------------------------------------------
 Version: 2.2.3
 Date: 2026-12-30
   Changes:

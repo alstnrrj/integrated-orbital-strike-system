@@ -135,27 +135,45 @@ end
 -- platform (or, in an older save, once the force has a platform).
 local function grant_base(force)
   -- (a science pack research by the startup settings: not given)
-  if not U.trigger_research(S.TECH_BASE) then return end
+  if not U.trigger_research(S.TECH_BASE) then return false end
   local t = force.technologies[S.TECH_BASE]
-  if t and not t.researched then t.researched = true end
+  if not t or t.researched then return false end
+  t.researched = true
+  return true
 end
 
+-- (one at a time: whether it finished one)
 local function check_base_research()
   for _, force in pairs(game.forces) do
-    if next(force.platforms) then grant_base(force) end
+    if next(force.platforms) and grant_base(force) then return true end
   end
   for _, player in pairs(game.players) do
     local surface = player.physical_surface
-    if surface and surface.platform then grant_base(player.force) end
+    if surface and surface.platform and grant_base(player.force) then return true end
   end
+  return false
 end
 
 -- Saves from before the demolisher armor analysis research: tungsten done means it is done too.
 local function check_demolisher_research()
   for _, force in pairs(game.forces) do
     local d = force.technologies[S.TECH_DEMOLISHER]
-    if d and not d.researched and U.researched(force, S.TECH_TUNGSTEN) then d.researched = true end
+    if d and not d.researched and U.researched(force, S.TECH_TUNGSTEN) then
+      d.researched = true
+      return true
+    end
   end
+  return false
+end
+
+-- Both are looked at a moment after the mod comes into a save or changes, once the game runs, or someone
+-- goes onto a platform, and one a second is finished: a research finished while the save loads, or in one
+-- tick with another event, sets mods that keep what they count out of the save (GUI Unifyer) apart
+-- between a server and who joins it.
+local function finish_due_research()
+  if storage.research_due > 1 then storage.research_due = storage.research_due - 1; return end
+  if check_base_research() or check_demolisher_research() then return end
+  storage.research_due = nil
 end
 
 -- What no recipe makes: unlocked with its research (S.UNLOCKS; the test buildings from the start).
@@ -193,7 +211,7 @@ end
 script.on_init(function()
   init_storage()
   storage.due_version = 1
-  check_base_research()
+  storage.research_due = 2
   unlock_all()
   refresh_players()
   EX.refresh()
@@ -223,8 +241,7 @@ script.on_configuration_changed(function()
   CH.cleanup()
   CH.rescan()
   CS.rescan()
-  check_base_research()
-  check_demolisher_research()
+  storage.research_due = 2
   unlock_all()
   GUI.forget_plans() -- (the status windows are built whole once: their plans may be an older version's)
   refresh_players()
@@ -431,6 +448,7 @@ script.on_nth_tick(intervals, function(e)
     GUI.refresh_all()
     CI.refresh_panels() -- (the ready signal beside a bombarder's window)
     K.cleanup_load()
+    if storage.research_due then finish_due_research() end
     -- C.H.E.L.I.O.S.: the condensers' complex, power and scattering (S.CHELIOS.interval)
     CH.tick()
     -- second suns (after the condensers): up or down, and the photons they take
@@ -609,7 +627,7 @@ script.on_event(defines.events.on_player_changed_surface, function(e)
   if player then
     BM.release(player) -- (a beam stays on the surface it was fired at)
     local physical = player.physical_surface
-    if physical and physical.platform then grant_base(player.force) end
+    if physical and physical.platform then storage.research_due = 2 end -- (finish_due_research)
     GUI.update_coil_ranges(player)
     GUI.refresh(player)
   end
