@@ -6,7 +6,7 @@ Date: 2026-12-31
     - Fixed a crash when switching orbital auto strike to the photon cannon during strikes on a demolisher.
     - Fixed crashes after forces are merged or a planet's surface is deleted.
     - Fixed orbital auto strike ignoring lone moving enemies that had been out of sight.
-    - Fixed coils staying unlinked after their thunderstrike inductor core was removed.
+    - Fixed coils not linking to another thunderstrike inductor core in range after their core was removed.
     - Fixed thunderstrike chains starting at the impact point instead of the enemy hit.
     - Fixed linked C.H.E.L.I.O.S. photon condensers losing their second sun and plant growth settings when a new one was finished.
     - Fixed C.H.E.L.I.O.S. photon condensers losing circuit wires and conditions when their body is replaced.
