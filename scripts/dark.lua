@@ -3,9 +3,12 @@
 -- it), if only for a moment, standing on its ground as a character, with no night vision equipment in
 -- their armor (any of its kind, other mods' too, on or off): the cold dark night gives the idea of a
 -- second sun. Looked at once a second (DK.tick), only while a force still needs it.
--- A night seen before the prerequisite (the photonic weapons) is kept and completes the research once
--- that is done (DK.on_research); the players are told only after it.
---   storage.dark = { done = { [force index] = true: a night seen before the prerequisite } }
+-- A night seen before the prerequisite (the photonic weapons) is kept and completes the research within
+-- a second or so of that (DK.on_research, DK.tick): two researches done in one tick set mods that keep
+-- what they count out of the save (GUI Unifyer) apart between a server and who joins it. The players are
+-- told only after the prerequisite.
+--   storage.dark = { done = { [force index] = true: a night seen before the prerequisite, or the tick
+--     the prerequisite was done after it } }
 local S = require("shared")
 local U = require("scripts.util")
 
@@ -65,6 +68,13 @@ function DK.tick()
   if not U.trigger_research(S.TECH_DARK) then return end
   local s = storage.dark
   if not s then return end
+  for index, at in pairs(s.done) do
+    if at ~= true and game.tick - at >= 10 then
+      s.done[index] = nil
+      local force = game.forces[index]
+      if force and needs(force) then U.complete_research(force, S.TECH_DARK) end
+    end
+  end
   for _, player in pairs(game.connected_players) do
     local force = player.force
     if needs(force) and not s.done[force.index] and in_the_dark(player) then
@@ -78,13 +88,11 @@ function DK.tick()
   end
 end
 
--- The prerequisite done: a night seen before completes it now.
+-- The prerequisite done: a night seen before completes it soon (DK.tick).
 function DK.on_research(force, name)
   if name ~= S.TECH_CHELIOS or not storage.dark then return end
-  if storage.dark.done[force.index] and needs(force) and U.trigger_research(S.TECH_DARK) then
-    U.complete_research(force, S.TECH_DARK)
-  end
-  storage.dark.done[force.index] = nil
+  local seen = storage.dark.done[force.index] and needs(force) and U.trigger_research(S.TECH_DARK)
+  storage.dark.done[force.index] = seen and game.tick or nil
 end
 
 return DK
