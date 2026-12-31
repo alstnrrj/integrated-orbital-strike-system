@@ -379,6 +379,9 @@ function R.on_removed(entity, buffer)
     local c = storage.cores[unit]
     if c then destroy(c.port); destroy(c.alt_text); destroy(c.alt_top) end
     storage.cores[unit] = nil
+    -- (its coils: to another core in reach, after it is gone)
+    storage.recount_surfaces = storage.recount_surfaces or {}
+    storage.recount_surfaces[entity.surface.index] = true
   elseif S.is_gazer(name) then
     local g = storage.gazers[unit]
     if g then destroy(g.power); destroy(g.alt_text) end

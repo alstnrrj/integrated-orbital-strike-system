@@ -361,7 +361,7 @@ function TG.update_hud(player)
   -- ore evaporation: with C.H.E.L.I.O.S. chosen, after its research (pressed while on)
   local evap = row.iosys_hud_evaporate
   -- (a HUD an earlier build made had it as a larger tool button)
-  if evap.style.name ~= "frame_action_button" then evap.style = "frame_action_button" end
+  if evap.style.name ~= "iosys_quiet_frame_action_button" then evap.style = "iosys_quiet_frame_action_button" end
   evap.visible = W.get(weapon_of(st, player.force)).kind == "beam" and BM.researched_evaporation(player.force)
   evap.toggled = st.evaporate == true
   if evap.visible then evap.tooltip = evap_tip(player.force) end -- (its line about asteroids: once researched)
@@ -486,7 +486,7 @@ hud_handlers.cam_click = function(e)
   if not player then return end
   local cam = e.element
   local surface = game.surfaces[cam.surface_index]
-  if surface then pcall(player.set_controller, { type = defines.controllers.remote, surface = surface, position = cam.position }) end
+  if surface then U.look_at(player, surface, cam.position) end
 end
 
 hud_handlers.moved = function(e)

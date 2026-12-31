@@ -825,7 +825,7 @@ local function view_queue(content, player)
       tbl.visible = open
       local st = TG.state(player)
       st.queue_open = st.queue_open or {}
-      local etas = O.estimate(force, planet)
+      local etas = open and O.estimate(force, planet) or {} -- (folded: not shown, so not worked out)
       for _, o in pairs(orders) do
         local icon, name = order_weapon(o)
         local left = #o.targets - o.next + 1
@@ -912,7 +912,10 @@ local function view_queue(content, player)
         })
       end
       for _, s in pairs(strikes) do
-        tbl.add({ type = "label", caption = "[item=" .. s.ammo .. "]", tooltip = { "item-name." .. s.ammo } })
+        -- (an asteroid falling: no item)
+        local rock = s.weapon == "slinger" and s.asteroid and prototypes.entity[s.asteroid]
+        if rock then tbl.add({ type = "label", caption = "[entity=" .. rock.name .. "]", tooltip = rock.localised_name })
+        else tbl.add({ type = "label", caption = "[item=" .. s.ammo .. "]", tooltip = { "item-name." .. s.ammo } }) end
         tbl.add({ type = "label", caption = "↓" })
         tbl.add({ type = "label", caption = { "iosys-gui.impact-in", seconds(s.impact_tick - game.tick) } })
         local flow = tbl.add({ type = "flow", direction = "horizontal" })
@@ -2724,7 +2727,7 @@ end
 -- Handlers
 ------------------------------------------------------------------------------------------------
 local function remote_view(player, surface, position)
-  pcall(player.set_controller, { type = defines.controllers.remote, surface = surface, position = position })
+  U.look_at(player, surface, position)
 end
 
 handlers.close = function(e)

@@ -120,7 +120,7 @@ if not (kinetic or thunder) then
     { "tips-and-tricks-item", S.TIPS.predict }, { "achievement", S.ACHIEVEMENTS.precrime } })
 end
 
-if not (kinetic or thunder or gazer or chelios) then
+if not (kinetic or thunder or gazer or chelios or data.raw.technology[S.TECH_SLINGER]) then
   drop({
     { "selection-tool", S.DESIGNATOR }, { "shortcut", "iosys-give-designator" }, { "shortcut", "iosys-toggle-status" },
     { "technology", S.TECH_AREA }, { "technology", S.TECH_BASE }, { "technology", S.TECH_QUEUE },

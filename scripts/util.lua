@@ -72,6 +72,27 @@ function U.surface_planet(surface)
   return planet and planet.name or nil
 end
 
+-- A player's view goes to a place a moment after they clicked for it (U.look_tick), not in the click's
+-- own tick: GUI Unifyer counts what happens within its 6 ticks, and two at once (the click and the change
+-- of surface) leave its count stuck on the server, so whoever joins later desyncs.
+local LOOK_DELAY = 12
+function U.look_at(player, surface, position)
+  storage.looks = storage.looks or {}
+  storage.looks[player.index] = { surface = surface.index, position = position, at = game.tick + LOOK_DELAY }
+end
+function U.look_tick(tick)
+  for index, l in pairs(storage.looks) do
+    if tick >= l.at then
+      storage.looks[index] = nil
+      local player, surface = game.get_player(index), game.surfaces[l.surface]
+      if player and player.connected and surface then
+        pcall(player.set_controller, { type = defines.controllers.remote, surface = surface, position = l.position })
+      end
+    end
+  end
+  if not next(storage.looks) then storage.looks = nil end
+end
+
 function U.distance(a, b)
   local dx, dy = a.x - b.x, a.y - b.y
   return math.sqrt(dx * dx + dy * dy)

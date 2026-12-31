@@ -453,12 +453,13 @@ local function chain(surface, force, pos, amount, red, hit, fork, died)
   local start_d
   local struck = {}
   for key, e in pairs(hit) do
-    if type(e) == "table" and e.valid and e.force and force.is_enemy(e.force) then
+    -- (e: an entity, or true for a unit number or key only)
+    if type(e) ~= "boolean" and e.valid and e.force and force.is_enemy(e.force) then
       local d = U.distance(pos, e.position)
       if not start_d or d < start_d then start_d, from = d, { x = e.position.x, y = e.position.y } end
     end
     -- (the segment of a demolisher the bolt itself hit: not hit again by its bounces)
-    if type(key) == "string" and type(e) == "table" and e.valid and e.unit_number then struck[#struck + 1] = e.unit_number end
+    if type(key) == "string" and type(e) ~= "boolean" and e.valid and e.unit_number then struck[#struck + 1] = e.unit_number end
   end
   for _, n in ipairs(struck) do hit[n] = true end
   local function nearest(p)

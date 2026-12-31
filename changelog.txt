@@ -2,7 +2,17 @@
 Version: 2.2.4
 Date: 2026-12-31
   Bugfixes:
-    - Fixed a multiplayer desync with GUI Unifyer caused by the mod completing researches.
+    - Fixed multiplayer desyncs with GUI Unifyer caused by the mod completing researches and by clicking a button to view another planet.
+    - Fixed a crash when switching orbital auto strike to the photon cannon during strikes on a demolisher.
+    - Fixed crashes after forces are merged or a planet's surface is deleted.
+    - Fixed orbital auto strike ignoring lone moving enemies that had been out of sight.
+    - Fixed coils staying unlinked after their thunderstrike inductor core was removed.
+    - Fixed thunderstrike chains starting at the impact point instead of the enemy hit.
+    - Fixed linked C.H.E.L.I.O.S. photon condensers losing their second sun and plant growth settings when a new one was finished.
+    - Fixed C.H.E.L.I.O.S. photon condensers losing circuit wires and conditions when their body is replaced.
+    - Fixed C.H.E.L.I.O.S. selective strikes never ending at resources that only touch the edge of the area.
+    - Fixed materials being lost when canceling a L.U.M.E.N. prediction center just as a construction step finished.
+    - Reduced stutter from ore cracking with many impact rods and from large strike queues.
 ---------------------------------------------------------------------------------------------------
 Version: 2.2.3
 Date: 2026-12-30

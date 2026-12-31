@@ -190,9 +190,14 @@ local function rebuild(index)
     taken[link.id] = true
     was[link.id] = nil
     -- what its condensers are set to: those of the link it was (comp.from), else its first living one's
-    local source
+    -- (one just finished, in no link worked out yet (no .share), has none of its own to give: only when
+    -- there is no other)
+    local source, rank
     for _, a in ipairs(comp.members) do
-      if is_live(a) and (not source or (a.rec.link == comp.from and source.link ~= comp.from)) then source = a.rec end
+      if is_live(a) then
+        local r = (a.rec.share and 2 or 0) + (a.rec.link == comp.from and 1 or 0)
+        if not source or r > rank then source, rank = a.rec, r end
+      end
     end
     local members, live, replacing = {}, {}, 0
     local sum, n, floor, leaf_cap = 0, 0, 0, 0

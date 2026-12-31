@@ -607,7 +607,11 @@ function SL.removed(entity, buffer)
     if st.settings then st.settings[entity.unit_number] = nil end
   end
   SL.forget_look(entity.unit_number)
-  SL.refresh(entity.surface, entity)
+  if entity.name == S.INF_GRAPPLER then SL.refresh(entity.surface, entity); return end
+  -- (its dock looked at a moment later, SL.tiles_tick: a grappler upgraded is taken away and built again
+  -- in one tick, and the dock keeps its asteroid and its catalyst)
+  st.tiles_dirty = st.tiles_dirty or {}
+  st.tiles_dirty[entity.surface.index] = true
 end
 
 -- Every grappler of the game found again (the mod added to a save, or a new version).
@@ -640,6 +644,16 @@ function SL.rescan()
   for si in pairs(st.held) do if not game.surfaces[si] then st.held[si] = nil end end
   for si in pairs(st.catches or {}) do if not game.surfaces[si] then st.catches[si] = nil end end
   for si in pairs(st.drops or {}) do if not game.surfaces[si] then st.drops[si] = nil end end
+  -- (one being caught whose asteroid is no more: its mod was taken out)
+  for _, list in pairs(st.catches or {}) do
+    for i = #list, 1, -1 do
+      local c = list[i]
+      if not SL.size_of(c.asteroid) then
+        SL.forget_catch(c)
+        table.remove(list, i)
+      end
+    end
+  end
   for unit in pairs(st.settings or {}) do if not st.grapplers[unit] then st.settings[unit] = nil end end
   for unit, box in pairs(st.boxes or {}) do
     if not st.grapplers[unit] then
@@ -749,7 +763,7 @@ end
 function SL.dock_of(entity)
   local st = storage.slinger
   for _, dock in ipairs(st and st.docks[entity.surface_index] or {}) do
-    for _, e in ipairs(dock.members) do if e == entity then return dock end end
+    for _, e in ipairs(dock.members) do if e.valid and e == entity then return dock end end
   end
   return nil
 end
@@ -758,7 +772,7 @@ end
 function SL.floor_blocked(entity)
   local st = storage.slinger
   for _, dock in ipairs(st and st.blocked and st.blocked[entity.surface_index] or {}) do
-    for _, e in ipairs(dock.members) do if e == entity then return true end end
+    for _, e in ipairs(dock.members) do if e.valid and e == entity then return true end end
   end
   return false
 end
@@ -1711,6 +1725,13 @@ local function forget_marks_of(c)
   c.corners, c.line = nil, nil
 end
 SL.forget_marks = forget_marks_of
+-- Everything drawn of a catch gone (its dock's grapplers' arms come back by themselves).
+function SL.forget_catch(c)
+  SL.forget_ropes(c)
+  forget_marks_of(c)
+  kill(c.render)
+  if c.dock and c.dock.catch == c then c.dock.catch = nil end
+end
 local function show_marks(c, x, y, a, out)
   if out and a <= 0 then return forget_marks_of(c) end
   local m = CA.mark_kind[c.mark_kind] or CA.mark_color

@@ -429,6 +429,9 @@ script.on_event(defines.events.on_tick, function(e)
   -- (the kept planets of the platforms let go now and then, in case: U.orbit_planet)
   if tick % 600 == 0 then U.forget_orbit() end
   R.process_deferred()
+  -- a view a player clicked for a moment ago, and the edges of cracks that changed
+  if storage.looks then U.look_tick(tick) end
+  if storage.crack_dirty then EV.crack_tick(tick) end
   -- the droppers', cores' and gazers' signals, alt-mode texts and status, a thirtieth each tick
   CI.tick(tick)
   T.power_tick(tick)
@@ -462,10 +465,10 @@ script.on_event(defines.events.on_tick, function(e)
   if slinger_on and storage.reservoirs and next(storage.reservoirs) then RS.tick(tick) end
   -- craters cooling or fading (only when one is due)
   if slinger_on and storage.impact_crater_at then CT.tick(tick) end
+  -- and the docks of platforms whose floor or grapplers changed (only when they did)
+  if slinger_on then SL.tiles_tick() end
   -- and asteroids being caught or let go, with the arms of their docks (only while any is)
   if slinger_on and SL.animating() then SL.animate(tick) end
-  -- and the docks of platforms whose floor changed (only when it did)
-  if slinger_on then SL.tiles_tick() end
 
   -- where the rods landing a second from now come down is lit, out of sight
   if gazer_on then PR.light_landing(tick) end

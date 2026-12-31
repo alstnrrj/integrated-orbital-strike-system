@@ -158,8 +158,25 @@ local function redraw(surface_index, force_index)
   storage.crack_edges[surface_index][force_index] = objs
 end
 
+-- The edges that changed are drawn again a few times a second, however many rods land meanwhile (each
+-- drawing looks at every crack of the force there).
+local REDRAW_TICKS = 15
+local function mark(surface_index, force_index)
+  storage.crack_dirty = storage.crack_dirty or {}
+  storage.crack_dirty[surface_index] = storage.crack_dirty[surface_index] or {}
+  storage.crack_dirty[surface_index][force_index] = true
+end
+function EV.crack_tick(tick)
+  if tick % REDRAW_TICKS ~= 0 then return end
+  local dirty = storage.crack_dirty
+  storage.crack_dirty = nil
+  for surface_index, forces in pairs(dirty) do
+    for force_index in pairs(forces) do redraw(surface_index, force_index) end
+  end
+end
+
 -- A crack ended (due.lua): the edge without it.
-function EV.crack_ended(record) redraw(record.surface, record.force) end
+function EV.crack_ended(record) mark(record.surface, record.force) end
 
 -- A rod of the force cracks the ore within radius r of pos for ticks ticks (only where there is ore).
 -- mult: how many times as much the beams take there (nil: C.crack_mult).
@@ -171,7 +188,7 @@ function EV.crack(force, surface, pos, r, ticks, mult)
   local c = { x = pos.x, y = pos.y, r = r, ends = game.tick + ticks, force = force.index, mult = mult }
   list[#list + 1] = c
   D.add("crack_ends", { impact_tick = c.ends, surface = surface.index, force = force.index })
-  redraw(surface.index, force.index)
+  mark(surface.index, force.index)
 end
 
 -- A player took the designator in hand or put it away: the edges of their force shown or hidden.
@@ -347,15 +364,16 @@ end
 
 -- The resources in an area a beam of the force would evaporate: how many, the box around them
 -- (nil without any), and how many more are left alone: the ones the drills keep, and the ones on
--- chunks the force has never charted (it does not know of them; looked at once for each chunk).
+-- chunks the force has never charted (it does not know of them; looked at once for each chunk). Then how
+-- many only reach into the area (a well whose middle is outside it): the beams never take from those.
 function EV.survey(force, surface, area)
   local found = surface.find_entities_filtered({ type = "resource", area = area })
-  if not found[1] then return 0, nil, 0 end
+  if not found[1] then return 0, nil, 0, 0 end
   local reach = drill_reach() + 2
   local areas = drill_areas(surface.find_entities_filtered({ type = "mining-drill", area = {
     left_top = { x = area.left_top.x - reach, y = area.left_top.y - reach },
     right_bottom = { x = area.right_bottom.x + reach, y = area.right_bottom.y + reach } } }), force)
-  local n, kept = 0, 0
+  local n, kept, edge = 0, 0, 0
   local x1, y1, x2, y2
   local charted = {}
   local function known(at)
@@ -370,7 +388,9 @@ function EV.survey(force, surface, area)
   end
   for _, e in pairs(found) do
     local at = e.position
-    if (areas[1] and protected(areas, at)) or not known(at) then
+    if not inside(area, at) then
+      edge = edge + 1
+    elseif (areas[1] and protected(areas, at)) or not known(at) then
       kept = kept + 1
     else
       n = n + 1
@@ -379,9 +399,9 @@ function EV.survey(force, surface, area)
       if at.y < y1 then y1 = at.y elseif at.y > y2 then y2 = at.y end
     end
   end
-  if n == 0 then return 0, nil, kept end
+  if n == 0 then return 0, nil, kept, edge end
   -- (the tiles' edges, not their middles)
-  return n, { left_top = { x = x1 - 0.5, y = y1 - 0.5 }, right_bottom = { x = x2 + 0.5, y = y2 + 0.5 } }, kept
+  return n, { left_top = { x = x1 - 0.5, y = y1 - 0.5 }, right_bottom = { x = x2 + 0.5, y = y2 + 0.5 } }, kept, edge
 end
 
 -- A beam of the force stood on resources for this many ticks before the research: counted for its trigger.
