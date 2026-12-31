@@ -1163,11 +1163,11 @@ function BM.order(player, surface, planet, area, mode, start, given)
     if not list[1] then
       if left_out > 0 then return nil, "chelios-hunt-needs-predict" end
       -- no enemy there, evaporation on: the resources in it evaporated instead (a sweep over them)
-      local n, box, kept = 0, nil, nil
-      if BM.evaporates(player) then n, box, kept = EV.survey(player.force, surface, task.area) end
+      local n, box, kept, edge = 0, nil, nil, nil
+      if BM.evaporates(player) then n, box, kept, edge = EV.survey(player.force, surface, task.area) end
       if n == 0 then return nil, "no-targets" end
       task.kind = "sweep"
-      task.evap = { box = box, left = n, kept = kept }
+      task.evap = { box = box, left = n, kept = kept, edge = edge }
       note = { "chelios-hunt-evap", n }
     else
       task.targets, task.total = list, #list
@@ -1397,7 +1397,8 @@ local function tasks_tick(tick)
       for i = #list, 1, -1 do end_task(list[i]) end
     else
       for i = #list, 1, -1 do
-        if list[i] and not game.surfaces[list[i].surface] then end_task(list[i]) end
+        -- (its surface gone, or its force: merged into another)
+        if list[i] and not (game.surfaces[list[i].surface] and game.forces[list[i].force]) then end_task(list[i]) end
       end
       local first = list[1]
       if first and not look then
@@ -2053,10 +2054,10 @@ end
 -- A sweep over resources at the end of its way: what is left of them in its area looked at again,
 -- and its way over those from where it is. False when none are left.
 local function evap_again(g, task, surface)
-  local n, box, kept = EV.survey(game.forces[task.force], surface, task.area)
+  local n, box, kept, edge = EV.survey(game.forces[task.force], surface, task.area)
   if n == 0 then return false end
   local ev = task.evap
-  ev.box, ev.left, ev.kept = box, n, kept
+  ev.box, ev.left, ev.kept, ev.edge = box, n, kept, edge
   -- (every other pass half a width aside: see BM.sweep_path)
   ev.pass = (ev.pass or 0) + 1
   local w = width_of(task.k)
@@ -2084,10 +2085,10 @@ end
 local function evap_left(task, surface)
   local ev = task.evap
   local c = surface.count_entities_filtered({ type = "resource", area = ev.box })
-  if c > 0 and c <= ev.kept then
-    -- (as few as the drills keep: looked at one by one)
-    local n, box, kept = EV.survey(game.forces[task.force], surface, task.area)
-    ev.left, ev.kept = n, kept
+  if c > 0 and c <= ev.kept + (ev.edge or 0) then
+    -- (as few as the drills keep and as only reach in: looked at one by one)
+    local n, box, kept, edge = EV.survey(game.forces[task.force], surface, task.area)
+    ev.left, ev.kept, ev.edge = n, kept, edge
     if box then ev.box = box end
   else
     ev.left = math.max(0, c - ev.kept)
@@ -2242,7 +2243,10 @@ function BM.tick(tick)
   end
   if next(storage.beam_tasks) then tasks_tick(tick) end
   if not next(storage.beams) then return end
-  for _, g in pairs(storage.beams) do step(g, tick) end
+  for _, g in pairs(storage.beams) do
+    if game.forces[g.force] then step(g, tick)
+    elseif g.task then end_task(g.task) else stop(g) end -- (its force merged into another)
+  end
 end
 
 -- Beams of players that left, or of surfaces that are gone (a sweep or a hunt goes on while its

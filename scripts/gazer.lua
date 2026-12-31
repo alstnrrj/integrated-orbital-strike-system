@@ -530,6 +530,7 @@ function G.light_more(force, surface, planet, lit, chunks, center)
     storage.next_lit_id = storage.next_lit_id + 1
     storage.gazer_lit[lit.id] = lit
   end
+  lit.more = true -- (goes on for long: what went out is let go of, G.tick_one)
   lit.ticks = s.ticks
   lit.created = tick -- (chunks not made yet are waited for from now)
   for _, c in ipairs(new) do
@@ -590,7 +591,7 @@ function G.tick_one(lit, tick)
   local force = game.forces[lit.force_index]
   if not (surface and force) then return false end
   local asked = 0
-  local left = false
+  local left, over = false, false
   for i, c in ipairs(lit.chunks) do
     if c.until_tick then
       if tick >= c.until_tick then
@@ -616,6 +617,12 @@ function G.tick_one(lit, tick)
         end
       end
     end
+    if c.done then over = true end
+  end
+  if over and lit.more then
+    local keep = {}
+    for _, c in ipairs(lit.chunks) do if not c.done then keep[#keep + 1] = c end end
+    lit.chunks = keep
   end
   return left
 end

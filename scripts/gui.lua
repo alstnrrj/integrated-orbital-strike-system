@@ -818,7 +818,7 @@ local function view_queue(content, player)
       tbl.visible = open
       local st = TG.state(player)
       st.queue_open = st.queue_open or {}
-      local etas = O.estimate(force, planet)
+      local etas = open and O.estimate(force, planet) or {} -- (folded: not shown, so not worked out)
       for _, o in pairs(orders) do
         local icon, name = order_weapon(o)
         local left = #o.targets - o.next + 1
@@ -2602,7 +2602,7 @@ end
 -- Handlers
 ------------------------------------------------------------------------------------------------
 local function remote_view(player, surface, position)
-  pcall(player.set_controller, { type = defines.controllers.remote, surface = surface, position = position })
+  U.look_at(player, surface, position)
 end
 
 handlers.close = function(e)

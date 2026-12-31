@@ -47,10 +47,28 @@ function RM.raise_impact(s) script.raise_event(RM.events.on_strike_impact, strik
 function RM.raise_beam_started(info) script.raise_event(RM.events.on_beam_started, info) end
 function RM.raise_beam_stopped(info) script.raise_event(RM.events.on_beam_stopped, info) end
 
-local function resolve_force(f) if type(f) == "string" then return game.forces[f] end return f end
-local function resolve_surface(s)
-  if type(s) == "string" or type(s) == "number" then return game.surfaces[s] end
-  return s
+-- (a name, an index, or the object itself; nil for anything else)
+local function resolve(list, class, v)
+  local t = type(v)
+  if t == "string" or t == "number" then return list[v] end
+  if t == "userdata" and v.object_name == class and v.valid then return v end
+  return nil
+end
+local function resolve_force(f) return resolve(game.forces, "LuaForce", f) end
+local function resolve_surface(s) return resolve(game.surfaces, "LuaSurface", s) end
+-- A position ({ x =, y = } or { x, y }) as { x =, y = }; nil when it is none.
+local function resolve_position(p)
+  if type(p) ~= "table" then return nil end
+  local x, y = p.x or p[1], p.y or p[2]
+  if type(x) ~= "number" or type(y) ~= "number" then return nil end
+  return { x = x, y = y }
+end
+local function resolve_area(a)
+  if type(a) ~= "table" then return nil end
+  local p, q = resolve_position(a.left_top or a[1]), resolve_position(a.right_bottom or a[2])
+  if not (p and q) then return nil end
+  return { left_top = { x = math.min(p.x, q.x), y = math.min(p.y, q.y) },
+    right_bottom = { x = math.max(p.x, q.x), y = math.max(p.y, q.y) } }
 end
 
 remote.add_interface("integrated-orbital-strike-system", {
@@ -59,6 +77,7 @@ remote.add_interface("integrated-orbital-strike-system", {
   -- params: force, surface, position or area, weapon ("kinetic"/"thunder"), ammo, quality, mode ("enemy"/"full")
   -- returns order_id or nil, error string
   order_strike = function(params)
+    if type(params) ~= "table" then return nil, "params required" end
     local force = resolve_force(params.force)
     local surface = resolve_surface(params.surface)
     if not (force and surface) then return nil, "invalid force or surface" end
@@ -69,13 +88,19 @@ remote.add_interface("integrated-orbital-strike-system", {
     if not (def and def.kind == "strike") then return nil, "unknown weapon" end
     local ammo = params.ammo or S.AMMO_ORDER[1]
     if def.valid_shot and not def.valid_shot(ammo) then return nil, "unknown ammo" end
+    if params.quality ~= nil and not (type(params.quality) == "string" and prototypes.quality[params.quality]) then
+      return nil, "unknown quality"
+    end
     local targets
     if params.area then
+      local area = resolve_area(params.area)
+      if not area then return nil, "invalid area" end
       -- areas from other mods are cut down to S.MAX_AREA tiles a side (no player to tell)
-      targets = O.plan(force, surface, params.area, weapon, ammo, params.mode or "enemy", nil, { max_side = S.MAX_AREA })
+      targets = O.plan(force, surface, area, weapon, ammo, params.mode or "enemy", nil, { max_side = S.MAX_AREA })
     elseif params.position then
-      local p = params.position
-      targets = { { x = p.x or p[1], y = p.y or p[2] } }
+      local p = resolve_position(params.position)
+      if not p then return nil, "invalid position" end
+      targets = { p }
       -- (ground never made: nothing lands there)
       if not U.generated(surface, targets[1]) then return nil, "not generated" end
     else
@@ -97,14 +122,12 @@ remote.add_interface("integrated-orbital-strike-system", {
     local surface = resolve_surface(params.surface)
     if not (force and surface) then return nil, "invalid force or surface" end
     if not U.surface_planet(surface) then return nil, "not a planet surface" end
-    local p = params.position
-    local x, y = type(p) == "table" and (p.x or p[1]) or nil, type(p) == "table" and (p.y or p[2]) or nil
-    if type(x) ~= "number" or type(y) ~= "number" then return nil, "position required" end
+    local pos = resolve_position(params.position)
+    if not pos then return nil, "position required" end
     local mult = params.damage_multiplier
     if mult == nil then mult = 1 end
     if type(mult) ~= "number" or mult < 0 then return nil, "invalid damage_multiplier" end
     local weapon = params.weapon or "kinetic"
-    local pos = { x = x, y = y }
     -- (ground never made: nothing lands there)
     if not U.generated(surface, pos) then return nil, "not generated" end
     if weapon == "kinetic" then

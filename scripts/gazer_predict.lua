@@ -1057,7 +1057,8 @@ function PR.salvo_tick(tick)
       for _, id in ipairs(ids) do
         local w = tr.worms[id]
         local sv, su = w.salvo, w.su
-        if not (force and cd and su.valid and (su.health or 1) > 0) then
+        -- (the photon cannon chosen meanwhile: it follows demolishers itself)
+        if not (force and cd and W.get(cd.weapon).kind ~= "beam" and su.valid and (su.health or 1) > 0) then
           w.salvo = nil
         elseif sv.wait and tick < sv.wait then
           any = true -- (between two waves)
@@ -1120,6 +1121,17 @@ function PR.pass(k, tick)
   if not cm then
     for _, b in pairs(tr.bands) do drop_ring(b) end
     tr.bands, tr.loose, tr.banded = {}, {}, {}
+  else
+    -- (an enemy whose band was forgotten may be found again)
+    for unit, id in pairs(tr.banded) do if not tr.bands[id] then tr.banded[unit] = nil end end
+    -- (a beam draws no rings of these: what the weapon before it left goes)
+    if W.get(cm.weapon).kind == "beam" then for _, b in pairs(tr.bands) do drop_ring(b) end end
+  end
+  if cd and W.get(cd.weapon).kind == "beam" then
+    for _, w in pairs(tr.worms) do
+      drop_ring(w)
+      w.salvo, w.cannot, w.cannot_told = nil, nil, nil
+    end
   end
   if not cd then
     for _, w in pairs(tr.worms) do drop_ring(w) end

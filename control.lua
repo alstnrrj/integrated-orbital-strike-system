@@ -353,6 +353,9 @@ script.on_event(defines.events.on_tick, function(e)
   -- (the kept planets of the platforms let go now and then, in case: U.orbit_planet)
   if tick % 600 == 0 then U.forget_orbit() end
   R.process_deferred()
+  -- a view a player clicked for a moment ago, and the edges of cracks that changed
+  if storage.looks then U.look_tick(tick) end
+  if storage.crack_dirty then EV.crack_tick(tick) end
   -- the droppers', cores' and gazers' signals, alt-mode texts and status, a thirtieth each tick
   CI.tick(tick)
   T.power_tick(tick)

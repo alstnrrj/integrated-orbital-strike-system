@@ -114,10 +114,11 @@ function P.start(g)
 end
 
 -- Everything the site has taken so far, to give back: the finished steps' materials. (What lies
--- in it now, and a craft in progress, the game gives back itself.)
-local function consumed(site)
+-- in it now, and a craft in progress, the game gives back itself. done: the step it is at is finished
+-- too, only not moved on yet: P.tick.)
+local function consumed(site, done)
   local list = {}
-  for stage = 1, site.stage - 1 do
+  for stage = 1, done and site.stage or site.stage - 1 do
     for _, st in ipairs(step_stacks(site, stage)) do list[#list + 1] = st end
   end
   return list
@@ -134,7 +135,8 @@ function P.cancel(site)
   local inv = hub_inventory(surface)
   local input = e.get_inventory(defines.inventory.crafter_input)
   -- what will come back: the finished steps, what lies in it, and the craft in progress
-  local expect = consumed(site)
+  local done = SITE.step_done(e)
+  local expect = consumed(site, done)
   for _, it in pairs(input and input.get_contents() or {}) do
     expect[#expect + 1] = { name = it.name, count = it.count, quality = it.quality }
   end
@@ -154,7 +156,7 @@ function P.cancel(site)
   end
   local back = e.set_recipe(nil) or {}
   give(surface, position, force, back)
-  give(surface, position, force, consumed(site))
+  give(surface, position, force, consumed(site, done))
   storage.sites[e.unit_number] = nil
   local built = replace(e, site.from_name, site.from_quality)
   forget_caches()
@@ -167,11 +169,15 @@ end
 function P.on_removed(entity, buffer)
   local site = storage.sites[entity.unit_number]
   if not (site and buffer) then return end
+  local done = false
   for i = 1, #buffer do
     local stack = buffer[i]
-    if stack.valid_for_read and stack.name == C.done then stack.clear() end
+    if stack.valid_for_read and stack.name == C.done then
+      done = true
+      stack.clear()
+    end
   end
-  local stacks = consumed(site)
+  local stacks = consumed(site, done)
   stacks[#stacks + 1] = { name = site.from_name, count = 1, quality = site.from_quality }
   for _, st in ipairs(stacks) do
     local put = buffer.insert(st)

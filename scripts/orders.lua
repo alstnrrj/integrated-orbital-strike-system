@@ -354,7 +354,8 @@ function O.process_all()
   local tick = game.tick
   for force_index, planets in pairs(storage.queues) do
     local force = game.forces[force_index]
-    for planet, orders in pairs(planets) do
+    if not force then storage.queues[force_index] = nil end -- (merged into another)
+    for planet, orders in pairs(force and planets or {}) do
       local keep = {}
       -- weapons that look whether anything could fire before their orders are processed (once per
       -- planet and weapon; nil: not looked yet)
@@ -363,7 +364,9 @@ function O.process_all()
       local pass, wake_key = {}, force_index .. ":" .. planet
       for _, order in pairs(orders) do
         local def = W.get(order.weapon)
-        if O.paused(order) then
+        if not game.surfaces[order.surface_index] then
+          order.status = "done" -- (its planet's surface was deleted)
+        elseif O.paused(order) then
           order.status = "paused"
         elseif def.asleep and force then
           if asleep[order.weapon] == nil then asleep[order.weapon] = def.asleep(force, planet, wake_key) end

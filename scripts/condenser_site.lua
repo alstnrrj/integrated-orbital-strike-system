@@ -315,6 +315,68 @@ local function empty_input(e)
   give(e.surface, e.position, e.force, list)
 end
 
+-- The circuit wires a player put on a condenser and what its circuit panel sets, kept while its body is
+-- swapped (another building stands there meanwhile, one that takes no wires). A wire to another
+-- condenser also keeps where that stands: its body may be swapped at the same time.
+local WIRES = { defines.wire_connector_id.circuit_red, defines.wire_connector_id.circuit_green }
+local CIRCUIT = { "circuit_enable_disable", "circuit_condition", "connect_to_logistic_network", "logistic_condition",
+  "circuit_set_recipe", "circuit_read_contents", "include_in_crafting", "circuit_read_ingredients", "read_fuel",
+  "circuit_read_recipe_finished", "circuit_recipe_finished_signal", "circuit_read_working", "circuit_working_signal" }
+local function save_circuit(e, site)
+  local wires = {}
+  for _, id in ipairs(WIRES) do
+    local c = e.get_wire_connector(id, false)
+    for _, w in pairs(c and c.connections or {}) do
+      local to = w.target
+      if w.origin == defines.wire_origin.player and to and to.valid and to.owner.valid then
+        local p = to.owner.position
+        wires[#wires + 1] = { id = id, to = to.owner, to_id = to.wire_connector_id,
+          at = to.owner.name == S.CONDENSER and { x = p.x, y = p.y } or nil }
+      end
+    end
+  end
+  site.wires = wires[1] and wires or nil
+  local cb = e.get_control_behavior()
+  if cb then
+    site.circuit = {}
+    for _, k in ipairs(CIRCUIT) do
+      local ok, v = pcall(function() return cb[k] end)
+      if ok then site.circuit[k] = v end
+    end
+  end
+end
+local function load_circuit(e, site)
+  for _, w in ipairs(site.wires or {}) do
+    local to = w.to
+    if not (to and to.valid) then
+      to = nil
+      if w.at then
+        to = e.surface.find_entities_filtered({ name = S.CONDENSER, position = w.at, limit = 1 })[1]
+        if not to then
+          -- (still being swapped itself: it puts the wire back when it is done)
+          for _, other in pairs(storage.condenser_sites) do
+            local o = other.entity
+            if other.kind == "replace" and o.valid and o.surface == e.surface and o.position.x == w.at.x and o.position.y == w.at.y then
+              other.wires = other.wires or {}
+              table.insert(other.wires, { id = w.to_id, to = e, to_id = w.id, at = { x = e.position.x, y = e.position.y } })
+            end
+          end
+        end
+      end
+    end
+    if to and to ~= e then
+      local a, b = e.get_wire_connector(w.id, true), to.get_wire_connector(w.to_id, true)
+      if a and b then a.connect_to(b, false, defines.wire_origin.player) end
+    end
+  end
+  if site.circuit then
+    local cb = e.get_or_create_control_behavior()
+    for _, k in ipairs(CIRCUIT) do
+      if site.circuit[k] ~= nil then pcall(function() cb[k] = site.circuit[k] end) end
+    end
+  end
+end
+
 -- The condenser again after a replacing site, with what it kept. (Its link's activity becomes the
 -- mean of its condensers' with it; with others in its link it takes their second sun's switches.)
 local function restore(built, site)
@@ -329,6 +391,7 @@ local function restore(built, site)
     if alone or k == "activity_wires" then rec[k] = site[k] end
   end
   if alone and site.sun_circuit then rec.sun_wires = { red = true, green = true } end -- (a site from before)
+  load_circuit(built, site)
   CH.wire_activity(rec)
   CH.update_one(rec, 0)
   return rec
@@ -379,6 +442,7 @@ function CS.start(rec)
   }
   for _, k in ipairs(CS.SETTINGS) do site[k] = rec[k] end
   if rec.sun_circuit then site.sun_wires = { red = true, green = true } end
+  save_circuit(e, site)
   local link = rec.link
   CH.on_removed(e)
   -- (as it stood: its water and photon connections stay where the linked ones beside it meet them)
