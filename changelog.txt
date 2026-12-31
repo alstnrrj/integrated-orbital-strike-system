@@ -11,7 +11,7 @@ Date: 2026-12-31
     - Fixed linked C.H.E.L.I.O.S. photon condensers losing their second sun and plant growth settings when a new one was finished.
     - Fixed C.H.E.L.I.O.S. photon condensers losing circuit wires and conditions when their body is replaced.
     - Fixed C.H.E.L.I.O.S. selective strikes never ending at resources that only touch the edge of the area.
-    - Fixed materials being lost when canceling a L.U.M.E.N. prediction center just as a construction step finished.
+    - Fixed materials being lost when canceling a L.U.M.E.N. prediction center or a C.H.E.L.I.O.S. body replacement just as a step finished.
     - Reduced stutter from ore cracking with many impact rods and from large strike queues.
 ---------------------------------------------------------------------------------------------------
 Version: 2.2.3

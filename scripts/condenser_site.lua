@@ -278,11 +278,21 @@ function CS.on_removed(entity, buffer)
   if S.is_condenser_site(name) then
     local site = storage.condenser_sites[unit]
     if buffer then
+      local done = false
       for i = 1, #buffer do
         local st = buffer[i]
         if st.valid_for_read then
-          if st.name == SC.done then st.clear()
+          if st.name == SC.done then
+            done = true
+            st.clear()
           elseif st.name == S.CONDENSER and site and site.activity then set_spoil(st, 1 - math.min(1, site.activity)) end
+        end
+      end
+      -- (the swap just finished, only not made the condenser yet: CS.tick. The new body comes back)
+      if done and site and site.kind == "replace" then
+        local st = { name = S.BODY, count = 1, quality = site.target }
+        if buffer.insert(st) < 1 then
+          entity.surface.spill_item_stack({ position = entity.position, force = entity.force, stack = st })
         end
       end
     end
@@ -319,7 +329,8 @@ end
 -- swapped (another building stands there meanwhile, one that takes no wires). A wire to another
 -- condenser also keeps where that stands: its body may be swapped at the same time.
 local WIRES = { defines.wire_connector_id.circuit_red, defines.wire_connector_id.circuit_green }
-local CIRCUIT = { "circuit_enable_disable", "circuit_condition", "connect_to_logistic_network", "logistic_condition",
+local CIRCUIT = { "input_networks", "output_networks", "circuit_enable_disable", "circuit_condition",
+  "connect_to_logistic_network", "logistic_condition",
   "circuit_set_recipe", "circuit_read_contents", "include_in_crafting", "circuit_read_ingredients", "read_fuel",
   "circuit_read_recipe_finished", "circuit_recipe_finished_signal", "circuit_read_working", "circuit_working_signal" }
 local function save_circuit(e, site)
@@ -471,9 +482,13 @@ function CS.cancel(site)
   if e.is_crafting() and e.crafting_progress > 0 then
     expect[#expect + 1] = { name = S.BODY, count = 1, quality = site.target }
   end
+  -- (the swap just finished, only not made the condenser yet: CS.tick. The new body comes back too)
+  local done = SITE.step_done(e) and { name = S.BODY, count = 1, quality = site.target } or nil
+  expect[#expect + 1] = done
   if inv and not SITE.fits(inv, expect) then return nil, { "iosys-msg.body-hub-full" } end
   empty_input(e)
   give(e.surface, e.position, e.force, e.set_recipe(nil) or {})
+  give(e.surface, e.position, e.force, { done })
   storage.condenser_sites[e.unit_number] = nil
   L.mark(site.si)
   local built = SITE.replace(e, S.CONDENSER, site.from_quality, site.direction)

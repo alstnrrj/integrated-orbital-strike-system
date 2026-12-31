@@ -205,7 +205,7 @@ end
 -- between a server and who joins it.
 local function finish_due_research()
   if storage.research_due > 1 then storage.research_due = storage.research_due - 1; return end
-  if check_base_research() or check_demolisher_research() then return end
+  if check_base_research() or check_demolisher_research() then return true end
   storage.research_due = nil
 end
 
@@ -539,7 +539,7 @@ script.on_nth_tick(intervals, function(e)
     GUI.refresh_all()
     CI.refresh_panels() -- (the ready signal beside a bombarder's window)
     K.cleanup_load()
-    if storage.research_due then finish_due_research() end
+    local finished = storage.research_due and finish_due_research()
     -- C.H.E.L.I.O.S.: the condensers' complex, power and scattering (S.CHELIOS.interval)
     CH.tick()
     -- second suns (after the condensers): up or down, and the photons they take
@@ -555,7 +555,8 @@ script.on_nth_tick(intervals, function(e)
     -- L.U.M.E.N.'s automatic strikes with the beam: their enemies looked at again
     if chelios_on then BA.tick(e.tick) end
     -- the afraid of the dark research: night on a freezing planet
-    DK.tick()
+    -- (not in the second one of those above was finished: never two at once)
+    if not finished then DK.tick() end
     -- preparing for the mod's removal: started, done or cancelled
     UN.tick()
   end
